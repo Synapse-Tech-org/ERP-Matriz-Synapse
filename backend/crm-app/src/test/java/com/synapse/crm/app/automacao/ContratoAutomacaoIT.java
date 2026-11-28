@@ -151,6 +151,54 @@ class ContratoAutomacaoIT extends PostgresIT {
             assertThat(resposta.getBody()).contains("nao pode ser maior que");
         }
 
+        @Test
+        void conteudoDoAgente_requerTokenEFiltraItensInativos() throws Exception {
+            String faq = "/internal/v1/faq/ativas";
+            String mensagens = "/internal/v1/mensagens-sistema";
+            for (String rota : new String[] {faq, mensagens}) {
+                assertThat(http.exchange(rota, HttpMethod.GET, semCabecalhos(), String.class).getStatusCode())
+                        .isEqualTo(HttpStatus.UNAUTHORIZED);
+                assertThat(comToken("token-forjado", rota).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            }
+
+            var mapper = new ObjectMapper();
+            try {
+                atualizarComoGestor("ia.faq", "[]");
+                atualizarComoGestor("automacao.mensagens_sistema", "[]");
+                assertThat(mapper.readTree(comToken(TOKEN_VALIDO, faq).getBody())).isEmpty();
+                assertThat(mapper.readTree(comToken(TOKEN_VALIDO, mensagens).getBody())).isEmpty();
+
+                atualizarComoGestor("ia.faq", """
+                        [{"pergunta":"Qual o horário?","resposta":"Segunda a sexta.","ativo":true},
+                         {"pergunta":"Oculta","resposta":"Resposta antiga.","ativo":false}]
+                        """);
+                atualizarComoGestor("automacao.mensagens_sistema", """
+                        [{"chave":"BOAS_VINDAS","texto":"Olá, {{nome}}!","ativo":true},
+                         {"chave":"FERIADO","texto":"Estamos fechados.","ativo":false}]
+                        """);
+
+                var faqResposta = comToken(TOKEN_VALIDO, faq);
+                var mensagensResposta = comToken(TOKEN_VALIDO, mensagens);
+                assertThat(faqResposta.getStatusCode()).isEqualTo(HttpStatus.OK);
+                assertThat(mensagensResposta.getStatusCode()).isEqualTo(HttpStatus.OK);
+                var faqEsperada = mapper.readTree("""
+                        [{"pergunta":"Qual o horário?","resposta":"Segunda a sexta."}]
+                        """);
+                var mensagensEsperadas = mapper.readTree("""
+                        [{"chave":"BOAS_VINDAS","texto":"Olá, {{nome}}!"}]
+                        """);
+                assertThat(mapper.readTree(faqResposta.getBody())).isEqualTo(faqEsperada);
+                assertThat(mapper.readTree(mensagensResposta.getBody())).isEqualTo(mensagensEsperadas);
+
+                assertThat(putComoGestor("ia.faq", "[{}]").getStatusCode())
+                        .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                assertThat(mapper.readTree(comToken(TOKEN_VALIDO, faq).getBody())).isEqualTo(faqEsperada);
+            } finally {
+                atualizarComoGestor("ia.faq", "[]");
+                atualizarComoGestor("automacao.mensagens_sistema", "[]");
+            }
+        }
+
         private void atualizarComoGestor(String chave, String novoValor) {
             ResponseEntity<String> resposta = putComoGestor(chave, novoValor);
             assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
