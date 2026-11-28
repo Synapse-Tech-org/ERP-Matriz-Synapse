@@ -31,13 +31,17 @@ class ConteudoDoAgenteInternalController {
     }
 
     @GetMapping("/faq/ativas")
-    @Operation(summary = "Listar perguntas e respostas ativas da base de conhecimento")
+    @Operation(
+            summary = "Listar perguntas e respostas ativas da base de conhecimento",
+            description = "Retorna os itens ativos da FAQ da instância. Sem itens ativos, retorna uma lista vazia.")
     List<ConteudoDoAgente.ItemFaq> faqAtiva() {
         return conteudo.faqAtiva(valor(ConteudoDoAgente.FAQ));
     }
 
     @GetMapping("/mensagens-sistema")
-    @Operation(summary = "Listar mensagens de sistema ativas por chave de evento")
+    @Operation(
+            summary = "Listar mensagens de sistema ativas por chave de evento",
+            description = "Retorna as mensagens ativas com suas chaves e textos cadastrados, incluindo os marcadores.")
     List<ConteudoDoAgente.Mensagem> mensagensAtivas() {
         return conteudo.mensagensAtivas(valor(ConteudoDoAgente.MENSAGENS));
     }
