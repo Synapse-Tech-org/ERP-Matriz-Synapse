@@ -29,16 +29,19 @@ public class AtualizarConfiguracaoAutomacaoUseCase {
     private final UsuarioContext usuarioContext;
     private final ApplicationEventPublisher eventos;
     private final Clock relogio;
+    private final ConteudoDoAgente conteudoDoAgente;
 
     public AtualizarConfiguracaoAutomacaoUseCase(
             ConfiguracaoAutomacaoRepositorio configuracoes,
             UsuarioContext usuarioContext,
             ApplicationEventPublisher eventos,
-            Clock relogio) {
+            Clock relogio,
+            ConteudoDoAgente conteudoDoAgente) {
         this.configuracoes = configuracoes;
         this.usuarioContext = usuarioContext;
         this.eventos = eventos;
         this.relogio = relogio;
+        this.conteudoDoAgente = conteudoDoAgente;
     }
 
     @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.editar_parametros')"
@@ -53,6 +56,7 @@ public class AtualizarConfiguracaoAutomacaoUseCase {
                 .porChave(chave)
                 .orElseThrow(() -> new ConfiguracaoAutomacaoNaoEncontradaException(chave));
 
+        conteudoDoAgente.validar(chave, novoValor);
         UUID quemAlterou = usuarioContext.atual().id();
         Instant agora = Instant.now(relogio);
         String valorAntes = atual.valor();
