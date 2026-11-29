@@ -19,12 +19,12 @@ retorna [{usuarioId,nome,email}] em ordem recomendada. GET /internal/v1/automati
 retorna parametros[].chave/valor; transferencia.por_lista usa "true" ou "false".
 Confirmar com Marcondes se a lista ja aplica rotinas por dia e fuso, inclusive
 dia sem atendentes. Lista vazia nao autoriza escolher usuarios do cadastro geral.
-Para FAQ, confirmar endpoint, autenticacao, paginacao e formato. Proposta:
-itens com categoria, pergunta, resposta e ativo; somente ativos entram no contexto.
-Ainda nao ha adaptador de FAQ apontando para um endpoint confirmado.
+FAQ: GET /internal/v1/faq/ativas retorna [{pergunta,resposta}], sem envelope
+nem categoria. O CRM filtra os inativos. Lista vazia nao dispara consulta SQL.
 
 Mensagens de sistema: textos destinados ao cliente, nao instrucoes do modelo.
 O cadastro e do CRM e nao deve ser duplicado na V12. Consultar pelo evento,
-respeitar a ativacao e substituir apenas os marcadores cadastrados. Na avaliacao,
-preservar tambem o atraso e o formato escolhido. O contrato concreto de leitura
-do cadastro mostrado nas telas ainda precisa ser identificado no CRM implantado.
+respeitar a ativacao e substituir os marcadores, como {{nome}}, uma unica vez.
+GET /internal/v1/mensagens-sistema retorna [{chave,texto}]. Sem a chave,
+nao ha texto a enviar. O atraso e o formato de avaliacao nao vem nesse contrato.
+Ambas as leituras usam X-Synapse-Token. Erro HTTP nao significa lista vazia.

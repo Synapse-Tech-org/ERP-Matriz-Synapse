@@ -15,7 +15,9 @@ export async function prepararMensagemSistema(catalogo: CatalogoMensagensCrm, ev
   if (!cadastro || !cadastro.ativa) return null;
   if (!cadastro.texto.trim()) throw new Error("MENSAGEM_SISTEMA_SEM_TEXTO");
   // Uma unica passagem: nomes recebidos do cliente nao viram novos marcadores.
-  const texto = cadastro.texto.replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g, (_, chave:string) => {
+  const marcadores = /\{\{([a-zA-Z_][a-zA-Z0-9_]*)\}\}|\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g;
+  const texto = cadastro.texto.replace(marcadores, (_, crm: string | undefined, legado: string) => {
+    const chave = crm ?? legado;
     if (!Object.hasOwn(variaveis,chave) || !variaveis[chave]?.trim())
       throw new Error("MENSAGEM_SISTEMA_VARIAVEL_AUSENTE:" + chave);
     return variaveis[chave]!;

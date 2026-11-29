@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 
 export interface CatalogoFaq {
-  listarAtivas():Promise<{categoria:string;pergunta:string;resposta:string}[]>;
+  listarAtivas():Promise<{categoria?:string;pergunta:string;resposta:string}[]>;
 }
 
 // Fonte transitoria do EV-01. Esta tabela nao possui coluna ativo:

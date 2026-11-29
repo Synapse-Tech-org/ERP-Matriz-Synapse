@@ -13,11 +13,12 @@ Evidencia de repositorio, nao inventario do banco implantado.
 | horario_trabalho (V2) | Janelas por dia e papel/IA; confirmar excecoes/feriados e fuso antes de aplicar. |
 | configuracao_resumo_ia | EV-05 separado, fora desta migracao do atendimento; nao iniciar nem gravar resumo. |
 
-FAQ: consultar public.faq no PostgreSQL do CRM do filho ate existir API.
-A tabela homonima no banco tecnico nao e fonte nem fallback do agente.
-Para mensagens de sistema, nao confundir mensagem_rapida, mensagem_festiva,
-mensagem de historico ou idempotencia com cadastro por evento. Solicitar ao CRM
-rota, autenticacao e exemplo de registros ativos/inativos para ambos os cadastros.
+Atualizacao: na main 629c707a, docs/contrato-conteudo-agente.md confirma
+GET /internal/v1/faq/ativas e GET /internal/v1/mensagens-sistema.
+O agente composto por criarAtendimentoCrm usa essas APIs do proprio filho.
+Os parametros ia.faq e automacao.mensagens_sistema comecam vazios; verificar
+o cadastro antes de trocar o executor. A API nao importa public.faq e o agente
+nao reativa dados legados quando recebe uma lista vazia ou erro do CRM.
 
 ## Infraestrutura
 Redis do filho fica na rede interna. Buffer com prefixo proprio e escopo por
