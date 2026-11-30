@@ -28,7 +28,8 @@ public class ListarArquivosBancoUseCase {
 
     @PreAuthorize("@capacidades.permite('banco_arquivos.ver')")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Resultado executar(String pasta, TipoArquivoBanco tipo, String busca, Ordem ordem, int pagina, int tamanho) {
+    public ListagemDeArquivosBanco executar(
+            String pasta, TipoArquivoBanco tipo, String busca, Ordem ordem, int pagina, int tamanho) {
         if (pasta != null) {
             EntradaArquivoBanco.pastaExistente(pasta, pastas);
         }
@@ -37,10 +38,10 @@ public class ListarArquivosBancoUseCase {
             throw EntradaArquivoBanco.invalida("Busca ou paginação inválida.");
         }
         Filtro filtro = new Filtro(pasta, tipo, termo, ordem, pagina, tamanho);
-        return new Resultado(arquivos.listar(filtro), arquivos.contar(filtro), arquivos.contarPorPasta(),
+        return new ListagemDeArquivosBanco(arquivos.listar(filtro), arquivos.contar(filtro), arquivos.contarPorPasta(),
                 arquivos.usadoBytes(), limites.quota().toBytes(), limites.limiteArquivo().toBytes(), limites.limiteDescricao());
     }
 
-    public record Resultado(List<Metadados> itens, long total, Map<String, Long> contagemPorPasta,
+    public record ListagemDeArquivosBanco(List<Metadados> itens, long total, Map<String, Long> contagemPorPasta,
             long usadoBytes, long limiteBytes, long limiteArquivoBytes, int limiteDescricao) {}
 }

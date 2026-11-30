@@ -69,7 +69,7 @@ class BancoArquivosController {
     @Operation(summary = "Listar arquivos da biblioteca",
             description = "Busca arquivos ativos por nome, descrição, pasta e tipo. Retorna metadados paginados e uso da cota da instância.")
     @GetMapping
-    ListarArquivosBancoUseCase.Resultado listar(
+    ListarArquivosBancoUseCase.ListagemDeArquivosBanco listar(
             @RequestParam(required = false) String pasta, @RequestParam(required = false) TipoArquivoBanco tipo,
             @RequestParam(required = false) String busca, @RequestParam(defaultValue = "recentes") Ordem ordem,
             @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "24") int tamanho) {

@@ -43,12 +43,12 @@ class EnvioDeArquivoBancoController {
     @Operation(summary = "Enfileirar um arquivo do banco no atendimento escolhido",
             description = "Respeita a visibilidade do atendimento e a janela do canal. Repita o mesmo Idempotency-Key se a resposta se perder.")
     @PostMapping(path = "/{id}/enviar", consumes = MediaType.APPLICATION_JSON_VALUE)
-    EnvioResposta enviar(
+    EnvioDeArquivoBancoResposta enviar(
             @PathVariable UUID id,
             @RequestHeader("Idempotency-Key") UUID chave,
             @Valid @RequestBody EnvioRequisicao pedido) {
         var resultado = enviar.executar(id, pedido.atendimentoId(), pedido.legenda(), chave);
-        return new EnvioResposta(resultado.atendimento().id(), resultado.mensagem().id());
+        return new EnvioDeArquivoBancoResposta(resultado.atendimento().id(), resultado.mensagem().id());
     }
 
     @ExceptionHandler(RecursoDeAtendimentoIndisponivelException.class)
@@ -89,5 +89,5 @@ class EnvioDeArquivoBancoController {
 
     record EnvioRequisicao(@NotNull UUID atendimentoId, @Size(max = 1024) String legenda) {}
 
-    record EnvioResposta(UUID atendimentoId, UUID mensagemId) {}
+    record EnvioDeArquivoBancoResposta(UUID atendimentoId, UUID mensagemId) {}
 }

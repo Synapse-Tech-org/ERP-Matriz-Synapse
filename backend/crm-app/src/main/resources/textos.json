@@ -3537,6 +3537,7 @@
       "banco_arquivos.ver": "Consultar, visualizar e baixar arquivos",
       "banco_arquivos.criar": "Enviar arquivos ao banco",
       "banco_arquivos.editar": "Editar informações e visibilidade dos arquivos",
+      "banco_arquivos.gerenciar_pastas": "Criar e renomear pastas do banco",
       "banco_arquivos.excluir": "Excluir e restaurar arquivos",
       "banco_arquivos.enviar": "Enviar arquivos pelo atendimento",
       "mensagens_rapidas.usar": "Usar mensagens rápidas",

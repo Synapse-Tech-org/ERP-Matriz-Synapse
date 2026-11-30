@@ -95,7 +95,8 @@ registra os papéis históricos, não concede visão global ao novo papel.
 e se uma capacidade configurável não tiver nenhum ponto de aplicação.
 
 A flag `banco_arquivos` libera a biblioteca da instância. A Gestão controla `banco_arquivos.ver`
-(inclusive prévia e download), `.criar`, `.editar`, `.excluir` (inclusive restauração) e `.enviar`.
+(inclusive prévia e download), `.criar`, `.editar`, `.gerenciar_pastas`, `.excluir` (inclusive restauração) e `.enviar`.
+A Gestão pode conceder a criação e a renomeação de pastas a atendentes.
 O envio ao cliente também exige as permissões do atendimento escolhido. O anexo direto no chat
 continua regido por `atendimentos.responder`.
 
