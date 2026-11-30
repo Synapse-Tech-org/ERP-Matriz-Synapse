@@ -572,7 +572,8 @@ O aviso `ACESSO_ALTERADO` cancela leituras, retira caches externos/seletores e r
 a revisão mínima conhecida (preservada quando o refresh troca o papel do mesmo usuário). O GET
 de permissões devolve a revisão das capacidades que efetivamente calculou; a interface não
 reabre clientes com uma versão anterior. Frames atrasados não recriam prévias ou notificações
-enquanto o acesso estiver suspenso. A reconexão relê permissões, mesmo se o aviso não chegou.
+enquanto o acesso estiver suspenso. A reconexão do WebSocket e a volta da rede no navegador
+releem permissões, mesmo sem o aviso. A volta da rede cobre o JWT antigo recusado no handshake.
 Não há polling novo nem reenvio de mutations. A mudança de papel continua renovando o JWT.
 Sem Redis, a autorização dos demais endpoints tem a revalidação limitada pelo intervalo já
 documentado (`SYNAPSE_PERMISSOES_REVALIDACAO`); o GET de permissões confere a revisão vigente.

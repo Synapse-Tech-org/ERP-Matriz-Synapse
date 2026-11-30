@@ -181,14 +181,21 @@ export function NotificacoesTempoReal() {
       if (ciclo > 1) atualizarPainelDeAtendimentos(cache, { chave: `reconexao:${ciclo}` });
     }
   }, [ciclo, cache, acessoClientes]);
+  const revalidarAposReconexao = useCallback(() => {
+    // Pode ter perdido o aviso de Gestão enquanto o socket estava inativo. Não mostra o
+    // snapshot anterior até o GET confirmar o acesso, sem descartar a conversa autorizada.
+    suspenderAcessoAClientes(cache);
+    void cache.invalidateQueries({ queryKey: ["permissoes"] });
+  }, [cache]);
   useEffect(() => {
-    if (ciclo > 1) {
-      // Pode ter perdido o aviso de Gestão enquanto o socket estava inativo. Não mostra o
-      // snapshot anterior até o GET confirmar o acesso, sem descartar a conversa autorizada.
-      suspenderAcessoAClientes(cache);
-      void cache.invalidateQueries({ queryKey: ["permissoes"] });
-    }
-  }, [ciclo, cache]);
+    if (ciclo > 1) revalidarAposReconexao();
+  }, [ciclo, revalidarAposReconexao]);
+  useEffect(() => {
+    // Se o papel mudou offline, o JWT antigo pode nem completar o CONNECT do STOMP.
+    // A volta da rede revalida pelo HTTP e permite a renovação sem F5 nesse caso.
+    window.addEventListener("online", revalidarAposReconexao);
+    return () => window.removeEventListener("online", revalidarAposReconexao);
+  }, [revalidarAposReconexao]);
 
   useEffect(() => {
     if (capacidades.estado !== "pronto" || capacidades.bloqueioProvisorioDeClientes || acessoClientes) return;

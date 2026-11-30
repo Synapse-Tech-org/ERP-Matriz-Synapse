@@ -543,6 +543,22 @@ describe("presença alterada pelo sistema (E223)", () => {
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ["permissoes"] });
   });
 
+  it("ao voltar à rede relê permissões mesmo sem um novo CONNECTED do socket", () => {
+    mocks.ciclo = 1;
+    const cliente = new QueryClient();
+    cliente.setQueryData(CHAVE_MINHAS_PERMISSOES, { usuarioId: "usuario-atual", revisao: 6,
+      capacidades: { "clientes.acessar": { permitido: true } } });
+    const invalidar = vi.spyOn(cliente, "invalidateQueries");
+    renderizarComCliente(cliente);
+    expect(invalidar).not.toHaveBeenCalledWith({ queryKey: ["permissoes"] });
+
+    act(() => window.dispatchEvent(new Event("online")));
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ["permissoes"] });
+    expect(cliente.getQueryData(CHAVE_MINHAS_PERMISSOES)).toMatchObject({
+      bloqueioProvisorioDeClientes: true, capacidades: { "clientes.acessar": { permitido: false } },
+    });
+  });
+
   it("sem nenhuma conexão ainda não relê nada", () => {
     mocks.ciclo = 0;
     const cliente = new QueryClient();
