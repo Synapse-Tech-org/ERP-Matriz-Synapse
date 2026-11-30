@@ -8,6 +8,7 @@ import { IdentidadeCrm } from "./operacao/identidade.js";
 import { carregarFollowup } from "./followup/configuracao.js";
 import { RuntimeFollowup } from "./followup/runtime.js";
 import { RuntimeSistematicas } from "./sistematicas/runtime.js";
+import { codigoSeguro, iniciarConversa } from "./conversa/runtime.js";
 
 const arquivoEnv = resolve(process.cwd(), ".env");
 if (existsSync(arquivoEnv)) process.loadEnvFile(arquivoEnv);
@@ -23,6 +24,9 @@ if (followupConfig && banco?.schema !== "public")
   throw new Error("FOLLOWUP_EXIGE_SCHEMA_PUBLIC_DOS_CONTROLES_COMPARTILHADOS");
 let followup: RuntimeFollowup | undefined;
 let sistematicas: RuntimeSistematicas | undefined;
+let conversa: Awaited<ReturnType<typeof iniciarConversa>> | undefined;
+const ativarConversa = configuracao.automacaoHabilitada && process.env.AUTOMACAO_CONVERSA_WEBHOOK_HABILITADO === "true";
+if (ativarConversa && !banco) throw new Error("CONVERSA_EXIGE_BANCO");
 const ativarSistematicas = configuracao.automacaoHabilitada && process.env.AUTOMACAO_SISTEMATICAS_HABILITADAS === "true";
 if (ativarSistematicas && !banco) throw new Error("SISTEMATICAS_EXIGEM_BANCO");
 const crmUrl =
@@ -50,6 +54,7 @@ const app = criarAplicacao(
     cookieSeguro: process.env.AUTOMACAO_PAINEL_COOKIE_SECURE !== "false",
     raizArquivos: resolve(process.cwd(), "painel-dist"),
   },
+  ativarConversa ? () => conversa?.entrada : undefined,
 );
 let novaTentativa: NodeJS.Timeout | undefined;
 let encerrando = false;
@@ -81,6 +86,17 @@ async function prepararBanco(): Promise<void> {
         throw erro;
       }
     }
+    if (ativarConversa && banco && !conversa && !encerrando) {
+      try {
+        const candidato = await iniciarConversa(process.env, banco, repositorio, codigo => app.log.warn({ codigo }));
+        if (encerrando) await candidato.fechar();
+        else conversa = candidato;
+      } catch (e) {
+        app.log.warn({ codigo: "CONVERSA_NAO_PRONTA", motivo: codigoSeguro(e) });
+        if (!encerrando) { novaTentativa = setTimeout(() => void prepararBanco(),10000); novaTentativa.unref(); }
+        return;
+      }
+    }
     app.log.info({ codigo: "BANCO_AUTOMACAO_PRONTO" });
   } catch {
     app.log.warn({ codigo: "BANCO_AUTOMACAO_AGUARDANDO_PROVISIONAMENTO" });
@@ -98,6 +114,7 @@ app.addHook("onReady", async () => {
 app.addHook("onClose", async () => {
   encerrando = true;
   if (novaTentativa) clearTimeout(novaTentativa);
+  await conversa?.fechar();
   await followup?.fechar();
   await sistematicas?.fechar();
   await repositorio?.fechar();

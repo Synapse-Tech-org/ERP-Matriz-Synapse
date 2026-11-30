@@ -8,6 +8,9 @@ import { ProcessarAtendimento } from "../dist/src/followup/processar-atendimento
 import { ExecutarRodada } from "../dist/src/followup/rodada.js";
 import { RepositorioExecucoesPostgres } from "../dist/src/operacao/postgres.js";
 import { lerRegrasCrm } from "../dist/src/followup/configuracao-crm.js";
+import { iniciarConversa } from "../dist/src/conversa/runtime.js";
+import { chavesPrompt } from "../dist/src/conversa/agente/prompts.js";
+import { idConversa } from "../dist/src/conversa/webhook.js";
 
 // Nao aceita URL externa nem le .env. banco-integracao.sh cria e destroi este fixture.
 if (process.env.AUTOMACAO_TESTE_ISOLADO !== "true")
@@ -270,6 +273,32 @@ try {
     assert.ok(detalhe.etapas.some((e) => e.nome.includes("RECUSA_REGISTRADA")));
     assert.ok((await painel.resumo()).total >= 3);
 
+    // O comando de fixture verifica fila e painel sem chamar CRM, modelo ou WhatsApp.
+    const telefoneTeste = "5511999990001";
+    const conversa = await iniciarConversa({
+        AUTOMACAO_CONVERSA_MODO:"AGENTE_IA", AUTOMACAO_NUMEROS_TESTE:telefoneTeste,
+        WHATSAPP_PROVEDOR:"evolution", EVOLUTION_HABILITADO:"true", EVOLUTION_INSTANCIA:"hml",
+        EVOLUTION_URL_BASE:"http://127.0.0.1:1", EVOLUTION_API_KEY:"fixture",
+        AUTOMACAO_WEBHOOK_REPASSE_TOKEN:"fixture", SYNAPSE_TOKEN_INTERNO:"fixture",
+        OPENAI_API_KEY:"fixture", AUTOMACAO_CONVERSA_MODELO:"fixture",
+    }, banco, {listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"fixture"}))}, () => {});
+    try {
+        const entrada = {provedor:"evolution",instancia:"hml",mensagemId:"m1",telefone:telefoneTeste,
+            mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:"#reset"}};
+        const id = idConversa(entrada);
+        await conversa.entrada.enfileirar(id,entrada);
+        await conversa.entrada.enfileirar(id,entrada);
+        let detalhe;
+        for (let i=0;i<60;i++) {
+            detalhe = await painel.detalhar("ia_"+id);
+            if (detalhe?.finalizadoEm) break;
+            await new Promise(r=>setTimeout(r,250));
+        }
+        assert.equal(detalhe?.etapas[0]?.nome,"COMANDO_FORA_DO_PILOTO");
+        assert.equal((await painel.listar({fluxoId:"conversa-agente",pagina:0,tamanho:10})).total,1);
+    } finally {
+        await conversa.fechar();
+    }
     // O ponto de entrada real de pg-boss executa o handler. Nenhum cron de negocio e ativado aqui.
     await boss.start();
     await boss.createQueue("fixture");

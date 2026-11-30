@@ -115,9 +115,9 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
     // Preserva a leitura do clone n8n. As rodadas TS possuem formato proprio,
     // sem simular serializacao interna de nodes ou depender da versao do n8n.
     return `SELECT ${s.campos} FROM ${this.schema}.execution_entity e${s.join}
-      UNION ALL SELECT (CASE fluxo WHEN 'mensagens-sistematicas' THEN 'ms_' ELSE 'fu_' END)||id::text,fluxo,
-        CASE fluxo WHEN 'mensagens-sistematicas' THEN 'Mensagens sistematicas' ELSE 'Follow-up TypeScript' END,
-        status,iniciado_em,finalizado_em,'schedule' FROM automacao_infra.followup_rodada`;
+      UNION ALL SELECT (CASE fluxo WHEN 'mensagens-sistematicas' THEN 'ms_' WHEN 'conversa-agente' THEN 'ia_' ELSE 'fu_' END)||id::text,fluxo,
+        CASE fluxo WHEN 'mensagens-sistematicas' THEN 'Mensagens sistematicas' WHEN 'conversa-agente' THEN 'Conversa IA' ELSE 'Follow-up TypeScript' END,
+        status,iniciado_em,finalizado_em,CASE WHEN fluxo='conversa-agente' THEN 'webhook' ELSE 'schedule' END FROM automacao_infra.followup_rodada`;
   }
   async resumo(): Promise<{
     total: number;
@@ -175,6 +175,14 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
   async detalhar(id: string): Promise<DetalheExecucao | null> {
     this.pronto();
     if (/^fu_[a-f0-9-]{36}$/i.test(id)) return this.detalharFollowup(id);
+    if (/^ia_[a-f0-9-]{36}$/i.test(id)) {
+      const {rows:[r]} = await this.pool.query("SELECT status,iniciado_em,finalizado_em,motivo FROM automacao_infra.followup_rodada WHERE fluxo='conversa-agente' AND id=$1", [id.slice(3)]);
+      if (!r) return null;
+      return { id, fluxoId:"conversa-agente", fluxoNome:"Conversa IA", status:r.status, modo:"webhook",
+        iniciadoEm:r.iniciado_em.toISOString(), finalizadoEm:r.finalizado_em?.toISOString() ?? null, detalhesDisponiveis:true,
+        etapas:r.motivo ? [{ nome:r.motivo, status:r.status==="error"?"erro":"sucesso", tentativas:1,
+          duracaoMs:r.finalizado_em.getTime()-r.iniciado_em.getTime() }] : [] };
+    }
     if (/^ms_[a-f0-9-]{36}$/i.test(id)) {
       const { rows: [r] } = await this.pool.query("SELECT status,iniciado_em AS inicio,finalizado_em AS fim,resultados FROM automacao_infra.followup_rodada WHERE fluxo='mensagens-sistematicas' AND id=$1", [id.slice(3)]);
       if (!r) return null;
