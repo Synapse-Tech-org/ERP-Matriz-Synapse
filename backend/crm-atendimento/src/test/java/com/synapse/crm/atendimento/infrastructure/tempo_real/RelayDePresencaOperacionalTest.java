@@ -79,7 +79,7 @@ class RelayDePresencaOperacionalTest {
     private ResolvedorDePermissoesEfetivas.Resolvido resolvido(PapelUsuario papel) {
         return new ResolvedorDePermissoesEfetivas.Resolvido(papel, true,
             PoliticaDePermissoes.calcular(papel, ConfiguracaoDePermissoes.vazia(),
-                ConfiguracaoDePermissoes.vazia(), Set.of()));
+                ConfiguracaoDePermissoes.vazia(), Set.of()), 1L, Set.of());
     }
 
     private AnnotationConfigApplicationContext contexto(DestinatariosDoPainelOperacional destinos,

@@ -11,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.synapse.crm.equipe.application.permissao.PermissaoRepositorio;
 import com.synapse.crm.equipe.domain.permissao.ConcessaoNegadaException;
-import com.synapse.crm.equipe.domain.permissao.ConfiguracaoDePermissoes;
 import com.synapse.crm.equipe.domain.usuario.PapelGerenciavel;
 import com.synapse.crm.equipe.domain.usuario.Usuario;
 import com.synapse.crm.sharedkernel.auditoria.Auditable;
@@ -22,9 +21,9 @@ import com.synapse.crm.sharedkernel.permissao.VerificadorDeCapacidades;
  * Edita nome, e-mail e papel de um integrante.
  *
  * <p>Editar dados ({@code equipe.editar}) e mudar papel ({@code equipe.alterar_papel}, so GESTOR e
- * ADMINISTRADOR) sao capacidades distintas. Mudanca de papel descarta todas as excecoes do alvo —
- * nenhum privilegio do papel anterior sobrevive — grava o historico e invalida as sessoes dele: o
- * JWT com o papel antigo passa a receber 401 e o tempo real descarta as assinaturas.
+ * ADMINISTRADOR) sao capacidades distintas. Mudanca de papel preserva apenas negacoes explicitas
+ * de acesso a clientes ou Chat Interno, grava o historico e invalida as sessoes dele: o JWT com
+ * o papel antigo passa a receber 401 e o tempo real descarta as assinaturas.
  */
 @Service
 public class AtualizarUsuarioUseCase {
@@ -69,12 +68,12 @@ public class AtualizarUsuarioUseCase {
 
     private void revalidarAcessoPorMudancaDePapel(Usuario antes, Usuario depois) {
         UUID autor = alcada.atual().id();
-        PermissaoRepositorio.Descartadas descartadas = permissoes.descartarExcecoesPorMudancaDePapel(depois.id(), autor);
+        var recompostas = permissoes.recomporExcecoesPorMudancaDePapel(depois.id(), autor);
         long revisao = permissoes.incrementarRevisaoGlobal();
         permissoes.registrarHistorico(new PermissaoRepositorio.RegistroDeHistorico(
                 PermissaoRepositorio.Escopo.USUARIO, antes.papel(), depois.id(),
-                PermissaoRepositorio.Operacao.MUDANCA_DE_PAPEL, descartadas.revisaoAnterior(),
-                descartadas.revisaoNova(), descartadas.antes(), ConfiguracaoDePermissoes.vazia(),
+                PermissaoRepositorio.Operacao.MUDANCA_DE_PAPEL, recompostas.revisaoAnterior(),
+                recompostas.revisaoNova(), recompostas.antes(), recompostas.depois(),
                 depois.papel(), null, autor, relogio.instant()));
         eventos.publishEvent(new AcessoDeUsuariosAlterado(Set.of(depois.id()), true, revisao));
     }

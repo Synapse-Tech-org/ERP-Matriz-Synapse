@@ -17,6 +17,7 @@ import type {
   StatusTempoReal,
 } from "./types";
 import { useAuthStore } from "@/lib/auth/auth-store";
+import { podeAplicarEventoDeCliente } from "@/lib/gestao/revogar-cache-clientes";
 import { definirConversaAtiva } from "./servico-notificacoes-tempo-real";
 import { useHistoricoPorAvisos } from "./use-historico-por-avisos";
 
@@ -178,7 +179,8 @@ export function useMensagens(
     }
     definirConversaAtiva({ origem: "ATENDIMENTO", id: atendimentoParaAssinar });
     conexao.abrirConversa(atendimentoParaAssinar, (evento) => {
-      if (evento.dados.atendimentoId !== atendimentoParaAssinar || revogadoRef.current) {
+      if (evento.dados.atendimentoId !== atendimentoParaAssinar || revogadoRef.current
+        || !podeAplicarEventoDeCliente(queryClient, true)) {
         return;
       }
       onEventoRecebidoRef.current?.(evento);

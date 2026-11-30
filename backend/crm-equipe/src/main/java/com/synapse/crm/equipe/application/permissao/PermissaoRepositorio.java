@@ -52,8 +52,8 @@ public interface PermissaoRepositorio {
     long substituirExcecoes(UUID usuarioId, long revisaoEsperada, ConfiguracaoDePermissoes novas,
             Set<Modulo> modulosGerenciados, UUID autorId);
 
-    /** Mudanca de papel: descarta todas as excecoes (nenhum privilegio do papel anterior sobrevive). */
-    Descartadas descartarExcecoesPorMudancaDePapel(UUID usuarioId, UUID autorId);
+    /** Mudanca de papel: somente bloqueios explícitos de acesso a um canal sobrevivem. */
+    ExcecoesRecompostas recomporExcecoesPorMudancaDePapel(UUID usuarioId, UUID autorId);
 
     /** Sobe a revisao global; chamado na mesma transacao de toda mudanca de acesso. */
     long incrementarRevisaoGlobal();
@@ -74,7 +74,8 @@ public interface PermissaoRepositorio {
 
     record AlvoTravado(UUID id, PapelUsuario papel, boolean ativo) {}
 
-    record Descartadas(long revisaoAnterior, long revisaoNova, ConfiguracaoDePermissoes antes) {}
+    record ExcecoesRecompostas(long revisaoAnterior, long revisaoNova,
+            ConfiguracaoDePermissoes antes, ConfiguracaoDePermissoes depois) {}
 
     /**
      * Linha de {@code permissao_historico}. {@code antes}/{@code depois} sao as chaves persistidas

@@ -4,10 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { NotificacaoTempoReal } from "@/lib/atendimento/types";
 import { useCentralDeAvisos } from "@/lib/atendimento/central-de-avisos";
+import { CHAVE_MINHAS_PERMISSOES } from "@/lib/gestao/use-gestao";
 
 const mocks = vi.hoisted(() => ({
   callback: undefined as ((notificacao: NotificacaoTempoReal) => void) | undefined,
   push: vi.fn(),
+  observarRevisaoDeAcesso: vi.fn(),
   ciclo: 0,
 }));
 
@@ -66,7 +68,7 @@ vi.mock("@/lib/atendimento/som-de-notificacao", () => ({
 }));
 
 vi.mock("@/lib/auth/auth-store", () => {
-  const estado = { usuarioId: "usuario-atual", accessToken: "token" };
+  const estado = { usuarioId: "usuario-atual", accessToken: "token", observarRevisaoDeAcesso: mocks.observarRevisaoDeAcesso };
   const useAuthStore = Object.assign((selecionar: (valor: typeof estado) => unknown) => selecionar(estado), {
     getState: () => estado,
   });
@@ -294,6 +296,7 @@ describe("NotificacoesTempoReal — ACESSO_ALTERADO (Gestão, docs/47)", () => {
     act(() => mocks.callback?.(aviso(false)));
 
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ["permissoes"] });
+    expect(mocks.observarRevisaoDeAcesso).toHaveBeenCalledWith(7);
     expect(reiniciar).toHaveBeenCalled();
     expect(cliente.getQueryData(["equipe"])).toBeUndefined();
     expect(httpMock.renovarAccessToken).not.toHaveBeenCalled();
@@ -309,6 +312,22 @@ describe("NotificacoesTempoReal — ACESSO_ALTERADO (Gestão, docs/47)", () => {
 
     expect(httpMock.renovarAccessToken).toHaveBeenCalled();
     await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ["permissoes"] }));
+  });
+
+  it("não recria a prévia de cliente quando chega outro frame antes do próximo render", () => {
+    const cliente = new QueryClient();
+    cliente.setQueryData(CHAVE_MINHAS_PERMISSOES, {
+      usuarioId: "usuario-atual", revisao: 6, capacidades: { "clientes.acessar": { permitido: true } },
+    });
+    renderizarCom(cliente);
+
+    act(() => {
+      mocks.callback?.(aviso(true));
+      mocks.callback?.(mensagem());
+    });
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(useCentralDeAvisos.getState().avisos).toHaveLength(0);
   });
 });
 
@@ -502,6 +521,42 @@ describe("presença alterada pelo sistema (E223)", () => {
     expect(invalidar).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: ["atendimentos"] }), { cancelRefetch: false },
     );
+  });
+
+  it("na reconexão, não notifica cliente antes de reler a permissão; mantém o Chat Interno", () => {
+    mocks.ciclo = 2;
+    const cliente = new QueryClient();
+    cliente.setQueryData(CHAVE_MINHAS_PERMISSOES, { usuarioId: "usuario-atual", revisao: 6, capacidades: {
+      "clientes.acessar": { permitido: true }, "chat_interno.usar": { permitido: true },
+    } });
+    const invalidar = vi.spyOn(cliente, "invalidateQueries");
+    renderizarComCliente(cliente);
+    act(() => {
+      mocks.callback?.(mensagem());
+      mocks.callback?.({ tipo: "CHAT_INTERNO_MENSAGEM", eventoId: "chat-apos-reconectar", dados: {
+        conversaId: "interna", mensagemId: "chat-apos-reconectar", remetenteId: "equipe-1", remetenteNome: "Equipe",
+        tipo: "TEXTO", conteudo: "Mensagem interna autorizada", midiaMetadados: null, enviadoEm: "2026-11-30T12:00:00Z",
+      } });
+    });
+    expect(screen.queryByText("Nova mensagem de Maria")).not.toBeInTheDocument();
+    expect(screen.getByText("Mensagem interna autorizada")).toBeInTheDocument();
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ["permissoes"] });
+  });
+
+  it("ao voltar à rede relê permissões mesmo sem um novo CONNECTED do socket", () => {
+    mocks.ciclo = 1;
+    const cliente = new QueryClient();
+    cliente.setQueryData(CHAVE_MINHAS_PERMISSOES, { usuarioId: "usuario-atual", revisao: 6,
+      capacidades: { "clientes.acessar": { permitido: true } } });
+    const invalidar = vi.spyOn(cliente, "invalidateQueries");
+    renderizarComCliente(cliente);
+    expect(invalidar).not.toHaveBeenCalledWith({ queryKey: ["permissoes"] });
+
+    act(() => window.dispatchEvent(new Event("online")));
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ["permissoes"] });
+    expect(cliente.getQueryData(CHAVE_MINHAS_PERMISSOES)).toMatchObject({
+      bloqueioProvisorioDeClientes: true, capacidades: { "clientes.acessar": { permitido: false } },
+    });
   });
 
   it("sem nenhuma conexão ainda não relê nada", () => {

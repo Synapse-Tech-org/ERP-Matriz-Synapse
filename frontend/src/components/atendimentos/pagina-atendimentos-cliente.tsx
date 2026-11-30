@@ -76,6 +76,7 @@ import { useConviteRecebido } from "@/lib/atendimento/use-convite-recebido";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { useTextos } from "@/lib/config/textos-provider";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
+import { podeAplicarEventoDeCliente } from "@/lib/gestao/revogar-cache-clientes";
 import { useMeuUsuario } from "@/lib/equipe/use-equipe";
 import { apiFetch } from "@/lib/api/http-client";
 import { listarContatosChat, abrirConversaDireta, criarGrupoChat } from "@/lib/chat-interno/api";
@@ -666,7 +667,7 @@ export function PaginaAtendimentosCliente({
       atualizarPainelDeAtendimentos(cache, { atendimentoId: atendimentoRevogado, urgente: true });
     },
     (evento) => {
-      if (evento.tipo.startsWith("CHAT_INTERNO_") ? !chatInternoHabilitado : !acessoClientes) return;
+      if (evento.tipo.startsWith("CHAT_INTERNO_") ? !chatInternoHabilitado : !podeAplicarEventoDeCliente(cache, acessoClientes)) return;
       if (ehAvisoPainelOperacional(evento as unknown)) {
         atualizarPainelDeAtendimentos(cache, { chave: evento.eventoId });
         return;

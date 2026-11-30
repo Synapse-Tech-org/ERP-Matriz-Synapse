@@ -134,8 +134,10 @@ Ver seção 13 do relatório e a seção 13 deste documento.
 - **Contagem**: cada chave persistida conta como uma exceção, inclusive as de nível. O badge da aba
   conta **usuários** com ao menos uma exceção válida (módulo com flag ligada); o do usuário conta
   as exceções persistidas válidas e marca "rascunho" enquanto há alteração não salva.
-- **Mudança de papel** descarta todas as exceções do usuário (nenhum privilégio do papel anterior
-  sobrevive) e grava `MUDANCA_DE_PAPEL` no histórico.
+- **Mudança de papel** descarta os níveis e as concessões do usuário e grava `MUDANCA_DE_PAPEL`.
+  Entre papéis configuráveis, só as negações individuais explícitas de `clientes.acessar` e
+  `chat_interno.usar` sobrevivem: herdar um novo perfil não pode reabrir uma porta já bloqueada.
+  A auditoria registra quais negações permaneceram. Perfis fixos mantêm a política própria.
 - **Exceções por usuário são opcionais por instância** (flag `gestao_excecoes`, seção 10). Desligada
   ou ausente — o padrão —, a aba aparece como "Em breve", o atalho de permissões da Equipe abre o
   perfil da função e toda gravação de exceção é recusada. Exceções já salvas continuam valendo.
@@ -536,9 +538,10 @@ somente leitura, e não uma negação de clientes.
   envio, mídia e eventos apenas nos limites de participação existentes. Desligá-la nega a API
   interna e omite suas conversas na inbox e seus eventos na fila pessoal. Encaminhar conteúdo
   do Chat interno a cliente requer as duas portas e a capacidade de responder.
-- Os dois controles aparecem separados em **Gestão → Perfis de acesso** e na edição **por pessoa**.
-  O nível **Atendimentos** abaixo deles continua estrutural: seu mínimo **Ver** define permissões
-  e alcance dentro da carteira; não é o modo de revogar a porta de clientes.
+- **Gestão → Perfis de acesso** e a edição **por pessoa** apresentam duas linhas na tabela.
+  **Atendimento ao Cliente** reúne a porta principal, o nível e as ações. Com a porta negada,
+  níveis e ações ficam inativos sem apagar o que foi configurado. **Chat Interno** mostra apenas
+  sua porta independente, quando disponível na instância.
 - Nenhuma porta equivale à classificação de conta de teste; suas restrições permanecem
   independentes (docs/75).
 
@@ -565,10 +568,15 @@ local de 12 repetições do cenário concorrente passou antes da correção. Por
 correto atribuir o incidente somente à lentidão do runner nem aumentar o timeout para ocultá-lo.
 
 Notificações externas e assinaturas são revalidadas; o canal interno não usa essa negação.
-O aviso `ACESSO_ALTERADO` cancela leituras e retira caches externos/seletores, revalida as
-permissões e mantém a conversa interna. Resposta antiga cancelada não repovoa o cache.
-Não há polling novo, renovação obrigatória de JWT por este toggle ou reenvio de mutations.
-Entre nós permanece o limite de revalidação já documentado (`SYNAPSE_PERMISSOES_REVALIDACAO`).
+O aviso `ACESSO_ALTERADO` cancela leituras, retira caches externos/seletores e registra na sessão
+a revisão mínima conhecida (preservada quando o refresh troca o papel do mesmo usuário). O GET
+de permissões devolve a revisão das capacidades que efetivamente calculou; a interface não
+reabre clientes com uma versão anterior. Frames atrasados não recriam prévias ou notificações
+enquanto o acesso estiver suspenso. A reconexão do WebSocket e a volta da rede no navegador
+releem permissões, mesmo sem o aviso. A volta da rede cobre o JWT antigo recusado no handshake.
+Não há polling novo nem reenvio de mutations. A mudança de papel continua renovando o JWT.
+Sem Redis, a autorização dos demais endpoints tem a revalidação limitada pelo intervalo já
+documentado (`SYNAPSE_PERMISSOES_REVALIDACAO`); o GET de permissões confere a revisão vigente.
 Como o aviso é genérico, a interface suspende a exibição de dados de clientes até a releitura.
 Se esta confirmar que clientes continuam autorizados, mantém a seleção anterior. A negação
 confirmada descarta consultas e seleções do canal bloqueado, inclusive URLs em cache e seletores
@@ -583,8 +591,8 @@ de encaminhamento a clientes; não apaga o histórico persistido. URLs já emiti
    na instância. Se a edição individual estiver indisponível, use o procedimento de habilitação
    já aprovado da seção 10. Não altere o perfil coletivo se houver operadores que atendem clientes.
 3. No layout V2, abra **Gestão → Equipe → pessoa → Permissões**. No layout clássico, use
-   **Gestão → Exceções por usuário** e selecione a mesma pessoa. Nos cartões do topo, marque
-   **Atendimento ao cliente → Sem acesso** e mantenha **Chat interno → Com acesso** (ou herdado
+   **Gestão → Exceções por usuário** e selecione a mesma pessoa. Na tabela, marque
+   **Atendimento ao Cliente → Sem acesso** e mantenha **Chat Interno → Com acesso** (ou herdado
    ligado). Salve e confirme a alteração sensível.
 4. Valide com a sessão da pessoa aberta: a conversa com cliente deixa de aparecer; o Chat interno
    continua disponível nas conversas de que ela participa. Confira também o acesso direto a uma
@@ -592,6 +600,8 @@ de encaminhamento a clientes; não apaga o histórico persistido. URLs já emiti
    permitir ações. Repita para cada login aprovado pela operação.
 
 A mudança nos controles não cria migration, variável nova no Dokploy ou exceção automática.
+Se a negação de um login foi descartada numa troca anterior à correção, Gestão precisa
+conferir o acesso efetivo e gravá-la novamente. O sistema não presume quais logins são internos.
 
 **Histórico do rollout da V111:** V111 depende do backend que publica o novo contexto RLS. Não operar uma combinação
 de schema novo com backend antigo: ele falha fechado para clientes. Planejar a troca coordenada

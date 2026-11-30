@@ -51,10 +51,14 @@ vi.mock("@/lib/atendimento/api", () => ({
   excluirTemplateWhatsApp: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/auth-store", () => ({
-  useAuthStore: (seletor: (estado: { papel: string; status: string; precisaTrocarSenha: boolean }) => unknown) =>
-    seletor({ papel: "GESTOR", status: "autenticado", precisaTrocarSenha: false }),
-}));
+vi.mock("@/lib/auth/auth-store", () => {
+  const estado = { usuarioId: "ana", papel: "ATENDENTE", status: "autenticado", precisaTrocarSenha: false };
+  return {
+    useAuthStore: Object.assign((seletor: (valor: typeof estado) => unknown) => seletor(estado), {
+      getState: () => estado,
+    }),
+  };
+});
 
 vi.mock("@/lib/config/textos-provider", () => ({
   useTextos: () => ({

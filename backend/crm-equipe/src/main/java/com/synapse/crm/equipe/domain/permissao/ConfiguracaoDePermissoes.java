@@ -45,6 +45,17 @@ public record ConfiguracaoDePermissoes(Map<Modulo, NivelDeAcesso> niveis, Map<Ca
         return quantidade() == 0;
     }
 
+    /** A troca de papel não concede acesso a um canal explicitamente bloqueado no login. */
+    public ConfiguracaoDePermissoes aposMudancaDePapel() {
+        Map<Capacidade, Boolean> bloqueios = new EnumMap<>(Capacidade.class);
+        for (Capacidade canal : List.of(Capacidade.CLIENTES_ACESSAR, Capacidade.CHAT_INTERNO_USAR)) {
+            if (Boolean.FALSE.equals(acoes.get(canal))) {
+                bloqueios.put(canal, false);
+            }
+        }
+        return new ConfiguracaoDePermissoes(Map.of(), bloqueios);
+    }
+
     /** Mantem so as chaves cujo modulo esta disponivel; as outras ficam intocadas no banco. */
     public ConfiguracaoDePermissoes somente(java.util.function.Predicate<Modulo> modulos) {
         Map<Modulo, NivelDeAcesso> n = new EnumMap<>(Modulo.class);

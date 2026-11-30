@@ -58,10 +58,17 @@ class SessaoVigenteFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest requisicao, HttpServletResponse resposta, FilterChain cadeia)
             throws ServletException, IOException {
         Authentication autenticacao = SecurityContextHolder.getContext().getAuthentication();
-        if (autenticacao != null && autenticacao.isAuthenticated() && autenticacao.getPrincipal() instanceof Jwt jwt
-                && !vigente(jwt)) {
-            escreverProblema(resposta);
-            return;
+        if (autenticacao != null && autenticacao.isAuthenticated() && autenticacao.getPrincipal() instanceof Jwt jwt) {
+            if ("GET".equals(requisicao.getMethod())
+                    && "/api/v1/gestao/permissoes/minhas".equals(requisicao.getRequestURI())) {
+                // O GET já consultava a revisão. Fazê-lo antes de validar o JWT recupera o aviso
+                // perdido na reconexão e não rotula permissões antigas com a revisão nova.
+                resolvedor.revalidarRevisaoDoBanco();
+            }
+            if (!vigente(jwt)) {
+                escreverProblema(resposta);
+                return;
+            }
         }
         cadeia.doFilter(requisicao, resposta);
     }

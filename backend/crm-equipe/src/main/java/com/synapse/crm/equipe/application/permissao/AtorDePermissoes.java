@@ -1,5 +1,7 @@
 package com.synapse.crm.equipe.application.permissao;
 
+import java.util.Set;
+
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
@@ -23,11 +25,18 @@ public class AtorDePermissoes {
     }
 
     public PoliticaDeConcessao.Ator atual() {
+        return instantaneoAtual().ator();
+    }
+
+    InstantaneoDoAtor instantaneoAtual() {
         UsuarioAutenticado autenticado = usuarios.atual();
         ResolvedorDePermissoesEfetivas.Resolvido resolvido = resolvedor.de(autenticado.id())
                 .filter(ResolvedorDePermissoesEfetivas.Resolvido::ativo)
                 .filter(r -> r.papel() == autenticado.papel())
                 .orElseThrow(() -> new AccessDeniedException("sessao desatualizada"));
-        return new PoliticaDeConcessao.Ator(autenticado.id(), resolvido.papel(), resolvido.efetivas());
+        return new InstantaneoDoAtor(new PoliticaDeConcessao.Ator(autenticado.id(), resolvido.papel(), resolvido.efetivas()),
+                resolvido.revisao(), resolvido.flags());
     }
+
+    record InstantaneoDoAtor(PoliticaDeConcessao.Ator ator, long revisao, Set<String> flags) {}
 }
