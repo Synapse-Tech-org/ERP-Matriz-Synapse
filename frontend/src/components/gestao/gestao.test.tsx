@@ -23,6 +23,9 @@ const salvarExcecoes = { mutate: vi.fn(), reset: vi.fn(), isPending: false, erro
 const restaurar = { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null as unknown };
 let minhas: MinhasPermissoes;
 let perfis: Perfil[];
+let excecaoOperadorClientes: boolean | null;
+let carregandoPerfis: boolean;
+let carregandoDetalhe: boolean;
 
 const CATALOGO: Catalogo = {
   modulos: [
@@ -74,8 +77,14 @@ function detalheDoUsuario(id: string): PermissoesDeUsuario | undefined {
   const p = perfil(usuario.papel, usuario.papel === "GESTOR" || usuario.papel === "ADMINISTRADOR", usuario.editavel);
   return {
     usuario, revisao: 5, revisaoDoPerfil: 3, fixo: p.fixo, modulos: p.modulos,
-    capacidades: p.capacidades.map((c) => (id === "a" && c.id === "tags.aplicar"
-      ? { ...c, excecao: false, permitido: false, motivo: "DESLIGADO", origem: "EXCECAO" } : c)),
+    capacidades: p.capacidades.map((c) => {
+      if (id === "op" && c.id === "clientes.acessar" && excecaoOperadorClientes !== null) {
+        return { ...c, excecao: excecaoOperadorClientes, permitido: excecaoOperadorClientes,
+          motivo: excecaoOperadorClientes ? "PERMITIDO" : "DESLIGADO", origem: "EXCECAO" };
+      }
+      return id === "a" && c.id === "tags.aplicar"
+        ? { ...c, excecao: false, permitido: false, motivo: "DESLIGADO", origem: "EXCECAO" } : c;
+    }),
   };
 }
 
@@ -83,9 +92,11 @@ vi.mock("@/lib/gestao/use-gestao", () => ({
   CHAVE_GESTAO: ["gestao"],
   useMinhasPermissoes: () => ({ isLoading: false, isError: false, data: minhas, refetch: vi.fn() }),
   useCatalogo: () => ({ isLoading: false, isError: false, data: CATALOGO, refetch: vi.fn() }),
-  usePerfis: () => ({ isLoading: false, isError: false, data: perfis, refetch: vi.fn() }),
+  usePerfis: () => ({ isLoading: carregandoPerfis, isError: false, data: carregandoPerfis ? undefined : perfis, refetch: vi.fn() }),
   usePermissoesDaEquipe: () => ({ isLoading: false, isError: false, data: EQUIPE, refetch: vi.fn() }),
-  usePermissoesDeUsuario: (id: string) => ({ isLoading: false, isError: false, data: detalheDoUsuario(id), refetch: vi.fn() }),
+  usePermissoesDeUsuario: (id: string) => ({
+    isLoading: carregandoDetalhe, isError: false, data: carregandoDetalhe ? undefined : detalheDoUsuario(id), refetch: vi.fn(),
+  }),
   useSalvarPerfil: () => salvarPerfil,
   useSalvarExcecoes: () => salvarExcecoes,
   useRestaurarPadrao: () => restaurar,
@@ -116,12 +127,19 @@ beforeEach(() => {
   salvarExcecoes.error = null;
   minhas = minhasDe("GESTOR", true);
   perfis = [perfil("GESTOR", true), perfil("SUBGESTOR"), perfil("ATENDENTE")];
+  excecaoOperadorClientes = null;
+  carregandoPerfis = false;
+  carregandoDetalhe = false;
   parametros = new URLSearchParams();
   funcionalidades = [];
 });
 
 describe("Gestão", () => {
   describe("acessos de conversa", () => {
+    const nomeClientes = TEXTOS.capacidades["clientes.acessar"];
+    const nomeChatInterno = TEXTOS.capacidades["chat_interno.usar"];
+    const nomeNivel = `Nível de ${nomeClientes}`;
+
     beforeEach(() => {
       funcionalidades = ["gestao_excecoes", "chat_interno"];
       const papeis = ["ATENDENTE", "OPERADOR", "SUBGESTOR", "GESTOR", "ADMINISTRADOR"] as const;
@@ -136,7 +154,7 @@ describe("Gestão", () => {
           teto: [...papeis], alcancePorPapel: {}, dependencias: [],
         });
       }
-      perfis.push(perfil("OPERADOR"));
+      perfis = [...perfis.map((p) => perfil(p.papel, p.fixo, p.editavel)), perfil("OPERADOR")];
       EQUIPE.push({ id: "op", nome: "Operador da fábrica", email: "op@x", papel: "OPERADOR",
         ativo: true, fotoUrl: null, excecoes: 0, editavel: true });
     });
@@ -148,13 +166,23 @@ describe("Gestão", () => {
     });
 
     it("permite manter o Chat interno ligado ao negar clientes apenas ao Operador selecionado", () => {
-      render(<AbaExcecoes textos={TEXTOS} minhas={minhas} usuarioInicial="op" embutida onSujoChange={vi.fn()} />);
-      const clientes = screen.getByRole("radiogroup", { name: "Atendimento ao cliente" });
-      const interno = screen.getByRole("radiogroup", { name: "Chat interno" });
+      const elemento = <AbaExcecoes textos={TEXTOS} minhas={minhas} usuarioInicial="op" embutida onSujoChange={vi.fn()} />;
+      const tela = render(elemento);
+      const [linhaClientes, linhaChat] = linhasDeConversa();
+      const clientes = within(linhaClientes).getByRole("radiogroup", { name: nomeClientes });
+      const interno = within(linhaChat).getByRole("radiogroup", { name: nomeChatInterno });
+      expect(within(linhaClientes).getByRole("radiogroup", { name: nomeNivel })).toBeInTheDocument();
+      expect(within(linhaChat).getAllByRole("radiogroup")).toEqual([interno]);
       const semClientes = within(clientes).getByRole("radio", { name: "Sem acesso" });
       expect(semClientes).not.toHaveAttribute("aria-disabled", "true");
       fireEvent.click(semClientes);
       expect(semClientes).toBeChecked();
+      expect(within(linhaClientes).queryByRole("radiogroup", { name: nomeNivel })).not.toBeInTheDocument();
+      expect(within(linhaClientes).getByText(/Nível configurado: Gerenciar. Não se aplica/)).toBeInTheDocument();
+      fireEvent.click(within(linhaClientes).getByText(TEXTOS.permissoes.acessosDeConversa.acoes));
+      const finalizar = within(linhaClientes).getByRole("switch", { name: TEXTOS.capacidades["atendimentos.finalizar"] });
+      expect(finalizar).toHaveAttribute("aria-disabled", "true");
+      expect(finalizar).not.toBeChecked();
       expect(within(interno).getByRole("radio", { name: "Com acesso" })).toBeChecked();
       fireEvent.click(screen.getByRole("button", { name: TEXTOS.barra.salvar }));
       expect(salvarExcecoes.mutate).not.toHaveBeenCalled();
@@ -163,15 +191,26 @@ describe("Gestão", () => {
         id: "op", revisao: 5, rascunho: { niveis: {}, acoes: { "clientes.acessar": false } },
       }), expect.anything());
       expect(salvarPerfil.mutate).not.toHaveBeenCalled();
+      // Reabertura consulta a exceção gravada; o nível original continua armazenado.
+      tela.unmount();
+      excecaoOperadorClientes = false;
+      render(elemento);
+      const [clientesReabertos] = linhasDeConversa();
+      expect(within(clientesReabertos).getByRole("radio", { name: "Sem acesso" })).toBeChecked();
+      fireEvent.click(within(clientesReabertos).getByRole("radio", { name: "Com acesso" }));
+      expect(within(within(clientesReabertos).getByRole("radiogroup", { name: nomeNivel }))
+        .getByRole("radio", { name: "Gerenciar" })).toBeChecked();
     });
 
     it("permite negar Chat interno no perfil sem mudar acesso a clientes nem nível de Atendimentos", () => {
-      render(<AbaPermissoes textos={TEXTOS} minhas={minhas} papelInicial="OPERADOR" layoutV2 onSujoChange={vi.fn()} />);
-      const clientes = screen.getByRole("radiogroup", { name: "Atendimento ao cliente" });
-      const interno = screen.getByRole("radiogroup", { name: "Chat interno" });
-      const niveis = screen.getByRole("radiogroup", { name: `Nível de ${TEXTOS.modulos.atendimentos.rotulo}` });
+      const elemento = <AbaPermissoes textos={TEXTOS} minhas={minhas} papelInicial="OPERADOR" layoutV2 onSujoChange={vi.fn()} />;
+      const tela = render(elemento);
+      const [linhaClientes, linhaChat] = linhasDeConversa();
+      const clientes = within(linhaClientes).getByRole("radiogroup", { name: nomeClientes });
+      const interno = within(linhaChat).getByRole("radiogroup", { name: nomeChatInterno });
+      const niveis = within(linhaClientes).getByRole("radiogroup", { name: nomeNivel });
       expect(within(niveis).getByRole("radio", { name: "Sem acesso" })).toBeDisabled();
-      expect(screen.queryByRole("radiogroup", { name: "Nível de Chat interno" })).not.toBeInTheDocument();
+      expect(within(linhaChat).getAllByRole("radiogroup")).toEqual([interno]);
       fireEvent.click(within(interno).getByRole("radio", { name: "Sem acesso" }));
       expect(within(clientes).getByRole("radio", { name: "Com acesso" })).toBeChecked();
       fireEvent.click(screen.getByRole("button", { name: TEXTOS.barra.salvar }));
@@ -182,13 +221,24 @@ describe("Gestão", () => {
           niveis: expect.objectContaining({ atendimentos: "GERENCIAR", chat_interno: "VER" }),
         }),
       }), expect.anything());
+      tela.unmount();
+      perfis = perfis.map((p) => p.papel !== "OPERADOR" ? p : {
+        ...p,
+        capacidades: p.capacidades.map((c) => c.id === "chat_interno.usar"
+          ? { ...c, doPerfil: false, permitido: false, motivo: "DESLIGADO" } : c),
+      });
+      render(elemento);
+      const [clientesReabertos, chatReaberto] = linhasDeConversa();
+      expect(within(within(clientesReabertos).getByRole("radiogroup", { name: nomeClientes }))
+        .getByRole("radio", { name: "Com acesso" })).toBeChecked();
+      expect(within(chatReaberto).getByRole("radio", { name: "Sem acesso" })).toBeChecked();
     });
 
     it("o Chat interno indisponível na instância não aparece como concedido nem editável", () => {
       funcionalidades = ["gestao_excecoes"];
       perfis = [perfil("OPERADOR")];
       render(<AbaPermissoes textos={TEXTOS} minhas={minhas} papelInicial="OPERADOR" onSujoChange={vi.fn()} />);
-      const interno = screen.getByRole("radiogroup", { name: "Chat interno" });
+      const interno = screen.getByRole("radiogroup", { name: nomeChatInterno });
       expect(interno).toHaveAccessibleDescription(/Módulo desligado nesta instância/);
       expect(within(interno).getByRole("radio", { name: "Sem acesso" })).toBeChecked();
       const conceder = within(interno).getByRole("radio", { name: "Com acesso" });
@@ -200,12 +250,57 @@ describe("Gestão", () => {
     it("mantém os dois controles fora da alçada do subgestor, mesmo com edição delegada do perfil", () => {
       subgestorQueEditaPerfis(["clientes.acessar", "chat_interno.usar"]);
       render(<AbaPermissoes textos={TEXTOS} minhas={minhas} papelInicial="ATENDENTE" onSujoChange={vi.fn()} />);
-      for (const nome of ["Atendimento ao cliente", "Chat interno"]) {
+      for (const nome of [nomeClientes, nomeChatInterno]) {
         const controle = screen.getByRole("radiogroup", { name: nome });
         expect(controle).toHaveAccessibleDescription(/Fora do que foi delegado/);
         expect(within(controle).getByRole("radio", { name: "Sem acesso" })).toHaveAttribute("aria-disabled", "true");
       }
     });
+
+    it("só mostra as duas linhas após carregar o perfil ou a exceção, sem opções transitórias", () => {
+      carregandoPerfis = true;
+      carregandoDetalhe = true;
+      const elementoPerfil = () => <AbaPermissoes textos={TEXTOS} minhas={minhas} papelInicial="OPERADOR" onSujoChange={vi.fn()} />;
+      const elementoExcecao = () => <AbaExcecoes textos={TEXTOS} minhas={minhas} usuarioInicial="op" embutida onSujoChange={vi.fn()} />;
+      const tela = render(elementoPerfil());
+      expect(screen.queryByRole("rowheader", { name: new RegExp(nomeClientes) })).not.toBeInTheDocument();
+      carregandoPerfis = false;
+      tela.rerender(elementoPerfil());
+      linhasDeConversa();
+      tela.rerender(elementoExcecao());
+      expect(screen.queryByRole("rowheader", { name: new RegExp(nomeClientes) })).not.toBeInTheDocument();
+      carregandoDetalhe = false;
+      tela.rerender(elementoExcecao());
+      linhasDeConversa();
+    });
+
+    it("busca, expandir e recolher continuam operando na própria linha de clientes", () => {
+      render(<AbaPermissoes textos={TEXTOS} minhas={minhas} papelInicial="ATENDENTE" layoutV2 onSujoChange={vi.fn()} />);
+      const verificarAcao = () => {
+        const linha = screen.getByRole("rowheader", { name: new RegExp(nomeClientes) }).closest("tr")!;
+        return within(linha).queryByRole("switch", { name: TEXTOS.capacidades["atendimentos.finalizar"] });
+      };
+      expect(verificarAcao()).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: TEXTOS.v2.expandir }));
+      expect(verificarAcao()).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: TEXTOS.v2.recolher }));
+      expect(verificarAcao()).not.toBeInTheDocument();
+      fireEvent.change(screen.getByPlaceholderText(TEXTOS.v2.buscaPermissao), { target: { value: "atendimentos.finalizar" } });
+      expect(verificarAcao()).toBeInTheDocument();
+      expect(screen.queryByRole("rowheader", { name: new RegExp(nomeChatInterno) })).not.toBeInTheDocument();
+    });
+
+    function linhasDeConversa() {
+      const linhas = [nomeClientes, nomeChatInterno].map((nome) => {
+        const cabecalho = screen.getByRole("rowheader", { name: new RegExp(nome) });
+        const linha = cabecalho.closest("tr");
+        if (!linha) throw new Error(`Permissão fora da tabela: ${nome}`);
+        return linha;
+      });
+      expect(linhas[0].nextElementSibling).toBe(linhas[1]);
+      expect(screen.queryByRole("rowheader", { name: TEXTOS.modulos.atendimentos.rotulo })).not.toBeInTheDocument();
+      return linhas;
+    }
   });
   it("expande, busca e grava ações no painel V2 sem trocar o perfil selecionado", () => {
     render(<AbaPermissoes layoutV2 textos={TEXTOS} minhas={minhas} onSujoChange={vi.fn()} />);

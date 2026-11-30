@@ -53,7 +53,7 @@ import {
   type TextosGestao,
 } from "./apoio";
 import { BarraDeAlteracoes } from "./barra-de-alteracoes";
-import { AcessosDeConversa, acessosDeConversaVisiveis } from "./acessos-de-conversa";
+import { LinhasDeAcessoDeConversa, acessosDeConversaVisiveis, atendimentosNaLinhaDeClientes } from "./acessos-de-conversa";
 import visual from "./gestao-v2.module.css";
 import { DialogoDeCopia } from "./dialogo-de-copia";
 
@@ -130,8 +130,9 @@ export function AbaPermissoes({
   const editavel = perfil?.editavel === true;
   const atorFixo = perfilFixoDoAtor(minhas);
   const termo = normalizar(busca);
-  const acessosVisiveis = acessosDeConversaVisiveis(cat, termo, textos);
+  const acessosVisiveis = acessosDeConversaVisiveis(cat, perfil?.capacidades ?? [], termo, textos);
   const modulosVisiveis = cat.modulos.filter((m) => {
+    if (m.id === "atendimentos" && atendimentosNaLinhaDeClientes(cat, perfil?.capacidades ?? [])) return false;
     if (m.id === "chat_interno" && cat.capacidades.every((c) => c.modulo !== m.id || ehAcessoDeConversa(c.id))) return false;
     if (!termo) return true;
     const r = rotuloDoModulo(textos, m.id);
@@ -165,7 +166,10 @@ export function AbaPermissoes({
   function moduloAberto(id: string) {
     return abertura[id] ?? abrirTodos ?? Boolean(termo);
   }
-  const todosAbertos = modulosVisiveis.every((m) => moduloAberto(m.id));
+  const modulosExpansiveis = modulosVisiveis.map((m) => m.id);
+  if (acessosVisiveis.some((c) => c.id === "clientes.acessar")
+    && cat.capacidades.some((c) => c.modulo === "atendimentos" && !ehAcessoDeConversa(c.id))) modulosExpansiveis.push("atendimentos");
+  const todosAbertos = modulosExpansiveis.every(moduloAberto);
   const totalAjustes = excecoesPorPerfil?.filter((u) => u.papel === papel && u.excecoes > 0).length ?? 0;
   const usuariosDoPerfil = perfil ? preencher(perfil.usuarios === 1 ? textos.resumoPerfil.usuario : textos.resumoPerfil.usuarios, { n: perfil.usuarios }) : "";
   const IconePerfil = ICONE_DO_PAPEL[papel];
@@ -201,7 +205,7 @@ export function AbaPermissoes({
             </DropdownMenu>
           </div>
         )}
-        {layoutV2 && modulosVisiveis.length > 0 && <Button variant="outline" className={visual.botao}
+        {layoutV2 && modulosExpansiveis.length > 0 && <Button variant="outline" className={visual.botao}
           onClick={() => { setAbrirTodos(!todosAbertos); setAbertura({}); }}>
           <ChevronsUpDown aria-hidden className="size-4" />
           {todosAbertos ? textos.v2.recolher : textos.v2.expandir}
@@ -294,10 +298,25 @@ export function AbaPermissoes({
             </p>
           )}
           {perfil && sim && rascunho && acessosVisiveis.length > 0 && (
-            <div className="mb-4">
-              <AcessosDeConversa capacidades={acessosVisiveis} gravadas={perfil.capacidades} simulacao={sim}
-                editavel={editavel} textos={textos} avaliarAcao={(id, valor) => avaliar(alternarAcao(rascunho, id, valor))}
-                onAcao={(id, valor) => atualizar(alternarAcao(rascunho, id, valor))} />
+            <div className="mb-4 overflow-x-auto rounded-xl border border-border bg-card">
+              <table className="w-full min-w-[26rem] text-sm">
+                <thead className="bg-muted/50 text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                  <tr>
+                    <th scope="col" className="w-[39%] px-4 py-2.5 text-left">{textos.excecoes.colunas.permissao}</th>
+                    <th scope="col" className="px-3 py-2.5 text-left">{textos.permissoes.acessosDeConversa.configuracao}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <LinhasDeAcessoDeConversa catalogo={cat} capacidades={acessosVisiveis} gravadas={perfil.capacidades}
+                    simulacao={sim} papel={papel} editavel={editavel} textos={textos} termo={termo}
+                    acoesAbertas={layoutV2 ? moduloAberto("atendimentos") : undefined}
+                    onAlterarAberturaDasAcoes={layoutV2 ? (abertas) => setAbertura((anterior) => ({ ...anterior, atendimentos: abertas })) : undefined}
+                    avaliarAcao={(id, valor) => avaliar(alternarAcao(rascunho, id, valor))}
+                    avaliarNivel={(nivel) => avaliar(aplicarNivel(rascunho, cat, papel, "atendimentos", nivel))}
+                    onAcao={(id, valor) => atualizar(alternarAcao(rascunho, id, valor))}
+                    onNivel={(nivel) => atualizar(aplicarNivel(rascunho, cat, papel, "atendimentos", nivel))} />
+                </tbody>
+              </table>
             </div>
           )}
           {modulosVisiveis.length === 0 ? (acessosVisiveis.length === 0 &&
@@ -505,9 +524,6 @@ function CartaoDeModulo({
         <button type="button" aria-expanded={aberto} aria-hidden tabIndex={-1} className={visual.expandirModulo} onClick={onAlternar}><ChevronDown aria-hidden className="size-4" /></button>
       </>}
       </div>
-      {moduloId === "atendimentos" && catalogo.capacidades.some((c) => c.id === "clientes.acessar") && (
-        <p className="px-1 pt-2 text-xs text-muted-foreground">{textos.permissoes.acessosDeConversa.nivelAtendimentos}</p>
-      )}
       <ul id={"acoes-" + moduloId} hidden={aberto === false} className={linha ? visual.acoesModulo : "mt-2 divide-y divide-border"}>
         {aberto !== false && lista.map((c) => {
           const estado = simulacao.estados[c.id];

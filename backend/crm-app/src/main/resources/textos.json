@@ -3340,7 +3340,10 @@
         "comAcesso": "Com acesso",
         "clientes": "Acesso a clientes e leads, limitado à carteira e às permissões já existentes.",
         "interno": "Abrir e enviar mensagens nas conversas internas autorizadas.",
-        "nivelAtendimentos": "O nível abaixo regula as ações de atendimento. Para bloquear todas as conversas com clientes, selecione Sem acesso em Atendimento ao cliente."
+        "configuracao": "Configuração",
+        "bloqueado": "Acesso bloqueado.",
+        "nivelInativo": "Nível configurado: {nivel}. Não se aplica enquanto o acesso estiver bloqueado.",
+        "acoes": "Ações de atendimento"
       },
       "alcance": {
         "MEUS": "Meus",
@@ -3513,8 +3516,8 @@
       "cancelamentos.ver": "Consultar cancelamentos de agendamentos",
       "relatorios.ver": "Consultar histórico de atendimentos",
       "relatorios.exportar": "Exportar CSV de atendimentos",
-      "clientes.acessar": "Atendimento ao cliente",
-      "chat_interno.usar": "Chat interno",
+      "clientes.acessar": "Atendimento ao Cliente",
+      "chat_interno.usar": "Chat Interno",
       "atendimentos.ver": "Ver conversas",
       "atendimentos.painel_operacional": "Visualizar painel operacional de Atendimentos",
       "atendimentos.responder": "Responder mensagens",
