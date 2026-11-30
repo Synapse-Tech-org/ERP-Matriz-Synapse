@@ -781,6 +781,107 @@ class GestaoPermissoesIT extends PostgresIT {
     // --- sessao: rebaixamento e desativacao --------------------------------------------------------
 
     @Test
+    void trocaDeAtendenteParaOperadorNaoReabreClientesExplicitamenteBloqueados() {
+        String g = token(EMAIL_GESTOR, SENHA_GESTOR);
+        UUID usuario = criarUsuario(g, "ATENDENTE");
+        var sessao = ApoioAutenticacao.login(http, emailDe(usuario), "senha-gestao-it");
+        UUID potencial = criarLead("Potencial preservado na fila", null);
+        jdbc.update("UPDATE lead SET status_basico = 'IA' WHERE id = ?", potencial);
+        UUID atendimento = criarAtendimento(potencial, null, "EM_IA");
+        String ativos = "/api/v1/atendimentos/inbox?visao=ATIVOS&limite=50";
+        String fila = "/api/v1/atendimentos/inbox?visao=POTENCIAIS&limite=100";
+        String lead = "/api/v1/leads/" + potencial;
+        var antes = chamar(sessao.accessToken(), HttpMethod.GET, fila, null);
+        assertThat(antes.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(ler(antes).path("itens")).anySatisfy(item ->
+                assertThat(item.path("leadId").asText()).isEqualTo(potencial.toString()));
+        assertThat(chamar(sessao.accessToken(), HttpMethod.GET, lead, null).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        var negar = chamar(g, HttpMethod.PUT, BASE + "/usuarios/" + usuario + "/excecoes",
+                corpoExcecoes(revisaoUsuario(usuario), Map.of(), Map.of("clientes.acessar", false, "chat_interno.usar", true)));
+        assertThat(negar.getStatusCode()).as(negar.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(ler(chamar(sessao.accessToken(), HttpMethod.GET, fila, null)).path("itens")).isEmpty();
+
+        var troca = chamar(g, HttpMethod.PUT, "/api/v1/usuarios/" + usuario,
+                Map.of("nome", PREFIXO + usuario, "email", emailDe(usuario), "papel", "OPERADOR"));
+        assertThat(troca.getStatusCode()).as(troca.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(chamar(sessao.accessToken(), HttpMethod.GET, fila, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        var renovada = ApoioAutenticacao.refresh(http, sessao.refreshToken());
+        assertThat(renovada.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String renovado = (String) renovada.getBody().get("accessToken");
+        String novoLogin = token(emailDe(usuario), "senha-gestao-it");
+
+        assertAtendimentoApenasInterno(g, usuario, renovado, ativos, fila, potencial, atendimento);
+        assertAtendimentoApenasInterno(g, usuario, novoLogin, ativos, fila, potencial, atendimento);
+        assertThat(jdbc.queryForList("SELECT alvo FROM permissao_usuario_excecao WHERE usuario_id = ?", String.class, usuario))
+                .containsExactly("clientes.acessar"); // Uma concessao do papel anterior nao e herdada.
+        assertThat(jdbc.queryForObject("""
+                SELECT depois #>> '{acoes,clientes.acessar}' FROM permissao_historico
+                WHERE usuario_id = ? AND operacao = 'MUDANCA_DE_PAPEL' ORDER BY criado_em DESC LIMIT 1
+                """, String.class, usuario)).isEqualTo("false");
+        assertThat(ler(chamar(token(EMAIL_BRUNO, SENHA_ATENDENTE), HttpMethod.GET, fila, null)).path("itens"))
+                .anySatisfy(item -> assertThat(item.path("leadId").asText()).isEqualTo(potencial.toString()));
+    }
+
+    @Test
+    void operadorCriadoComBloqueioDeClientesNaoRecebePotenciais() {
+        String g = token(EMAIL_GESTOR, SENHA_GESTOR);
+        UUID usuario = criarUsuario(g, "OPERADOR");
+        UUID potencial = criarLead("Potencial bloqueado para novo operador", null);
+        jdbc.update("UPDATE lead SET status_basico = 'IA' WHERE id = ?", potencial);
+        UUID atendimento = criarAtendimento(potencial, null, "EM_IA");
+        var negar = chamar(g, HttpMethod.PUT, BASE + "/usuarios/" + usuario + "/excecoes",
+                corpoExcecoes(revisaoUsuario(usuario), Map.of(), Map.of("clientes.acessar", false, "chat_interno.usar", true)));
+        assertThat(negar.getStatusCode()).as(negar.getBody()).isEqualTo(HttpStatus.OK);
+
+        assertAtendimentoApenasInterno(g, usuario, token(emailDe(usuario), "senha-gestao-it"),
+                "/api/v1/atendimentos/inbox?visao=ATIVOS&limite=50", "/api/v1/atendimentos/inbox?visao=POTENCIAIS&limite=100",
+                potencial, atendimento);
+    }
+
+    private void assertAtendimentoApenasInterno(String g, UUID usuario, String token,
+            String ativos, String fila, UUID potencial, UUID atendimento) {
+        var minhas = ler(chamar(token, HttpMethod.GET, BASE + "/minhas", null));
+        assertThat(minhas.path("papel").asText()).isEqualTo("OPERADOR");
+        assertThat(minhas.path("capacidades").path("clientes.acessar").path("permitido").asBoolean(true)).isFalse();
+        assertThat(minhas.path("capacidades").path("chat_interno.usar").path("permitido").asBoolean()).isTrue();
+        var potenciais = chamar(token, HttpMethod.GET, fila, null);
+        assertThat(potenciais.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(ler(potenciais).path("itens")).isEmpty();
+        for (String visao : List.of("PENDENTES", "FINALIZADOS")) {
+            var outraFila = chamar(token, HttpMethod.GET, "/api/v1/atendimentos/inbox?visao=" + visao, null);
+            assertThat(outraFila.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(ler(outraFila).path("itens")).isEmpty();
+        }
+        for (String rota : List.of("/api/v1/atendimentos?visao=POTENCIAIS", "/api/v1/atendimentos/contagem",
+                "/api/v1/atendimentos/busca?termo=Potencial", "/api/v1/leads/" + potencial,
+                "/api/v1/atendimentos/" + atendimento + "/mensagens")) {
+            assertThat(chamar(token, HttpMethod.GET, rota, null).getStatusCode()).as(rota).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+        assertThat(chamar(token, HttpMethod.POST, "/api/v1/atendimentos/mensagens",
+                Map.of("leadId", potencial.toString(), "conteudo", "Mensagem proibida"))
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        String internas = "/api/v1/chat-interno/conversas";
+        var criada = chamar(g, HttpMethod.POST, internas + "/direta", Map.of("usuarioId", usuario.toString()));
+        assertThat(criada.getStatusCode().is2xxSuccessful()).as(criada.getBody()).isTrue();
+        UUID conversa = UUID.fromString(ler(criada).path("id").asText());
+        try {
+            String mensagens = internas + "/" + conversa + "/mensagens";
+            String texto = "Mensagem interna autorizada";
+            assertThat(chamar(token, HttpMethod.POST, mensagens, Map.of("conteudo", texto)).getStatusCode().is2xxSuccessful()).isTrue();
+            var inbox = chamar(token, HttpMethod.GET, ativos, null);
+            assertThat(inbox.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(ler(inbox).path("itens"))
+                    .allSatisfy(item -> assertThat(item.path("tipo").asText()).isEqualTo("EQUIPE_INTERNA"))
+                    .anySatisfy(item -> assertThat(item.path("conversaId").asText()).isEqualTo(conversa.toString()));
+            assertThat(chamar(token, HttpMethod.GET, mensagens, null).getBody()).contains(texto);
+        } finally {
+            jdbc.update("DELETE FROM chat_interno_conversa WHERE id = ?", conversa);
+        }
+    }
+
+    @Test
     @DisplayName("rebaixar descarta excecoes, grava historico e derruba o JWT antigo (401); refresh traz o papel novo")
     void excecaoAposRebaixamento() {
         String tokenGestor = token(EMAIL_GESTOR, SENHA_GESTOR);

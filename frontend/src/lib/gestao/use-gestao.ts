@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuthStore } from "@/lib/auth/auth-store";
 
 import {
   listarPerfis,
@@ -12,7 +13,7 @@ import {
   salvarExcecoes,
   salvarPerfil,
 } from "./api";
-import type { Papel, Rascunho } from "./types";
+import type { MinhasPermissoes, Papel, Rascunho } from "./types";
 
 export const CHAVE_GESTAO = ["gestao"] as const;
 export const CHAVE_MINHAS_PERMISSOES = ["permissoes", "minhas"] as const;
@@ -22,9 +23,22 @@ export const CHAVE_MINHAS_PERMISSOES = ["permissoes", "minhas"] as const;
  * backend avisa ACESSO_ALTERADO (ver NotificacoesTempoReal) — sem polling.
  */
 export function useMinhasPermissoes(habilitado = true) {
+  const cache = useQueryClient();
   return useQuery({
     queryKey: CHAVE_MINHAS_PERMISSOES,
-    queryFn: ({ signal }) => obterMinhasPermissoes(signal),
+    queryFn: async ({ signal }) => {
+      const atualizadas = await obterMinhasPermissoes(signal);
+      const sessao = useAuthStore.getState();
+      const anteriores = cache.getQueryData<MinhasPermissoes>(CHAVE_MINHAS_PERMISSOES);
+      const revisaoMinima = Math.max(sessao.revisaoMinimaDeAcesso ?? 0,
+        anteriores?.usuarioId === atualizadas.usuarioId ? anteriores.revisao : 0);
+      const outraSessao = sessao.usuarioId != null && atualizadas.usuarioId !== sessao.usuarioId;
+      if (outraSessao || atualizadas.revisao < revisaoMinima) {
+        // Mantém o bloqueio e deixa o retry limitado do QueryProvider revalidar a leitura.
+        throw new Error("Snapshot de permissões anterior à revisão conhecida ou de outra sessão.");
+      }
+      return atualizadas;
+    },
     enabled: habilitado,
     staleTime: 30_000,
   });

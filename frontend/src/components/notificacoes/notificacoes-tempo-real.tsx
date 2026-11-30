@@ -29,7 +29,7 @@ import { tocarSomDeNotificacao, registrarDesbloqueioDeAudio } from "@/lib/atendi
 import type { NotificacaoTempoReal } from "@/lib/atendimento/types";
 import { renovarAccessToken } from "@/lib/api/http-client";
 import { ehAvisoDeAcessoAlterado } from "@/lib/gestao/aviso-de-acesso";
-import { limparConsultasDeClientes, limparConsultasDoChatInterno, revogarCacheDeClientes } from "@/lib/gestao/revogar-cache-clientes";
+import { limparConsultasDeClientes, limparConsultasDoChatInterno, podeAplicarEventoDeCliente, revogarCacheDeClientes, suspenderAcessoAClientes } from "@/lib/gestao/revogar-cache-clientes";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 import { ehAvisoDePresencaAlterada } from "@/lib/equipe/aviso-de-presenca";
 import type { MeuUsuario } from "@/lib/equipe/types";
@@ -69,12 +69,13 @@ export function NotificacoesTempoReal() {
 
   const aoReceber = useCallback((notificacao: NotificacaoTempoReal) => {
     const bruto: unknown = notificacao;
+    const permiteEventoDeCliente = podeAplicarEventoDeCliente(cache, acessoClientes);
     if (ehAvisoDeFotoDoLead(bruto)) {
-      if (!acessoClientes) return;
+      if (!permiteEventoDeCliente) return;
       invalidarFotosDeLeads(cache, bruto.eventoId);
       return; // Não é mensagem: sem som/toast e sem alterar autoria ou histórico.
     }
-    if (!acessoClientes && !ehAvisoDeAcessoAlterado(bruto) && !ehAvisoDePresencaAlterada(bruto)
+    if (!permiteEventoDeCliente && !ehAvisoDeAcessoAlterado(bruto) && !ehAvisoDePresencaAlterada(bruto)
       && !notificacao.tipo.startsWith("CHAT_INTERNO_")) return;
     if (!acessoChatInterno && notificacao.tipo.startsWith("CHAT_INTERNO_")) return;
     if (ehAvisoDeCancelamentos(bruto)) {
@@ -107,6 +108,7 @@ export function NotificacoesTempoReal() {
     }
     if (ehAvisoDeAcessoAlterado(bruto)) {
       useCentralDeAvisos.getState().limparOrigem("atendimentos");
+      useAuthStore.getState().observarRevisaoDeAcesso(bruto.dados.revisao);
       revogarCacheDeClientes(cache);
       setAvisos((atuais) => atuais.filter((aviso) => aviso.tipo.startsWith("CHAT_INTERNO_")));
       setAvisosDeFinalizacao([]);
@@ -120,7 +122,7 @@ export function NotificacoesTempoReal() {
         // de revalidar; o aviso nao transporta identidade da conta classificada.
         void cache.resetQueries({predicate:consulta=>["equipe","gestao","dashboard","chat-interno","setores","me","atendimentos"].includes(String(consulta.queryKey[0]))});
       };
-      if (bruto.dados.sessaoInvalidada) void renovarAccessToken().then(recarregar);
+      if (bruto.dados.sessaoInvalidada) void renovarAccessToken().then(recarregar, recarregar);
       else recarregar();
       return;
     }
@@ -180,18 +182,23 @@ export function NotificacoesTempoReal() {
     }
   }, [ciclo, cache, acessoClientes]);
   useEffect(() => {
-    if (ciclo > 1) void cache.invalidateQueries({ queryKey: ["permissoes"] });
+    if (ciclo > 1) {
+      // Pode ter perdido o aviso de Gestão enquanto o socket estava inativo. Não mostra o
+      // snapshot anterior até o GET confirmar o acesso, sem descartar a conversa autorizada.
+      suspenderAcessoAClientes(cache);
+      void cache.invalidateQueries({ queryKey: ["permissoes"] });
+    }
   }, [ciclo, cache]);
 
   useEffect(() => {
-    if (capacidades.estado !== "pronto" || acessoClientes) return;
+    if (capacidades.estado !== "pronto" || capacidades.bloqueioProvisorioDeClientes || acessoClientes) return;
     limparConsultasDeClientes(cache);
     useCentralDeAvisos.getState().limparOrigem("atendimentos");
     queueMicrotask(() => {
       setAvisos((atuais) => atuais.filter((aviso) => aviso.tipo.startsWith("CHAT_INTERNO_")));
       setAvisosDeFinalizacao([]);
     });
-  }, [capacidades.estado, acessoClientes, cache]);
+  }, [capacidades.estado, capacidades.bloqueioProvisorioDeClientes, acessoClientes, cache]);
 
   useEffect(() => {
     if (capacidades.estado !== "pronto" || acessoChatInterno) return;

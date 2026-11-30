@@ -27,7 +27,7 @@ export function consultaDeClientes(chave: QueryKey): boolean {
  * Cancelar antes de remover impede que GETs anteriores republiquem dados após a revogação.
  * Não repete mutations nem apaga rascunhos.
  */
-export function revogarCacheDeClientes(cache: QueryClient): void {
+export function suspenderAcessoAClientes(cache: QueryClient): void {
   void cache.cancelQueries({ queryKey: CHAVE_MINHAS_PERMISSOES });
   cache.setQueryData<MinhasPermissoes>(CHAVE_MINHAS_PERMISSOES, anterior => anterior ? {
     ...anterior,
@@ -37,7 +37,17 @@ export function revogarCacheDeClientes(cache: QueryClient): void {
         ? { ...valor, permitido: false, motivo: "DEPENDENCIA" as const } : valor,
     ])),
   } : undefined);
+}
+
+export function revogarCacheDeClientes(cache: QueryClient): void {
+  suspenderAcessoAClientes(cache);
   limparConsultasDeClientes(cache);
+}
+
+/** A leitura síncrona também barra frames entregues antes do próximo render. */
+export function podeAplicarEventoDeCliente(cache: QueryClient, permitido: boolean): boolean {
+  const permissoes = cache.getQueryData<MinhasPermissoes>(CHAVE_MINHAS_PERMISSOES);
+  return permitido && (!permissoes || permissoes.capacidades["clientes.acessar"]?.permitido === true);
 }
 
 /** A mesma limpeza cobre uma revogação descoberta no foco ou na reconexão, sem mascarar a resposta. */
