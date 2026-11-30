@@ -1182,6 +1182,26 @@
         }
       }
     },
+    "/internal/v1/faq/ativas" : {
+      "get" : {
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ItemFaq"
+                  },
+                  "type" : "array"
+                }
+              }
+            }
+          },
+          "401" : { },
+          "403" : { }
+        }
+      }
+    },
     "/internal/v1/fidelizacao/aniversariantes-hoje" : {
       "get" : {
         "responses" : {
@@ -1521,6 +1541,26 @@
           "401" : { },
           "403" : { },
           "404" : { }
+        }
+      }
+    },
+    "/internal/v1/mensagens-sistema" : {
+      "get" : {
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/Mensagem"
+                  },
+                  "type" : "array"
+                }
+              }
+            }
+          },
+          "401" : { },
+          "403" : { }
         }
       }
     },
@@ -2053,6 +2093,17 @@
       "required" : [ "conteudo" ],
       "type" : "object"
     },
+    "ItemFaq" : {
+      "properties" : {
+        "pergunta" : {
+          "type" : "string"
+        },
+        "resposta" : {
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
     "ItemResposta" : {
       "properties" : {
         "atendimentoId" : {
@@ -2130,6 +2181,18 @@
           "type" : "boolean"
         },
         "status" : {
+          "type" : "string"
+        },
+        "texto" : {
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "Mensagem" : {
+      "properties" : {
+        "chave" : {
+          "enum" : [ "BOAS_VINDAS", "FORA_DO_EXPEDIENTE", "FERIADO", "TRANSFERENCIA_PARA_ATENDENTE", "SEM_ATENDENTES_DISPONIVEIS", "AVISO_DE_DEMORA", "APRESENTACAO_DO_ATENDENTE", "FINALIZACAO_DO_ATENDIMENTO", "ENCERRAMENTO_POR_INATIVIDADE", "PEDIDO_DE_AVALIACAO", "AGRADECIMENTO_PELA_AVALIACAO" ],
           "type" : "string"
         },
         "texto" : {

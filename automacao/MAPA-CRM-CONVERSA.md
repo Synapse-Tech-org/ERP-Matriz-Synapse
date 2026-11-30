@@ -20,6 +20,17 @@ Os parametros ia.faq e automacao.mensagens_sistema comecam vazios; verificar
 o cadastro antes de trocar o executor. A API nao importa public.faq e o agente
 nao reativa dados legados quando recebe uma lista vazia ou erro do CRM.
 
+## Publicacao em homologacao
+
+Destino do Dokploy de teste: `codex/frontend-automacao-hml`.
+Na main, presenca operacional e conteudo do agente sao V128 e V129. Na HML,
+V128/V129 sao do banco de arquivos, V130 e presenca, V131 e pastas e V132
+e conteudo do agente. A V132 da HML tem o mesmo SQL da V129 da main.
+Nao usar flyway repair nem renumerar scripts aplicados para alinhar ambientes.
+Para promover a automacao TypeScript, portar as mudancas de automacao sobre a
+main; nao substituir suas migrations pelas desta branch. Para promover tambem
+o banco de arquivos, sera necessario um plano separado para o historico da main.
+
 ## Infraestrutura
 Redis do filho fica na rede interna. Buffer com prefixo proprio e escopo por
 instancia e atendimento; nao substitui fila duravel de execucoes nem deduplicacao

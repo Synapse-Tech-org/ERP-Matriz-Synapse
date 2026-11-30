@@ -824,6 +824,12 @@ export const TextosSchema = z.object({
       envioNaoConfirmado: z.string().optional(),
       carregarAnteriores: z.string(),
       carregandoAnteriores: z.string(),
+      albumFotos: z.object({
+        titulo: z.string().default("Álbum com {quantidade} fotos"),
+        abrirFoto: z.string().default("Abrir foto {posicao} de {quantidade}"),
+        fotosOcultas: z.string().default("Ver mais {quantidade} fotos"),
+        indisponivel: z.string().default("Foto indisponível"),
+      }).default({ titulo: "Álbum com {quantidade} fotos", abrirFoto: "Abrir foto {posicao} de {quantidade}", fotosOcultas: "Ver mais {quantidade} fotos", indisponivel: "Foto indisponível" }),
       acoes: z.object({
         abrir: z.string(),
         titulo: z.string(),
@@ -1101,7 +1107,8 @@ export const TextosSchema = z.object({
       avisoAlteracaoTelefone: z.string(),
       telefoneInvalido: z.string(),
       erroAlteracaoTelefone: z.string(),
-      telefoneIndisponivel: z.string().default("Não foi possível usar esse número. Nenhum telefone foi alterado. Confira o número ou solicite revisão do cadastro."),
+      telefoneIndisponivel: z.string().default("Este número já está cadastrado em outro contato. Confira o telefone antes de tentar novamente."),
+      abrirAtendimentoTelefoneEmUso: z.string().default("Abrir atendimento"),
       telefoneSemPermissao: z.string().default("Você não tem permissão para alterar o telefone deste contato."),
       telefoneNaoEncontrado: z.string().default("O contato não está mais disponível para edição. Atualize a conversa."),
       confirmarAlteracaoTelefone: z.string(),

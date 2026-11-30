@@ -855,6 +855,12 @@
       "envioNaoConfirmado": "Não foi possível confirmar o envio",
       "carregarAnteriores": "Carregar mensagens anteriores",
       "carregandoAnteriores": "Carregando mensagens...",
+      "albumFotos": {
+        "titulo": "Álbum com {quantidade} fotos",
+        "abrirFoto": "Abrir foto {posicao} de {quantidade}",
+        "fotosOcultas": "Ver mais {quantidade} fotos",
+        "indisponivel": "Foto indisponível"
+      },
       "acoes": {
         "abrir": "Ações da mensagem",
         "titulo": "Ações da mensagem",
@@ -1126,7 +1132,8 @@
       "avisoAlteracaoTelefone": "Salvar substituirá o telefone deste lead. As próximas mensagens do CRM serão enviadas para o novo número; o histórico anterior será mantido.",
       "telefoneInvalido": "Informe um número válido com DDD e pelo menos 10 dígitos.",
       "erroAlteracaoTelefone": "Não foi possível alterar o telefone. Confira o número e tente novamente.",
-      "telefoneIndisponivel": "Não foi possível usar esse número. Nenhum telefone foi alterado. Confira o número ou solicite revisão do cadastro.",
+      "telefoneIndisponivel": "Este número já está cadastrado em outro contato. Confira o telefone antes de tentar novamente.",
+      "abrirAtendimentoTelefoneEmUso": "Abrir atendimento",
       "telefoneSemPermissao": "Você não tem permissão para alterar o telefone deste contato.",
       "telefoneNaoEncontrado": "O contato não está mais disponível para edição. Atualize a conversa.",
       "confirmarAlteracaoTelefone": "Confirmar alteração",
@@ -3329,6 +3336,12 @@
         "GERENCIAR": "Gerenciar"
       },
       "nivelRotulo": "Nível de {modulo}",
+      "acessosDeConversa": {
+        "comAcesso": "Com acesso",
+        "clientes": "Acesso a clientes e leads, limitado à carteira e às permissões já existentes.",
+        "interno": "Abrir e enviar mensagens nas conversas internas autorizadas.",
+        "nivelAtendimentos": "O nível abaixo regula as ações de atendimento. Para bloquear todas as conversas com clientes, selecione Sem acesso em Atendimento ao cliente."
+      },
       "alcance": {
         "MEUS": "Meus",
         "TODOS": "Todos"
@@ -3435,6 +3448,10 @@
         "rotulo": "Atendimentos",
         "descricao": "Conversas do WhatsApp com leads e clientes"
       },
+      "chat_interno": {
+        "rotulo": "Chat interno",
+        "descricao": "Conversas internas da equipe"
+      },
       "contatos": {
         "rotulo": "Contatos e leads",
         "descricao": "Ficha e dados dos contatos"
@@ -3496,7 +3513,8 @@
       "cancelamentos.ver": "Consultar cancelamentos de agendamentos",
       "relatorios.ver": "Consultar histórico de atendimentos",
       "relatorios.exportar": "Exportar CSV de atendimentos",
-      "clientes.acessar": "Acesso a clientes",
+      "clientes.acessar": "Atendimento ao cliente",
+      "chat_interno.usar": "Chat interno",
       "atendimentos.ver": "Ver conversas",
       "atendimentos.painel_operacional": "Visualizar painel operacional de Atendimentos",
       "atendimentos.responder": "Responder mensagens",
