@@ -2,6 +2,7 @@ const CAUSAS = new Set([
   "RESERVA_CONFLITANTE", "WAMID_OUTRO_ATENDIMENTO", "ATENDIMENTO_NAO_ENCONTRADO",
   "WAMID_OBRIGATORIO", "CHAVE_ENVIO_INVALIDA", "TIPO_OBRIGATORIO",
   "CONTEUDO_OBRIGATORIO", "MIDIA_OBRIGATORIA", "OPCOES_OBRIGATORIAS",
+  "SEM_ATENDENTE_ELEGIVEL", "SEM_ATENDENTE_DISPONIVEL_PARA_IA", "SEM_ATENDENTE_ONLINE", "SEM_ATENDENTE_NAO_DETERMINADO",
 ]);
 
 export function codigoHttpSeguro(codigo: string): boolean {
@@ -12,6 +13,8 @@ export function codigoHttpSeguro(codigo: string): boolean {
 export function classificarRespostaHttp(dado: unknown): string | undefined {
   if (!dado || typeof dado !== "object") return undefined;
   const d = dado as Record<string, unknown>;
+  if (typeof d.motivo==="string" && d.motivo.startsWith("SEM_ATENDENTE_") && CAUSAS.has(d.motivo)) return d.motivo;
+  if (d.motivo==="NAO_DETERMINADO") return "SEM_ATENDENTE_NAO_DETERMINADO";
   // Somente igualdade com textos conhecidos do contrato. Nunca devolver o texto
   // externo: detail pode conter telefone, mensagem, token ou valor rejeitado.
   const detalhe = typeof d.detail === "string" ? d.detail : "";

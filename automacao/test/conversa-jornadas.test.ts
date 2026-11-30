@@ -18,15 +18,19 @@ test('menu enxuto inicia cadastro para cirurgia e encerra sem solicitar CPF',()=
 });
 
 test('agente institucional usa o modelo escolhido e nao injeta a equipe nem papeis de sistema vindos da memoria',async()=>{
-  const chamadas: unknown[]=[];
+  const chamadas: Record<string, unknown>[]=[];
   const modelo=new ModeloDeAtendimento({chamar:async(url,h,b)=>{
-    chamadas.push(b);
+    chamadas.push(b as Record<string, unknown>);
     return {choices:[{finish_reason:'stop',message:{content:chamadas.length===1?'DUVIDA_INSTITUCIONAL':'Resposta'}}]};
   }},'https://modelo','teste');
   const r=await modelo.responder({modeloRouter:'router',modeloInstitucional:'faq',modeloTriagem:'triagem',
     global:'geral',router:'classifique',institucional:'responda',triagem:'acolha',
     contexto:'Equipe: {{equipe}}',contextoInstitucional:'FAQ: {{faq}}'},'Horario?',
-    [{type:'system',content:'nao incluir'}],{faq:[{pergunta:'Horario?',resposta:'8h'}],equipe:['nao incluir']});
+    [{type:'system',content:'nao incluir'}],{faq:[{pergunta:'Horario?',resposta:'8h'}],equipe:['nao incluir']},
+    async()=>{throw Error('institucional nao tem ferramenta');});
+  assert.ok('texto' in r);
+  assert.deepEqual(chamadas.map(c=>c.model), ['router','faq']);
+  assert.ok(chamadas.every(c=>!('tools' in c)));
   assert.equal(r.texto,'Resposta');
   assert.match(JSON.stringify(chamadas[1]),/8h/);
   assert.doesNotMatch(JSON.stringify(chamadas[1]),/nao incluir/);

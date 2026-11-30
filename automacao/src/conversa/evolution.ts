@@ -49,7 +49,9 @@ export class EntradaEvolution implements AdaptadorEntrada {
       mensagem = objeto(objeto(mensagem[campo]).message);
     }
     const item = conteudoDaMensagem(mensagem);
+    const nomeContato = texto(dados.pushName);
     return item ? [{ provedor: 'evolution', instancia: this.instancia, telefone, mensagemId,
+      ...(nomeContato ? {nomeContato} : {}),
       conteudo: item.conteudo, mensagemRespondidaId: item.referencia }] : [];
   }
 }

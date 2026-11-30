@@ -50,9 +50,17 @@ export class ConsultaAtendimento {
 
 export class TransferenciaCrm {
   constructor(private readonly base: string, private readonly token: string, private readonly http: TransporteJson) {}
-  transferir(atendimentoId: string, atendenteId: string | null) {
+  async transferir(atendimentoId: string, atendenteId: string | null, chave: string) {
     const url = this.base + '/internal/v1/atendimentos/' + encodeURIComponent(textoObrigatorio(atendimentoId));
-    return this.http.chamar(url + (atendenteId ? '/transferir' : '/transferir-proximo-humano'),
-      { 'X-Synapse-Token': this.token }, atendenteId ? { atendenteId } : {});
+    const resultado = objeto(await this.http.chamar(url + (atendenteId ? '/transferir' : '/transferir-proximo-humano'),
+      { 'X-Synapse-Token': this.token, 'Idempotency-Key': chave }, atendenteId ? { atendenteId } : {}));
+    if (resultado.atendimentoId !== atendimentoId || resultado.status !== 'EM_ATENDIMENTO' ||
+        typeof resultado.atendenteId !== 'string' || !resultado.atendenteId ||
+        (atendenteId && resultado.atendenteId !== atendenteId)) throw new Error('TRANSFERENCIA_NAO_CONFIRMADA');
+    return resultado.atendenteId;
+  }
+  lembrete(atendimentoId:string, chave:string, texto:string, dataHora:Date) {
+    return this.http.chamar(this.base+"/internal/v1/atendimentos/"+encodeURIComponent(atendimentoId)+"/lembretes",
+      {"X-Synapse-Token":this.token,"Idempotency-Key":chave},{texto,dataHora:dataHora.toISOString()});
   }
 }

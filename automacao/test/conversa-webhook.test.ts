@@ -3,6 +3,8 @@ import test from "node:test";
 import Fastify from "fastify";
 import { EntradaEvolution } from "../src/conversa/evolution.js";
 import type { MensagemRecebida } from "../src/conversa/entrada.js";
+import type { ListaConversa } from "../src/conversa/envio-lista.js";
+import { lerExpedienteFaq, retornoExpediente } from "../src/conversa/agente/expediente-transferencia.js";
 import { registrarWebhookConversa, rotaConversa } from "../src/conversa/webhook.js";
 import { criarTurnoWebhook, idEntradaCrm } from "../src/conversa/agente/turno-webhook.js";
 import { ModeloDeAtendimento } from "../src/conversa/agente/modelo.js";
@@ -28,39 +30,74 @@ test("vinculo usa o ID exato registrado por cada tradutor do CRM", () => {
 function simular(opcao = "") {
   const passos: string[] = [];
   let leituras = 0;
+  let transferido = false;
+  const listas: ListaConversa[] = [];
+  const atendente = "11111111-1111-4111-8111-111111111111";
   const http: TransporteJson = { chamar: async (url, cabecalhos, corpo) => {
     assert.equal(cabecalhos["X-Synapse-Token"], "interno");
     if (url.includes("mensagens-recebidas/atendimento")) {
       leituras++;
-      assert.equal(new URL(url).searchParams.get("idExterno"), idEntradaCrm(mensagem!));
-      return { ativo:true, status:opcao==="assumido" && leituras>1 ? "EM_ATENDIMENTO" : "EM_IA", atendimentoId:"at1" };
+      assert.ok([idEntradaCrm(mensagem!),idEntradaCrm({...mensagem!,mensagemId:"clique1"})]
+        .includes(new URL(url).searchParams.get("idExterno") ?? ""));
+      return { ativo:true, status:transferido || (opcao==="assumido" && leituras>1) ? "EM_ATENDIMENTO" : "EM_IA", atendimentoId:"at1" };
     }
-    if (url.endsWith("/faq/ativas") || url.endsWith("/atendentes/disponiveis")) return [];
-    if (url.endsWith("/automation-config")) return {parametros:[{chave:"transferencia.por_lista",valor:"true"}]};
+    if (url.endsWith("/faq/ativas")) return [];
+    if (url.endsWith("/mensagens-sistema")) return opcao === "transferir com aviso"
+      ? [{chave:"TRANSFERENCIA_PARA_ATENDENTE",texto:"Transferido para {atendente}."}] : [];
+    if (url.endsWith("/atendentes/disponiveis")) return [{usuarioId:atendente,nome:"Ana"}];
+    if (url.endsWith("/automation-config")) return {parametros:[{chave:"transferencia.por_lista",valor:String(opcao!=="transferir rodizio")}]};
+    if (url.includes("/at1/transferir")) {
+      assert.equal(cabecalhos["Idempotency-Key"],opcao==="transferir lista sem escolha"
+        ? "conversa:clique:transferencia" : "conversa:job:transferencia");
+      assert.deepEqual(corpo,opcao==="transferir rodizio" ? {} : {atendenteId:atendente});
+      passos.push("transferencia");
+      if (opcao==="transferir sem confirmacao") return {};
+      transferido = true;
+      return {atendimentoId:"at1",atendenteId:atendente,status:"EM_ATENDIMENTO"};
+    }
     if (url.endsWith("/at1/envios-automacao/reservas")) {
       passos.push("reserva");
       return { atendimentoId:"at1", ...corpo as object, novaReserva:opcao!=="reservado" };
     }
     if (url.endsWith("/at1/mensagens-enviadas")) {
       passos.push("registro");
-      assert.deepEqual(corpo,{wamid:"aceite",tipo:"TEXTO",conteudo:"resposta fixture",chaveDeEnvio:"conversa:job",
+      if (opcao==="transferir lista sem escolha") {
+        const dados = corpo as Record<string,unknown>;
+        assert.equal(dados.tipo,"LISTA");
+        assert.equal(dados.opcoes,JSON.stringify(listas[0]?.opcoes));
+        return {};
+      }
+      assert.deepEqual(corpo,{wamid:"aceite",tipo:"TEXTO",
+        conteudo:opcao==="transferir com aviso" ? "Transferido para Ana." : "resposta fixture",chaveDeEnvio:"conversa:job",
         origemTipo:"RESPOSTA_IA",origemExecucaoId:"ia_job"});
       if (opcao==="registro indisponivel") throw new Error();
       return {};
     }
     throw new Error("ROTA_INESPERADA");
   }};
-  const modelo = new ModeloDeAtendimento({chamar:async () => {
-    const saida = passos.includes("modelo") ? "resposta fixture" : "DUVIDA_INSTITUCIONAL";
+  const modelo = new ModeloDeAtendimento({chamar:async (_url,_headers,corpo) => {
+    const triagem = opcao.startsWith("transferir");
+    const resposta = passos.includes("modelo");
+    const pedido = corpo as Record<string,unknown>;
+    assert.equal(pedido.model, resposta ? "atendimento" : "router");
+    assert.equal("tools" in pedido, triagem && resposta);
+    const saida = resposta ? "resposta fixture" : triagem ? "TRIAGEM_OU_TRANSFERENCIA" : "DUVIDA_INSTITUCIONAL";
     passos.push("modelo");
+    if (triagem && resposta) {
+      const atendenteId = opcao==="transferir rodizio" || opcao==="transferir lista sem escolha" ? null : atendente;
+      return {choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",
+        function:{name:"transferir_atendimento",arguments:JSON.stringify({atendenteId})}}]}}]};
+    }
     return {choices:[{message:{content:saida},finish_reason:"stop"}]};
   }}, "https://modelo.invalid", "fixture");
   const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"interno"}, {
-    http, modelo:"fixture", memoria:{historico:async () => [],registrarTurno:async () => { passos.push("memoria"); }},
+    http, modelos:{modeloRouter:"router",modeloInstitucional:"atendimento",modeloTriagem:"atendimento"},
+    listas:{enviar:async (n,lista) => { assert.equal(n,telefone); listas.push(lista); passos.push("lista"); return "lista-aceite"; }},
+    memoria:{historico:async () => [],registrarTurno:async () => { passos.push("memoria"); }},
     agente:{ modelo, prompts:{listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"prompt fixture"}))},
       canal:{enviar:async n => { assert.equal(n, telefone); passos.push("canal"); return "aceite"; }} },
   });
-  return {passos,processar};
+  return {passos,processar,listas};
 }
 
 test("repasse autenticado e repetido: um turno por identidade, reserva antes do envio e registro depois", async t => {
@@ -85,6 +122,42 @@ test("repasse autenticado e repetido: um turno por identidade, reserva antes do 
   const {passos,processar} = simular();
   for (const m of pendentes.values()) assert.equal(await processar("job",m),"ENVIADO_E_REGISTRADO");
   assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
+});
+
+test("triagem transfere por escolha ou rodizio; nao confirma sem retorno do CRM nem troca lista por rodizio", async () => {
+  for (const opcao of ["transferir especifico","transferir rodizio"]) {
+    const {passos,processar} = simular(opcao);
+    assert.equal(await processar("job",mensagem!),"TRANSFERIDO_NO_CRM");
+    assert.deepEqual(passos,["modelo","modelo","transferencia"]);
+  }
+  const semConfirmacao = simular("transferir sem confirmacao");
+  await assert.rejects(semConfirmacao.processar("job",mensagem!),/TRANSFERENCIA_NAO_CONFIRMADA/);
+  assert.ok(!semConfirmacao.passos.includes("canal"));
+  const lista = simular("transferir lista sem escolha");
+  assert.equal(await lista.processar("job",mensagem!),"LISTA_ATENDENTES_ENVIADA");
+  assert.ok(!lista.passos.includes("transferencia"));
+  const opcaoId = lista.listas[0]!.opcoes[0]!.id;
+  const clique:MensagemRecebida = {...mensagem!,mensagemId:"clique1",
+    conteudo:{tipo:"clique",origem:"lista",opcaoId,rotulo:"Ana"}};
+  const adulterado:MensagemRecebida = {...clique,conteudo:{tipo:"clique",origem:"lista",rotulo:"Ana",
+    opcaoId:opcaoId.slice(0,-1)+(opcaoId.endsWith("x")?"y":"x")}};
+  assert.equal(await lista.processar("invalido",adulterado),"OPCAO_ATENDENTE_INVALIDA_OU_EXPIRADA");
+  assert.equal(await lista.processar("clique",clique),"TRANSFERIDO_NO_CRM");
+  assert.equal(lista.passos.filter(p=>p==="modelo").length,2,"o clique nao chama a IA");
+});
+
+test("lembrete retorna cinco minutos depois da proxima abertura no fuso do filho", () => {
+  const periodos = lerExpedienteFaq([{pergunta:"Qual o horario?",resposta:"Segunda a sexta das 8h as 18h, sabado das 8h as 12h. Domingo fechado."}]);
+  assert.equal(periodos.length,6);
+  assert.equal(retornoExpediente(new Date("2026-11-27T23:00:00Z"),"America/Sao_Paulo",periodos)?.toISOString(),
+    "2026-11-28T11:05:00.000Z");
+  assert.equal(retornoExpediente(new Date("2026-11-27T15:00:00Z"),"America/Sao_Paulo",periodos),null);
+});
+
+test("aviso configurado e enviado e registrado so depois da transferencia confirmada", async () => {
+  const {passos,processar} = simular("transferir com aviso");
+  assert.equal(await processar("job",mensagem!),"TRANSFERIDO_COM_AVISO_REGISTRADO");
+  assert.deepEqual(passos,["modelo","modelo","transferencia","reserva","canal","registro"]);
 });
 
 test("nao envia se a equipe assumiu ou a reserva existe; aceite com CRM indisponivel nao repete o envio", async () => {

@@ -280,7 +280,7 @@ try {
         WHATSAPP_PROVEDOR:"evolution", EVOLUTION_HABILITADO:"true", EVOLUTION_INSTANCIA:"hml",
         EVOLUTION_URL_BASE:"http://127.0.0.1:1", EVOLUTION_API_KEY:"fixture",
         AUTOMACAO_WEBHOOK_REPASSE_TOKEN:"fixture", SYNAPSE_TOKEN_INTERNO:"fixture",
-        OPENAI_API_KEY:"fixture", AUTOMACAO_CONVERSA_MODELO:"fixture",
+        OPENAI_API_KEY:"fixture",
     }, banco, {listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"fixture"}))}, () => {});
     try {
         const entrada = {provedor:"evolution",instancia:"hml",mensagemId:"m1",telefone:telefoneTeste,

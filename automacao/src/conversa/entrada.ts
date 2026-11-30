@@ -8,6 +8,7 @@ export interface MensagemRecebida {
   instancia: string;
   mensagemId: string;
   telefone: string;
+  nomeContato?: string;
   mensagemRespondidaId: string | null;
   conteudo: ConteudoRecebido;
 }

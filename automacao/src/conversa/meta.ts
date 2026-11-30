@@ -39,7 +39,10 @@ export class EntradaMeta implements AdaptadorEntrada {
           const id = texto(m.id);
           if (!id || !telefone(m.from) || m.group_id != null) continue;
           const conteudo = lerConteudo(m);
+          const contato = lista(valor.contacts).map(objeto).find(c=>c.wa_id===m.from);
+          const nomeContato = texto(objeto(contato?.profile).name);
           if (conteudo) saida.push({ provedor: 'meta', instancia: this.numeroId, telefone: m.from,
+            ...(nomeContato ? {nomeContato} : {}),
             mensagemId: id, mensagemRespondidaId: texto(objeto(m.context).id), conteudo });
         }
       }

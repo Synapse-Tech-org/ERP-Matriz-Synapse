@@ -2,6 +2,7 @@ import type { TransporteJson } from '../../followup/http.js';
 import { objeto, texto } from '../json.js';
 import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
 import { instrucoesPerfil } from './perfil.js';
+import { destinoDaFerramenta, ferramentaTransferencia, type TransferirAtendimento } from './transferencia.js';
 
 export interface DadosAtendimento {
   faq:unknown; equipe:unknown; triagem?:unknown; instrucao_operacional_transferencia?:string;
@@ -9,6 +10,7 @@ export interface DadosAtendimento {
 }
 
 type Fala = { role:'user'|'assistant'; content:string };
+type RespostaModelo = { intencao:string; texto:string } | { intencao:string; transferencia:true };
 export interface ConfiguracaoModelo {
   modeloRouter:string; modeloInstitucional:string; modeloTriagem:string;
   global:string; router:string; institucional:string; triagem:string;
@@ -19,27 +21,41 @@ export class ModeloDeAtendimento {
 
   async responderComBanco(repositorio: { listarPrompts(): Promise<Parametro[]> },
     modelos: Pick<ConfiguracaoModelo, 'modeloRouter'|'modeloInstitucional'|'modeloTriagem'>,
-    mensagem:string, historico:unknown[], contexto:DadosAtendimento, instrucaoTurno = '') {
+    mensagem:string, historico:unknown[], contexto:DadosAtendimento, instrucaoTurno = '', transferir?: TransferirAtendimento) {
     // Uma leitura por mensagem: as duas chamadas usam a mesma configuracao.
     const parametros = await repositorio.listarPrompts();
     const prompts = lerPrompts(parametros);
     prompts.global = [prompts.global, instrucoesPerfil(parametros),instrucaoTurno].filter(Boolean).join('\n');
-    return this.responder({...modelos,...prompts}, mensagem, historico, contexto);
+    return this.responder({...modelos,...prompts}, mensagem, historico, contexto, transferir);
   }
 
-  private async completar(model:string, sistema:string, falas: Fala[]) {
+  private async completar(model:string, sistema:string, falas: Fala[], transferir?: TransferirAtendimento) {
     if (!model.trim() || !sistema.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     const r = objeto(await this.http.chamar(this.urlBase.replace(/\/$/,'') + '/chat/completions',
-      {Authorization:'Bearer '+this.token},{model,messages:[{role:'system',content:sistema},...falas]}));
+      {Authorization:'Bearer '+this.token},{model,messages:[{role:'system',content:sistema},...falas],
+        ...(transferir ? {tools:[ferramentaTransferencia],parallel_tool_calls:false} : {})}));
     const primeira = objeto(Array.isArray(r.choices)?r.choices[0]:null);
-    const resposta = texto(objeto(primeira.message).content);
+    const mensagem = objeto(primeira.message);
+    if (primeira.finish_reason === 'tool_calls') {
+      const chamadas = mensagem.tool_calls;
+      if (!transferir || !Array.isArray(chamadas) || chamadas.length !== 1)
+        throw new Error('FERRAMENTA_NAO_PERMITIDA');
+      const chamada = objeto(chamadas[0]);
+      const funcao = objeto(chamada.function);
+      if (chamada.type !== 'function' || funcao.name !== ferramentaTransferencia.function.name)
+        throw new Error('FERRAMENTA_NAO_PERMITIDA');
+      await transferir(destinoDaFerramenta(funcao.arguments));
+      return null;
+    }
+    const resposta = texto(mensagem.content);
     if (!resposta || primeira.finish_reason !== 'stop') throw new Error('AGENTE_RESPOSTA_INCOMPLETA');
     return resposta;
   }
 
-  async responder(config: ConfiguracaoModelo, mensagem:string, historico:unknown[], contexto: DadosAtendimento) {
+  async responder(config: ConfiguracaoModelo, mensagem:string, historico:unknown[], contexto: DadosAtendimento,
+    transferir?: TransferirAtendimento): Promise<RespostaModelo> {
     const entrada: Fala = {role:'user',content:mensagem};
-    const intencao = (await this.completar(config.modeloRouter, config.router,[entrada])).trim().toUpperCase();
+    const intencao = (await this.completar(config.modeloRouter, config.router,[entrada]))?.trim().toUpperCase() ?? '';
     if (!['DUVIDA_INSTITUCIONAL','TRIAGEM_OU_TRANSFERENCIA'].includes(intencao)) throw new Error('INTENCAO_NAO_RECONHECIDA');
     const falas: Fala[] = [];
     for (const bruto of historico) {
@@ -54,7 +70,11 @@ export class ModeloDeAtendimento {
     const dados:Fala = {role:'user',content:institucional
       ? preencherContexto(config.contextoInstitucional,{faq:contexto.faq})
       : preencherContexto(config.contexto,{...contexto})};
-    return {intencao,texto:await this.completar(institucional?config.modeloInstitucional:config.modeloTriagem,
-      config.global+'\n'+regras,[dados,...falas,entrada])};
+    // Uma frase gerada nao confirma uma mudanca no CRM. A confirmacao usa
+    // apenas a mensagem de sistema, depois do retorno da ferramenta.
+    const politicaTransferencia = '\nNunca afirme que um atendimento foi transferido em uma resposta de texto.';
+    const resposta = await this.completar(institucional?config.modeloInstitucional:config.modeloTriagem,
+      config.global+'\n'+regras+politicaTransferencia,[dados,...falas,entrada],institucional ? undefined : transferir);
+    return resposta === null ? {intencao,transferencia:true} : {intencao,texto:resposta};
   }
 }

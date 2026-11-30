@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { AdaptadorEntrada, MensagemRecebida } from "./entrada.js";
+import { prefixoOpcaoAtendente } from "./agente/opcoes-transferencia.js";
 
 export const rotaConversa = "/internal/v1/conversa/eventos";
 export interface EntradaConversa {
@@ -32,8 +33,9 @@ export function registrarWebhookConversa(app: FastifyInstance, obter: () => Entr
     if (typeof evento !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(evento))
       return reply.code(400).send({ codigo: "EVENTO_ID_INVALIDO" });
     for (const m of entrada.adaptador.normalizar(req.body)) {
-      // Esta primeira ativacao e somente de texto para numeros de homologacao.
-      if (!entrada.numeros.has(m.telefone) || m.conteudo.tipo !== "texto") continue;
+      const cliqueAtendente = m.conteudo.tipo==="clique" && m.conteudo.origem==="lista" &&
+        m.conteudo.opcaoId.startsWith(prefixoOpcaoAtendente);
+      if (!entrada.numeros.has(m.telefone) || (m.conteudo.tipo!=="texto" && !cliqueAtendente)) continue;
       try { await entrada.enfileirar(idConversa(m), m); }
       catch { return reply.code(503).send({ codigo: "FILA_CONVERSA_INDISPONIVEL" }); }
     }

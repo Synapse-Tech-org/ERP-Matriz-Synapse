@@ -5,13 +5,20 @@ import type { CanalTexto } from "../envio-texto.js";
 import type { MensagemRecebida } from "../entrada.js";
 import type { MemoriaAgente } from "./memoria.js";
 import { criarAtendimentoCrm } from "./atendimento-crm.js";
+import type { ConfiguracaoModelo } from "./modelo.js";
+import { TransferenciaCrm } from "../crm/atendimento.js";
+import { DistribuicaoCrm } from "../crm/distribuicao.js";
+import type { CanalLista, ListaConversa } from "../envio-lista.js";
+import { opcoesTransferencia, type Atendente } from "./opcoes-transferencia.js";
+import { lerExpedienteFaq, retornoExpediente } from "./expediente-transferencia.js";
 
 type DepsAgente = Parameters<typeof criarAtendimentoCrm>[2];
 interface Recursos {
   http: TransporteJson;
   agente: DepsAgente;
   memoria: Pick<MemoriaAgente, "historico" | "registrarTurno">;
-  modelo: string;
+  modelos: Pick<ConfiguracaoModelo, "modeloRouter" | "modeloInstitucional" | "modeloTriagem">;
+  listas?: CanalLista;
 }
 
 // Mesmo contrato de IdentidadeDeMensagemDoCanal.chaveInterna() do CRM.
@@ -24,12 +31,15 @@ export function idEntradaCrm(m: MensagemRecebida): string {
 }
 
 export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
-  const { http, agente, memoria, modelo } = recursos;
+  const { http, agente, memoria, modelos } = recursos;
   const base = (env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/, "");
   const headers = { "X-Synapse-Token": textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO) };
+  const transferencias = new TransferenciaCrm(base, headers["X-Synapse-Token"], http);
+  const distribuicao = new DistribuicaoCrm(http,base,headers["X-Synapse-Token"]);
   return async (id: string, m: MensagemRecebida) => {
-    if (m.conteudo.tipo !== "texto") return "CONTEUDO_NAO_SUPORTADO";
-    if (m.conteudo.texto.trim().startsWith("#")) return "COMANDO_FORA_DO_PILOTO";
+    const entrada = m.conteudo;
+    if (entrada.tipo === "midia" || (entrada.tipo==="clique" && entrada.origem!=="lista")) return "CONTEUDO_NAO_SUPORTADO";
+    if (entrada.tipo==="texto" && entrada.texto.trim().startsWith("#")) return "COMANDO_FORA_DO_PILOTO";
     const rota = base + "/internal/v1/mensagens-recebidas/atendimento?idExterno=" + encodeURIComponent(idEntradaCrm(m));
     const resolver = async () => objeto(await http.chamar(rota, headers));
     // O repasse pode chegar antes de o CRM terminar de registrar a entrada.
@@ -45,37 +55,116 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     const atendimento = textoObrigatorio(vinculo.atendimentoId);
     const prefixo = base + "/internal/v1/atendimentos/" + encodeURIComponent(atendimento);
     const chave = "conversa:" + id;
-    const canal: CanalTexto = { enviar: async (telefone, texto) => {
+    const opcoes = opcoesTransferencia(headers["X-Synapse-Token"], [m.provedor,m.instancia,m.telefone,atendimento]);
+    let transferidoPara: { nome: string } | undefined;
+    const enviar = async (telefone:string, texto:string, lista?:ListaConversa) => {
       // A equipe pode assumir a conversa enquanto o modelo responde.
       const atual = await resolver();
-      if (atual.atendimentoId !== atendimento || atual.status !== "EM_IA" || atual.ativo !== true)
+      if (atual.atendimentoId !== atendimento ||
+          atual.status !== (transferidoPara ? "EM_ATENDIMENTO" : "EM_IA") || atual.ativo !== true)
         throw new Error("ATENDIMENTO_MUDOU");
       const reserva = objeto(await http.chamar(prefixo + "/envios-automacao/reservas", headers, { chave }));
       if (reserva.novaReserva !== true || reserva.atendimentoId !== atendimento || reserva.chave !== chave)
         throw new Error("RESERVA_NAO_CONCEDIDA");
       let wamid;
-      try { wamid = await agente.canal.enviar(telefone, texto); }
+      try {
+        if (lista && !recursos.listas) throw new Error("CANAL_LISTA_INDISPONIVEL");
+        wamid = lista ? await recursos.listas!.enviar(telefone,lista) : await agente.canal.enviar(telefone, texto);
+      }
       catch { throw new Error("ENVIO_SEM_COMPROVANTE"); }
       try {
         await http.chamar(prefixo + "/mensagens-enviadas", headers, {
-          wamid, tipo: "TEXTO", conteudo: texto, chaveDeEnvio: chave,
+          wamid, tipo: lista ? "LISTA" : "TEXTO", conteudo: texto, chaveDeEnvio: chave,
+          ...(lista ? {opcoes:JSON.stringify(lista.opcoes)} : {}),
           origemTipo: "RESPOSTA_IA", origemExecucaoId: "ia_" + id,
         });
       } catch { throw new Error("ENVIADO_REGISTRO_CRM_PENDENTE"); }
       return wamid;
-    } };
-    const historico = await memoria.historico(atendimento, 100);
+    };
+    const canal: CanalTexto = { enviar };
     const executor = criarAtendimentoCrm(env, http, { ...agente, canal });
-    const resposta = await executor.responder({ modeloRouter: modelo, modeloInstitucional: modelo, modeloTriagem: modelo }, {
-      telefone: m.telefone, mensagem: m.conteudo.texto, historico,
+    const variaveisContato = {nome:m.nomeContato ?? ""};
+    const historico = entrada.tipo==="texto" ? await memoria.historico(atendimento,100) : [];
+    let resultadoTransferencia:string | undefined;
+    let retorno:Date|null = null;
+    let lembreteCriado = false;
+    const indisponivel = async () => {
+      const aviso = await executor.prepararMensagem("SEM_ATENDENTES_DISPONIVEIS", variaveisContato);
+      if (aviso) await canal.enviar(m.telefone,aviso.texto);
+      return aviso ? "SEM_ATENDENTE_COM_AVISO" : "SEM_ATENDENTE_SEM_AVISO_CONFIGURADO";
+    };
+    const transferir = async (destino:string|null, equipe:ReadonlyArray<Atendente> = [], porLista = false) => {
+        // Nunca use o ID de atendimento sugerido pelo modelo. Ele vem do CRM.
+        const atual = await resolver();
+        if (atual.atendimentoId !== atendimento || atual.status !== "EM_IA" || atual.ativo !== true)
+          throw new Error("ATENDIMENTO_MUDOU");
+        const faq = await executor.listarFaq();
+        retorno = retornoExpediente(new Date(),env.TZ || "America/Sao_Paulo",lerExpedienteFaq(faq));
+        if (retorno && historico.length && destino===null) {
+          const horario = faq.find(f=>/hor.rio|expediente/i.test(f.pergunta))?.resposta ?? "";
+          const aviso = await executor.prepararMensagem("FORA_DO_EXPEDIENTE", {...variaveisContato,horario});
+          if (aviso) await canal.enviar(m.telefone,aviso.texto);
+          resultadoTransferencia = aviso ? "FORA_EXPEDIENTE_COM_AVISO" : "FORA_EXPEDIENTE_SEM_AVISO_CONFIGURADO";
+          return;
+        }
+        if (porLista && !equipe.some(a=>a.usuarioId===destino)) {
+          const itens = opcoes.listar(equipe);
+          if (!itens.length) { resultadoTransferencia = await indisponivel(); return; }
+          if (!recursos.listas) throw new Error("CANAL_LISTA_INDISPONIVEL");
+          const lista = {texto:"Escolha um atendente.",titulo:"Atendentes",botao:"Ver atendentes",opcoes:itens};
+          await enviar(m.telefone,lista.texto,lista);
+          resultadoTransferencia = "LISTA_ATENDENTES_ENVIADA";
+          return;
+        }
+        try {
+          const atendenteId = await transferencias.transferir(atendimento, destino, chave + ":transferencia");
+          transferidoPara = { nome: equipe.find(a => a.usuarioId === atendenteId)?.nome ?? "" };
+        } catch (e) {
+          if (!(e instanceof FalhaIntegracao && e.status===409 && e.codigo.startsWith("HTTP_409_SEM_ATENDENTE_"))) throw e;
+          resultadoTransferencia = await indisponivel();
+        }
+    };
+    const finalizarTransferencia = async () => {
+      if (resultadoTransferencia) return resultadoTransferencia;
+      if (retorno) {
+        const texto = env.AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO?.trim();
+        if (!texto) throw new Error("TRANSFERIDO_SEM_TEXTO_LEMBRETE");
+        try {
+          await transferencias.lembrete(atendimento,chave+":lembrete",texto,retorno);
+          lembreteCriado = true;
+        } catch { throw new Error("TRANSFERIDO_LEMBRETE_NAO_CONFIRMADO"); }
+      }
+      try {
+        const aviso = await executor.prepararMensagem("TRANSFERENCIA_PARA_ATENDENTE", {
+          ...variaveisContato, atendente: transferidoPara?.nome ?? "",
+        });
+        if (!aviso) return lembreteCriado ? "TRANSFERIDO_COM_LEMBRETE" : "TRANSFERIDO_NO_CRM";
+        await canal.enviar(m.telefone, aviso.texto);
+        return lembreteCriado ? "TRANSFERIDO_COM_LEMBRETE_E_AVISO" : "TRANSFERIDO_COM_AVISO_REGISTRADO";
+      } catch {
+        throw new Error("TRANSFERIDO_AVISO_NAO_CONFIRMADO");
+      }
+    };
+    if (entrada.tipo==="clique") {
+      const destino = opcoes.resolver(entrada.opcaoId);
+      if (!destino) return "OPCAO_ATENDENTE_INVALIDA_OU_EXPIRADA";
+      const {equipe,porLista} = await distribuicao.consultar();
+      if (!porLista) return "MODO_LISTA_DESLIGADO";
+      await transferir(destino,equipe,porLista);
+      return finalizarTransferencia();
+    }
+    const resposta = await executor.responder(modelos, {
+      telefone: m.telefone, mensagem: entrada.texto, historico,
+      transferir,
       // Esta entrada e uma nova fala do cliente, interrompendo a sequencia da IA.
       primeiraMensagem: historico.length === 0, respostasSeguidas: 0,
       contexto: { data_hora_atual: new Date().toISOString(), atendente_escolhido: null,
         faq_horario: null, instrucao_operacional_transferencia: "" },
     });
+    if ("transferencia" in resposta && resposta.transferencia) return finalizarTransferencia();
     if ("motivo" in resposta && resposta.motivo) return resposta.motivo;
     if (!("texto" in resposta)) throw new Error("RESPOSTA_AUSENTE");
-    try { await memoria.registrarTurno(atendimento, m.conteudo.texto, resposta.texto); }
+    try { await memoria.registrarTurno(atendimento, entrada.texto, resposta.texto); }
     catch { throw new Error("ENVIADO_MEMORIA_PENDENTE"); }
     return "ENVIADO_E_REGISTRADO";
   };

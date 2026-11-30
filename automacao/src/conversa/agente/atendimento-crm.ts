@@ -18,6 +18,7 @@ export function criarAtendimentoCrm(
   const conteudo = new ConteudoAgenteCrm(http, base, token);
   const distribuicao = new DistribuicaoCrm(http, base, token);
   return {
+    listarFaq: () => conteudo.listarAtivas(),
     responder: (modelos: Resposta[1], turno: Resposta[2]) =>
       responderAoCliente({ ...deps, faq: conteudo, distribuicao }, modelos, turno),
     prepararMensagem: (evento: string, variaveis: Readonly<Record<string, string>>) =>

@@ -33,7 +33,9 @@ export class EntradaZApi implements AdaptadorEntrada {
     const id = texto(m.messageId);
     if (!id || !telefone(m.phone) || !Number.isSafeInteger(m.momment) || Number(m.momment) <= 0) return [];
     const conteudo = lerConteudo(m);
+    const nomeContato = texto(m.senderName);
     return conteudo ? [{ provedor: 'z-api', instancia: this.instancia, telefone: m.phone, mensagemId: id,
+      ...(nomeContato ? {nomeContato} : {}),
       mensagemRespondidaId: texto(m.referenceMessageId), conteudo }] : [];
   }
 }

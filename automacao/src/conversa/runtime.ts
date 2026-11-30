@@ -6,6 +6,7 @@ import { HttpJson, textoObrigatorio } from "../followup/http.js";
 import type { ConfiguracaoBanco } from "../operacao/configuracao.js";
 import { criarAdaptadorEntrada } from "./adaptador.js";
 import { canalDeConversa } from "./envio-texto.js";
+import { canalLista } from "./envio-lista.js";
 import { MemoriaAgente } from "./agente/memoria.js";
 import { modeloOpenAI } from "./agente/openai.js";
 import { criarTurnoWebhook } from "./agente/turno-webhook.js";
@@ -29,7 +30,10 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   if (env.AUTOMACAO_CONVERSA_MODO !== "AGENTE_IA") throw new Error("MODO_CONVERSA_NAO_IMPLEMENTADO");
   const token = textoObrigatorio(env.AUTOMACAO_WEBHOOK_REPASSE_TOKEN);
   textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO);
-  const modelo = textoObrigatorio(env.AUTOMACAO_CONVERSA_MODELO);
+  // Defaults do EV-01: o router classifica, os outros dois respondem.
+  const modeloAtendimento = env.AUTOMACAO_CONVERSA_MODELO_ATENDIMENTO?.trim() || "gpt-6-luna";
+  const modelos = { modeloRouter: env.AUTOMACAO_CONVERSA_MODELO_ROUTER?.trim() || "gpt-5.6-terra",
+    modeloInstitucional: modeloAtendimento, modeloTriagem: modeloAtendimento };
   const canal = carregarCanal(env);
   const http = new HttpJson(10000);
   const agente = { prompts, modelo: modeloOpenAI(env), canal: canalDeConversa(canal, http, publico) };
@@ -38,8 +42,9 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   pool.on("error", () => avisar("BANCO_CONVERSA_INDISPONIVEL"));
   const boss = new PgBoss({ schema: "automacao_fila", db: { executeSql: (sql, args) => pool.query(sql, args) } });
   boss.on("error", () => avisar("FILA_CONVERSA_INDISPONIVEL"));
-  const processar = criarTurnoWebhook(env, { agente, modelo, http, memoria: new MemoriaAgente(pool) });
   const numeros = new Set(publico.numeros);
+  const processar = criarTurnoWebhook(env, { agente, modelos, http, memoria: new MemoriaAgente(pool),
+    listas:canalLista(canal,new HttpJson(10000),numeros) });
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
   async function fechar() {
     try { await boss.stop({ graceful: true, timeout: 85000 }); }
