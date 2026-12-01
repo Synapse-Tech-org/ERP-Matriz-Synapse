@@ -1384,6 +1384,22 @@ describe("PaginaAtendimentosCliente", () => {
     expect(invalidarParticipacao).toHaveBeenCalledWith("atendimento-1");
   });
 
+  it("respeita PENDENTES ao abrir o deep link do convite com Atendimentos já na aba Ativos", async () => {
+    const pagina = renderPagina();
+    act(() => callbacks.alterarVisao?.("ATIVOS"));
+    expect(callbacks.visaoAtual).toBe("ATIVOS");
+
+    pagina.rerender(
+      <QueryClientProvider client={pagina.queryClient}>
+        <PaginaAtendimentosCliente leadInicialId="lead-1" atendimentoInicialId="atendimento-1" visaoInicial="PENDENTES" />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(callbacks.visaoAtual).toBe("PENDENTES"));
+    expect(await screen.findByTestId("historico")).toBeInTheDocument();
+    expect(callbacks.mensagens?.historico).toBe("atendimento-1");
+  });
+
   it("abre a transferência e limpa o aviso", async () => {
     renderPagina();
     act(() => callbacks.atualizarLista?.([cartaoInicial]));

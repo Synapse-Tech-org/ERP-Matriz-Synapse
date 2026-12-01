@@ -467,6 +467,20 @@ export function PaginaAtendimentosCliente({
     };
   }, [atendimentoInicialId]);
 
+  useEffect(() => {
+    if (!atendimentoInicialId || !visaoInicial) return;
+    let cancelado = false;
+    queueMicrotask(() => {
+      if (cancelado) return;
+      // A navegação do aviso pode mudar só os parâmetros sem remontar a lista. A visão
+      // explícita do link substitui a aba/fila escolhida antes de abrir o atendimento.
+      setVisaoAtendimento(visaoInicial);
+      setFiltroOperacional(null);
+      setNomeFiltroOperacional(undefined);
+    });
+    return () => { cancelado = true; };
+  }, [atendimentoInicialId, visaoInicial]);
+
   const cartaoDaAbertura = useQuery({
     queryKey: ["atendimentos", "estado", atendimentoParaAbrirId],
     queryFn: () => obterEstadoAtendimento(atendimentoParaAbrirId as string),
@@ -982,7 +996,12 @@ export function PaginaAtendimentosCliente({
     }
   }, [atendimentoSelecionadoId, ciclo, indisponibilizarAtendimento, reconciliador]);
 
-  const convite = useConviteRecebido(estadoSelecionado, revalidarEnvio);
+  const exibirAtivosAposAceite = useCallback((atendimentoId: string) => {
+    if (selecaoAtualRef.current.id !== atendimentoId || !acessoClientesAtual.current) return;
+    setVisaoAtendimento("ATIVOS");
+    setFiltroOperacional(atual => atual?.recorte ? { ...atual, recorte: "ATIVOS" } : atual);
+  }, []);
+  const convite = useConviteRecebido(estadoSelecionado, revalidarEnvio, exibirAtivosAposAceite);
 
   const tentarAtualizarConversa = useCallback(() => {
     const selecao = selecaoAtualRef.current;

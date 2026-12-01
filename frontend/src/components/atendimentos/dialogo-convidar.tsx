@@ -15,8 +15,10 @@ import {
 import {
   convidarParaAtendimento,
   listarDestinosDeTransferencia,
+  type ConviteAtendimentoResposta,
 } from "@/lib/atendimento/api";
 import type { ParticipanteAtendimento } from "@/lib/atendimento/types";
+import { ErroDeApi } from "@/lib/api/errors";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { useTextos } from "@/lib/config/textos-provider";
 
@@ -29,7 +31,7 @@ type Props = {
   participantes: ParticipanteAtendimento[];
   aberto: boolean;
   onFechar: () => void;
-  onSucesso?: () => void;
+  onSucesso?: (resultado: ConviteAtendimentoResposta) => void;
 };
 
 /**
@@ -69,8 +71,8 @@ function ConteudoConvite({
   const convite = useMutation({
     mutationFn: (atendenteId: string) =>
       convidarParaAtendimento(atendimentoId, atendenteId, crypto.randomUUID()),
-    onSuccess: () => {
-      onSucesso?.();
+    onSuccess: (resultado) => {
+      onSucesso?.(resultado);
       onFechar();
     },
     onSettled: () => { envioEmCurso.current = false; },
@@ -83,6 +85,11 @@ function ConteudoConvite({
   const candidatos = (destinos.data ?? []).filter((destino) => !excluidos.has(destino.id));
   const nomesParticipantes = participantes.map((participante) => participante.nome).join(", ");
   const enviando = convite.isPending;
+  const erro = convite.error instanceof ErroDeApi ? convite.error.status : null;
+  const textoDoErro = erro === 403 ? textos.convidarErroPermissao
+    : erro === 404 ? textos.convidarErroAtendimento
+      : erro === 409 ? textos.convidarErroConflito
+        : erro === 422 ? textos.convidarErroDestino : textos.convidarErro;
 
   return (
     <>
@@ -129,7 +136,7 @@ function ConteudoConvite({
       </div>
 
       {convite.isError && (
-        <p role="alert" className="text-sm text-destructive">{textos.convidarErro}</p>
+        <p role="alert" className="text-sm text-destructive">{textoDoErro}</p>
       )}
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onFechar} disabled={enviando}>

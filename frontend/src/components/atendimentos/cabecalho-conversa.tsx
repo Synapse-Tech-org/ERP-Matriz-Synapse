@@ -575,7 +575,9 @@ export function CabecalhoConversa({
         participantes={participantes}
         aberto={convidarAberto && podeColaborar}
         onFechar={() => setConvidarAberto(false)}
-        onSucesso={() => setFeedbackParticipacao({ tipo: "sucesso", texto: textos.convidarSucesso })}
+        onSucesso={({ jaExistia }) => setFeedbackParticipacao({
+          tipo: "sucesso", texto: jaExistia ? textos.convidarJaExistente : textos.convidarSucesso,
+        })}
       />
       <DialogoTagsDoLead
         leadId={conversa.leadId}

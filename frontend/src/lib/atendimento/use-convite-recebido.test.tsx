@@ -66,4 +66,34 @@ describe("convite recebido compartilhado", () => {
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ["lead", "lead-convidado"] });
     expect(invalidar).not.toHaveBeenCalledWith({ queryKey: ["lead"] });
   });
+
+  it("sinaliza o aceite local uma vez, somente depois de a participação vir confirmada", async () => {
+    api.aprovarPedido.mockResolvedValue(undefined);
+    const confirmado = vi.fn();
+    const reconciliar = vi.fn(async () => undefined);
+    const { result, rerender } = renderHook(({ snapshot }) => useConviteRecebido(snapshot, reconciliar, confirmado), { wrapper, initialProps: { snapshot: estado } });
+    await act(() => result.current.aceitar());
+    expect(confirmado).not.toHaveBeenCalled();
+
+    const aceito = { ...estado, usuarioAtualParticipa: true };
+    rerender({ snapshot: aceito });
+    rerender({ snapshot: { ...aceito } });
+
+    expect(confirmado).toHaveBeenCalledExactlyOnceWith("atendimento");
+  });
+
+  it("não muda a visão se a usuária sair da conversa antes de o aceite concluir", async () => {
+    let terminar!: () => void;
+    api.aprovarPedido.mockImplementationOnce(() => new Promise<void>((resolver) => { terminar = resolver; }));
+    const confirmado = vi.fn();
+    const reconciliar = vi.fn(async () => undefined);
+    const { result, rerender } = renderHook(({ snapshot }) => useConviteRecebido(snapshot, reconciliar, confirmado), { wrapper, initialProps: { snapshot: estado } });
+    let operacao!: Promise<void>;
+    act(() => { operacao = result.current.aceitar(); });
+    rerender({ snapshot: { ...estado, cartao: { ...estado.cartao, atendimentoId: "outro" } } });
+    await act(async () => { terminar(); await operacao; });
+    rerender({ snapshot: { ...estado, usuarioAtualParticipa: true } });
+
+    expect(confirmado).not.toHaveBeenCalled();
+  });
 });

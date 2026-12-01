@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { definirCapacidadesDeTeste } from "@/test/capacidades-de-teste";
 
 import type { CartaoAtendimento, EstadoAtendimentoSelecionado } from "@/lib/atendimento/types";
+import type { ConviteAtendimentoResposta } from "@/lib/atendimento/api";
 import { ErroDeApi } from "@/lib/api/errors";
 
 const finalizar = vi.fn();
@@ -64,6 +65,8 @@ vi.mock("@/lib/config/textos-provider", () => ({
         transferir: "Transferir",
         maisAcoes: "Mais ações",
         convidar: "Convidar",
+        convidarSucesso: "Convite enviado ao atendente.",
+        convidarJaExistente: "Já existe um convite válido. O atendente pode aceitá-lo em Pendentes.",
         finalizar: "Finalizar",
         buscar: "Buscar na conversa",
         novoAtendimento: "Reativar atendimento",
@@ -156,7 +159,10 @@ vi.mock("./dialogo-transferir", () => ({
 }));
 
 vi.mock("./dialogo-convidar", () => ({
-  DialogoConvidar: ({ aberto }: { aberto: boolean }) => (aberto ? <div>dialogo-convidar</div> : null),
+  DialogoConvidar: ({ aberto, onSucesso }: { aberto: boolean; onSucesso?: (resultado: ConviteAtendimentoResposta) => void }) =>
+    aberto ? <div>dialogo-convidar <button type="button" onClick={() => onSucesso?.({
+      atendimentoId: "atendimento-1", atendenteId: "bruno-1", pedidoId: "pedido-1", jaExistia: true,
+    })}>Confirmar reaproveitamento</button></div> : null,
 }));
 
 import { CabecalhoConversa } from "./cabecalho-conversa";
@@ -264,6 +270,16 @@ describe("CabecalhoConversa", () => {
     rerender(<CabecalhoConversa {...props} convite={convite} />);
     expect(screen.getByRole("button", { name: "Aceitar convite" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Recusar convite" })).toBeDisabled();
+  });
+
+  it("orienta procurar o convite já existente em Pendentes, sem anunciar um novo envio", () => {
+    render(<CabecalhoConversa conversa={conversa} estado={estado({ usuarioAtualEhResponsavel: true })}
+      buscaAberta={false} onAlternarBusca={vi.fn()} painelDetalhesAberto onAlternarPainelDetalhes={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Convidar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar reaproveitamento" }));
+
+    expect(screen.getByText("Já existe um convite válido. O atendente pode aceitá-lo em Pendentes.")).toBeInTheDocument();
+    expect(screen.queryByText("Convite enviado ao atendente.")).not.toBeInTheDocument();
   });
 
   it("finaliza normalmente sem negociação e abre o resultado apenas quando a IA marcou negociação", () => {

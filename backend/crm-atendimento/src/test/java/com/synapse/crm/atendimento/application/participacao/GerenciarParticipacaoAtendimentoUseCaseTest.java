@@ -99,7 +99,7 @@ class GerenciarParticipacaoAtendimentoUseCaseTest {
         when(destinos.ativoDestinoHumano(convidado)).thenReturn(Optional.of(new AtendenteParaTransferenciaRepositorio.Destino(convidado, "Convidado")));
         when(participacoes.leadId(atendimento)).thenReturn(Optional.of(lead));
         when(atendimentos.avancarVersaoDoEvento(atendimento)).thenReturn(1L);
-        when(participacoes.convidar(eq(atendimento), eq(convidado), any()))
+        when(participacoes.convidarExplicitamente(eq(atendimento), eq(convidado), any()))
                 .thenReturn(new ParticipacaoAtendimentoRepositorio.ConviteResultado(UUID.randomUUID(), true));
 
         var useCase = new GerenciarParticipacaoAtendimentoUseCase(

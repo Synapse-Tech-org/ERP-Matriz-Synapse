@@ -188,3 +188,33 @@ perfil/exceção efetiva do convidado, ativo e com permissão para responder. A 
 direto verificam a mesma política (docs/47 §15). O convite duplicado mantém a idempotência
 existente. Aceitar dá participação `CONVITE` sem alterar responsável/lead; não dá visão global.
 O rodízio e os endpoints internos da automação não incluem o Operador.
+
+## 8. Entrega, reaproveitamento e navegação do convite
+
+O índice de pedidos pendentes é único por atendimento e destinatário, inclusive para
+`SOLICITACAO`. Antes da correção, uma solicitação já aberta podia impedir o `INSERT`
+do convite. O retorno consultava qualquer pedido pendente: devolvia HTTP 200 com
+`jaExistia=true` e `pedidoId` da solicitação, sem publicar aviso de convite e sem
+criar o cartão pessoal em Pendentes. A ausência de uma linha nova por si só não
+distingue esse defeito de um reaproveitamento legítimo ou de um POST recusado.
+
+Se alguém autorizado convida explicitamente o autor de uma solicitação pendente,
+a mesma linha passa atomicamente a `CONVITE`, com validade a partir do novo ato.
+O `pedidoId` é preservado, `jaExistia=false` identifica a criação do convite e o
+aviso pessoal é publicado depois do commit. O ato anterior de pedir entrada continua
+na timeline; a conversão não aprova, não insere participante e não troca o responsável.
+Uma repetição de convite vigente devolve o mesmo ID com `jaExistia=true`, sem alterar
+o prazo ou duplicar linha/notificação. A interface indica **Pendentes** para localizar
+o pedido já existente e explica recusas sem reproduzir detalhes técnicos da API.
+
+Abrir pelo aviso aplica a visão Pendentes mesmo com Atendimentos já aberto. Depois do
+aceite local, o snapshot autorizado deve confirmar a participação antes de mostrar
+Ativos e liberar a colaboração. O recorte normal de Pendentes ainda pode incluir a
+conversa por outros critérios, mas ela deixa de ser um convite pendente. A leitura REST
+da fila recupera convites vigentes mesmo se o evento foi recebido enquanto a sessão
+estava desconectada. As regras de visibilidade, RLS e propriedade comercial são mantidas.
+
+Em nova ocorrência, correlacione o horário do clique e o status do `POST /convidar`
+com `jaExistia`, `pedidoId`, tipo, estado e horário do pedido; omita tokens, conteúdo e
+dados de cliente. A correção foi reproduzida com dados sintéticos; não há captura HTTP
+do clique relatado na Estrutural em 01/12/2026. Não exige migration ou variável no Dokploy.
