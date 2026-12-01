@@ -3,6 +3,7 @@ import { objeto, texto } from '../json.js';
 import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
 import { instrucoesPerfil } from './perfil.js';
 import { destinoDaFerramenta, ferramentaTransferencia, type TransferirAtendimento } from './transferencia.js';
+import { lerIntencao, promptComContratoDeIntencao } from './intencao.js';
 
 export interface DadosAtendimento {
   faq:unknown; equipe:unknown; triagem?:unknown; instrucao_operacional_transferencia?:string;
@@ -55,8 +56,8 @@ export class ModeloDeAtendimento {
   async responder(config: ConfiguracaoModelo, mensagem:string, historico:unknown[], contexto: DadosAtendimento,
     transferir?: TransferirAtendimento): Promise<RespostaModelo> {
     const entrada: Fala = {role:'user',content:mensagem};
-    const intencao = (await this.completar(config.modeloRouter, config.router,[entrada]))?.trim().toUpperCase() ?? '';
-    if (!['DUVIDA_INSTITUCIONAL','TRIAGEM_OU_TRANSFERENCIA'].includes(intencao)) throw new Error('INTENCAO_NAO_RECONHECIDA');
+    if (!config.router.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
+    const intencao = lerIntencao(await this.completar(config.modeloRouter, promptComContratoDeIntencao(config.router),[entrada]));
     const falas: Fala[] = [];
     for (const bruto of historico) {
       const m = objeto(bruto);

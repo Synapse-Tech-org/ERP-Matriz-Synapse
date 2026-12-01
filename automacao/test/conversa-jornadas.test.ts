@@ -21,7 +21,8 @@ test('agente institucional usa o modelo escolhido e nao injeta a equipe nem pape
   const chamadas: Record<string, unknown>[]=[];
   const modelo=new ModeloDeAtendimento({chamar:async(url,h,b)=>{
     chamadas.push(b as Record<string, unknown>);
-    return {choices:[{finish_reason:'stop',message:{content:chamadas.length===1?'DUVIDA_INSTITUCIONAL':'Resposta'}}]};
+    return {choices:[{finish_reason:'stop',message:{content:chamadas.length===1
+      ?'{"DUVIDA_INSTITUCIONAL":true,"TRIAGEM_OU_TRANSFERENCIA":false}':'Resposta'}}]};
   }},'https://modelo','teste');
   const r=await modelo.responder({modeloRouter:'router',modeloInstitucional:'faq',modeloTriagem:'triagem',
     global:'geral',router:'classifique',institucional:'responda',triagem:'acolha',
@@ -31,6 +32,7 @@ test('agente institucional usa o modelo escolhido e nao injeta a equipe nem pape
   assert.ok('texto' in r);
   assert.deepEqual(chamadas.map(c=>c.model), ['router','faq']);
   assert.ok(chamadas.every(c=>!('tools' in c)));
+  assert.match(JSON.stringify(chamadas[0]),/Contrato de saida/);
   assert.equal(r.texto,'Resposta');
   assert.match(JSON.stringify(chamadas[1]),/8h/);
   assert.doesNotMatch(JSON.stringify(chamadas[1]),/nao incluir/);
