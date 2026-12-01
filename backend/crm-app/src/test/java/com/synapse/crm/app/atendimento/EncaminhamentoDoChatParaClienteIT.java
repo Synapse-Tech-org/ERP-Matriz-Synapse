@@ -285,6 +285,31 @@ class EncaminhamentoDoChatParaClienteIT extends PostgresIT {
     }
 
     @Test
+    void encaminhamentoNaoConverteSolicitacaoPendenteEmConvite() throws Exception {
+        Destino destino = destino(ana, true);
+        UUID pedido = jdbc.queryForObject("""
+                INSERT INTO pedido_entrada_atendimento (atendimento_id, solicitante_id, tipo)
+                VALUES (?, ?, 'SOLICITACAO') RETURNING id
+                """, UUID.class, destino.atendimentoId(), gestor);
+        UUID conversa = conversaDireta(EMAIL_GESTOR, ana);
+        UUID mensagem = mensagemDeTexto(conversa, ana, "texto interno com solicitacao anterior");
+
+        var resposta = encaminhar(EMAIL_GESTOR, destino.atendimentoId(), corpo(conversa, mensagem),
+                "k-gestor-com-solicitacao");
+
+        assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        JsonNode resultado = json.readTree(resposta.getBody());
+        assertThat(resultado.path("conviteCriado").asBoolean()).isFalse();
+        assertThat(resultado.path("transferiuOLead").asBoolean()).isFalse();
+        assertThat(jdbc.queryForObject(
+                "SELECT tipo || ':' || status FROM pedido_entrada_atendimento WHERE id = ?", String.class, pedido))
+                .isEqualTo("SOLICITACAO:PENDENTE");
+        assertThat(convitesPendentes(destino)).isZero();
+        assertThat(responsavelDoLead(destino)).isEqualTo(ana);
+        assertThat(responsavelDoAtendimento(destino)).isEqualTo(ana);
+    }
+
+    @Test
     @DisplayName("convite aceito: o gestor participa, nao recebe outro convite e continua sem assumir o lead")
     void aposAceitarNaoRecebeOutroConvite() throws Exception {
         Destino destino = destino(ana, true);

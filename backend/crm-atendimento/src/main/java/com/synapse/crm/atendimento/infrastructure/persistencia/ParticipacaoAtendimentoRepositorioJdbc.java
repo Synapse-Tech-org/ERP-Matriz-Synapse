@@ -46,18 +46,23 @@ class ParticipacaoAtendimentoRepositorioJdbc implements ParticipacaoAtendimentoR
         TransacaoObrigatoria.exigir("convidarParaAtendimento");
         // O índice de pendentes cobre os dois tipos. Somente o convite explícito pode
         // trocar o tipo e iniciar a validade, sem aprovar nem criar um participante.
+        // DO UPDATE bloqueia a linha em conflito mesmo se o WHERE for falso. Mantenha
+        // o DO NOTHING do encaminhamento, que já grava a versão do atendimento antes.
+        String aoColidir = conviteExplicito ? """
+                ON CONFLICT (atendimento_id, solicitante_id) WHERE status = 'PENDENTE'
+                DO UPDATE SET tipo = EXCLUDED.tipo, solicitado_em = EXCLUDED.solicitado_em
+                 WHERE pedido_entrada_atendimento.tipo = 'SOLICITACAO'
+                """ : "ON CONFLICT DO NOTHING";
         List<UUID> novos = jdbc.query("""
                 INSERT INTO pedido_entrada_atendimento (atendimento_id, solicitante_id, tipo, solicitado_em)
                 SELECT ?, ?, 'CONVITE', ?
                  WHERE EXISTS (SELECT 1 FROM atendimento WHERE id=? AND status <> 'FINALIZADO')
                    AND NOT EXISTS (SELECT 1 FROM atendimento_participante
                                     WHERE atendimento_id=? AND usuario_id=? AND saiu_em IS NULL)
-                ON CONFLICT (atendimento_id, solicitante_id) WHERE status = 'PENDENTE'
-                DO UPDATE SET tipo = EXCLUDED.tipo, solicitado_em = EXCLUDED.solicitado_em
-                 WHERE ? AND pedido_entrada_atendimento.tipo = 'SOLICITACAO'
+                %s
                 RETURNING id
-                """, (linha, indice) -> linha.getObject(1, UUID.class),
-                atendimentoId, convidadoId, Timestamp.from(agora), atendimentoId, atendimentoId, convidadoId, conviteExplicito);
+                """.formatted(aoColidir), (linha, indice) -> linha.getObject(1, UUID.class),
+                atendimentoId, convidadoId, Timestamp.from(agora), atendimentoId, atendimentoId, convidadoId);
         if (!novos.isEmpty()) return new ConviteResultado(novos.getFirst(), true);
 
         // Outra transação pode ter acabado de convidar. Somente um convite de fato
