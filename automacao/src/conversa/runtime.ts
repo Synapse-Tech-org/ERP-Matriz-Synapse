@@ -13,13 +13,14 @@ import { criarTurnoWebhook } from "./agente/turno-webhook.js";
 import { lerPrompts, type Parametro } from "./agente/prompts.js";
 import type { MensagemRecebida } from "./entrada.js";
 import type { EntradaConversa } from "./webhook.js";
+import { diagnosticoHttpConversa } from "./diagnostico-http.js";
 
 const fila = "conversa-agente-texto";
 
 // Publicar apenas codigos conhecidos: erros de banco/HTTP podem conter dados do lead.
 export function codigoSeguro(e: unknown) {
   const msg = e instanceof Error ? e.message : "";
-  return /^(?:HTTP_[0-9]{3}(?:_[A-Z_]+)?|PROMPT_NAO_CONFIGURADO:conversa\.ia\.prompt\.[a-z_]+|[A-Z][A-Z_]{2,80})$/.test(msg)
+  return diagnosticoHttpConversa(msg) || /^(?:HTTP_[0-9]{3}(?:_[A-Z_]+)?|PROMPT_NAO_CONFIGURADO:conversa\.ia\.prompt\.[a-z_]+|[A-Z][A-Z_]{2,80})$/.test(msg)
     ? msg : "FALHA_TURNO_CONVERSA";
 }
 

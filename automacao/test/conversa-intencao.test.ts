@@ -12,12 +12,12 @@ test("aceita rotulo isolado ou classificacao JSON inequivoca", () => {
   assert.equal(lerIntencao(" duvida_institucional\n"), "DUVIDA_INSTITUCIONAL");
   assert.equal(lerIntencao('{"intencao":"TRIAGEM_OU_TRANSFERENCIA"}'), "TRIAGEM_OU_TRANSFERENCIA");
   assert.equal(lerIntencao('{"DUVIDA_INSTITUCIONAL":true,"TRIAGEM_OU_TRANSFERENCIA":false}'), "DUVIDA_INSTITUCIONAL");
+  assert.equal(lerIntencao('{"DUVIDA_INSTITUCIONAL":false,"TRIAGEM_OU_TRANSFERENCIA":false}'), "OUTRO");
 });
 
 test("nao infere intencao de prosa, JSON ambiguo ou categoria desconhecida", () => {
   for (const valor of [
-    null, "TRIAGEM_OU_TRANSFERENCIA parece a melhor opcao", '{"intencao":"OUTRO"}',
+    null, "TRIAGEM_OU_TRANSFERENCIA parece a melhor opcao", '{"intencao":"INEXISTENTE"}',
     '{"DUVIDA_INSTITUCIONAL":true,"TRIAGEM_OU_TRANSFERENCIA":true}',
-    '{"DUVIDA_INSTITUCIONAL":false,"TRIAGEM_OU_TRANSFERENCIA":false}',
   ]) assert.throws(() => lerIntencao(valor), /INTENCAO_NAO_RECONHECIDA/);
 });

@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { causaOpenAI, diagnosticarHttp, diagnosticoHttpConversa } from "../src/conversa/diagnostico-http.js";
+import { HttpJson, FalhaIntegracao } from "../src/followup/http.js";
+import { ModeloDeAtendimento } from "../src/conversa/agente/modelo.js";
+import { codigoSeguro } from "../src/conversa/runtime.js";
+
+test("a segunda chamada ao modelo distingue triagem e preserva apenas a causa permitida", async () => {
+  const http = new HttpJson(1000,async (_url,req) => {
+    const pedido = JSON.parse(String(req?.body));
+    if (pedido.model==="router")
+      return Response.json({choices:[{finish_reason:"stop",message:{content:"TRIAGEM_OU_TRANSFERENCIA"}}]});
+    assert.ok(pedido.tools);
+    return Response.json({error:{code:"unsupported_parameter",message:"DADO_PRIVADO"}},{status:400});
+  },causaOpenAI);
+  const modelo = new ModeloDeAtendimento(http,"https://fixture.invalid","fixture");
+  await assert.rejects(modelo.responder({
+    modeloRouter:"router",modeloTriagem:"triagem",modeloInstitucional:"faq",
+    global:"global",router:"router",triagem:"triagem",institucional:"faq",
+    contexto:"contexto",contextoInstitucional:"contexto",
+  },"teste",[],{faq:[],equipe:[]},async ()=>assert.fail("nao deve transferir")), erro => {
+    assert.equal(codigoSeguro(erro),"OPENAI_TRIAGEM_HTTP_400_PARAMETRO_NAO_SUPORTADO");
+    assert.doesNotMatch(String(erro),/DADO_PRIVADO/);
+    return true;
+  });
+});
+
+test("causa desconhecida nao vaza e o status do CRM continua disponivel para o retry", async () => {
+  assert.equal(causaOpenAI({error:{code:"SEGREDO",message:"DADO_PRIVADO"}}),undefined);
+  assert.equal(diagnosticoHttpConversa("OPENAI_ROUTER_HTTP_400_SEGREDO"),false);
+  await assert.rejects(diagnosticarHttp("CRM_BUSCA_ATENDIMENTO",async ()=>{
+    throw new FalhaIntegracao("DADO_PRIVADO",404);
+  }), erro => {
+    assert.ok(erro instanceof FalhaIntegracao);
+    assert.equal(erro.status,404);
+    assert.equal(codigoSeguro(erro),"CRM_BUSCA_ATENDIMENTO_HTTP_404");
+    return true;
+  });
+});

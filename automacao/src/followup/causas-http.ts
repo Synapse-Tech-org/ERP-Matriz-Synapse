@@ -36,7 +36,7 @@ export function classificarRespostaHttp(dado: unknown): string | undefined {
   return Object.hasOwn(porTitulo, titulo) ? porTitulo[titulo] : undefined;
 }
 
-export async function lerCausaHttp(response: Response): Promise<string | undefined> {
+export async function lerCausaHttp(response: Response, classificar = classificarRespostaHttp): Promise<string | undefined> {
   const reader = response.body?.getReader();
   if (!reader) return undefined;
   const partes: Uint8Array[] = [];
@@ -49,7 +49,7 @@ export async function lerCausaHttp(response: Response): Promise<string | undefin
       if (tamanho > 8192) return undefined;
       partes.push(value);
     }
-    return classificarRespostaHttp(JSON.parse(Buffer.concat(partes).toString("utf8")));
+    return classificar(JSON.parse(Buffer.concat(partes).toString("utf8")));
   } catch {
     // Corpo invalido/grande nao deve esconder o status HTTP original.
     return undefined;

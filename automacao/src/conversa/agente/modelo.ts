@@ -4,6 +4,7 @@ import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
 import { instrucoesPerfil } from './perfil.js';
 import { destinoDaFerramenta, ferramentaTransferencia, type TransferirAtendimento } from './transferencia.js';
 import { lerIntencao, promptComContratoDeIntencao } from './intencao.js';
+import { diagnosticarHttp } from '../diagnostico-http.js';
 
 export interface DadosAtendimento {
   faq:unknown; equipe:unknown; triagem?:unknown; instrucao_operacional_transferencia?:string;
@@ -30,11 +31,15 @@ export class ModeloDeAtendimento {
     return this.responder({...modelos,...prompts}, mensagem, historico, contexto, transferir);
   }
 
-  private async completar(model:string, sistema:string, falas: Fala[], transferir?: TransferirAtendimento) {
+  private async completar(etapa:'OPENAI_ROUTER'|'OPENAI_INSTITUCIONAL'|'OPENAI_TRIAGEM',
+    model:string, sistema:string, falas: Fala[], transferir?: TransferirAtendimento) {
     if (!model.trim() || !sistema.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
-    const r = objeto(await this.http.chamar(this.urlBase.replace(/\/$/,'') + '/chat/completions',
+    // Luna aceita function calling no Chat Completions apenas sem reasoning.
+    const ferramentas = transferir ? {tools:[ferramentaTransferencia],parallel_tool_calls:false,
+      ...(model === 'gpt-6-luna' ? {reasoning_effort:'none'} : {})} : {};
+    const r = objeto(await diagnosticarHttp(etapa, () => this.http.chamar(this.urlBase.replace(/\/$/,'') + '/chat/completions',
       {Authorization:'Bearer '+this.token},{model,messages:[{role:'system',content:sistema},...falas],
-        ...(transferir ? {tools:[ferramentaTransferencia],parallel_tool_calls:false} : {})}));
+        ...ferramentas})));
     const primeira = objeto(Array.isArray(r.choices)?r.choices[0]:null);
     const mensagem = objeto(primeira.message);
     if (primeira.finish_reason === 'tool_calls') {
@@ -57,7 +62,7 @@ export class ModeloDeAtendimento {
     transferir?: TransferirAtendimento): Promise<RespostaModelo> {
     const entrada: Fala = {role:'user',content:mensagem};
     if (!config.router.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
-    const intencao = lerIntencao(await this.completar(config.modeloRouter, promptComContratoDeIntencao(config.router),[entrada]));
+    const intencao = lerIntencao(await this.completar('OPENAI_ROUTER',config.modeloRouter, promptComContratoDeIntencao(config.router),[entrada]));
     const falas: Fala[] = [];
     for (const bruto of historico) {
       const m = objeto(bruto);
@@ -74,8 +79,11 @@ export class ModeloDeAtendimento {
     // Uma frase gerada nao confirma uma mudanca no CRM. A confirmacao usa
     // apenas a mensagem de sistema, depois do retorno da ferramenta.
     const politicaTransferencia = '\nNunca afirme que um atendimento foi transferido em uma resposta de texto.';
-    const resposta = await this.completar(institucional?config.modeloInstitucional:config.modeloTriagem,
-      config.global+'\n'+regras+politicaTransferencia,[dados,...falas,entrada],institucional ? undefined : transferir);
+    // A saida Other segue para o texto da triagem, sem autorizar uma acao no CRM.
+    const resposta = await this.completar(institucional?'OPENAI_INSTITUCIONAL':'OPENAI_TRIAGEM',
+      institucional?config.modeloInstitucional:config.modeloTriagem,
+      config.global+'\n'+regras+politicaTransferencia,[dados,...falas,entrada],
+      intencao==='TRIAGEM_OU_TRANSFERENCIA' ? transferir : undefined);
     return resposta === null ? {intencao,transferencia:true} : {intencao,texto:resposta};
   }
 }

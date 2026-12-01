@@ -1,11 +1,15 @@
 import { objeto, textoObrigatorio, type TransporteJson } from "../../followup/http.js";
 import { politicasConversa } from "../agente/politicas.js";
+import { diagnosticarHttp } from "../diagnostico-http.js";
 
 export class DistribuicaoCrm {
   constructor(private readonly http:TransporteJson,private readonly base:string,private readonly token:string) {}
   async consultar() {
     const get = (rota:string) => this.http.chamar(new URL("/internal/v1/"+rota,this.base).href,{"X-Synapse-Token":this.token});
-    const [lista,config] = await Promise.all([get("atendentes/disponiveis"),get("automation-config")]);
+    const [lista,config] = await Promise.all([
+      diagnosticarHttp("CRM_EQUIPE",()=>get("atendentes/disponiveis")),
+      diagnosticarHttp("CRM_CONFIGURACAO",()=>get("automation-config")),
+    ]);
     const parametros = objeto(config).parametros;
     if (!Array.isArray(lista) || !Array.isArray(parametros)) throw new Error("DISTRIBUICAO_CRM_INVALIDA");
     const valores = parametros.map(objeto).filter(p=>p.chave==="transferencia.por_lista");

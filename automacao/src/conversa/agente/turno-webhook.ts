@@ -11,6 +11,7 @@ import { DistribuicaoCrm } from "../crm/distribuicao.js";
 import type { CanalLista, ListaConversa } from "../envio-lista.js";
 import { opcoesTransferencia, type Atendente } from "./opcoes-transferencia.js";
 import { lerExpedienteFaq, retornoExpediente } from "./expediente-transferencia.js";
+import { diagnosticarHttp } from "../diagnostico-http.js";
 
 type DepsAgente = Parameters<typeof criarAtendimentoCrm>[2];
 interface Recursos {
@@ -41,7 +42,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     if (entrada.tipo === "midia" || (entrada.tipo==="clique" && entrada.origem!=="lista")) return "CONTEUDO_NAO_SUPORTADO";
     if (entrada.tipo==="texto" && entrada.texto.trim().startsWith("#")) return "COMANDO_FORA_DO_PILOTO";
     const rota = base + "/internal/v1/mensagens-recebidas/atendimento?idExterno=" + encodeURIComponent(idEntradaCrm(m));
-    const resolver = async () => objeto(await http.chamar(rota, headers));
+    const resolver = async () => objeto(await diagnosticarHttp("CRM_BUSCA_ATENDIMENTO",()=>http.chamar(rota, headers)));
     // O repasse pode chegar antes de o CRM terminar de registrar a entrada.
     let vinculo;
     for (let tentativa = 1; ; tentativa++) {
@@ -63,7 +64,8 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       if (atual.atendimentoId !== atendimento ||
           atual.status !== (transferidoPara ? "EM_ATENDIMENTO" : "EM_IA") || atual.ativo !== true)
         throw new Error("ATENDIMENTO_MUDOU");
-      const reserva = objeto(await http.chamar(prefixo + "/envios-automacao/reservas", headers, { chave }));
+      const reserva = objeto(await diagnosticarHttp("CRM_RESERVA_ENVIO",
+        ()=>http.chamar(prefixo + "/envios-automacao/reservas", headers, { chave })));
       if (reserva.novaReserva !== true || reserva.atendimentoId !== atendimento || reserva.chave !== chave)
         throw new Error("RESERVA_NAO_CONCEDIDA");
       let wamid;

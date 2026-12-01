@@ -15,6 +15,9 @@ interface DependenciasResposta {
   faq: CatalogoFaq;
 }
 
+// EV-01 usa 10 interacoes: entrada do lead e resposta da IA por interacao.
+const MENSAGENS_CONTEXTO_PADRAO = 20;
+
 export async function responderAoCliente(deps:DependenciasResposta,
   modelos:Pick<ConfiguracaoModelo,"modeloRouter"|"modeloInstitucional"|"modeloTriagem">,
   turno:{telefone:string;mensagem:string;historico:unknown[];primeiraMensagem:boolean;respostasSeguidas:number;
@@ -26,7 +29,7 @@ export async function responderAoCliente(deps:DependenciasResposta,
     if (!Number.isSafeInteger(turno.respostasSeguidas) || turno.respostasSeguidas<0) throw new Error("SEQUENCIA_INVALIDA");
     if (turno.respostasSeguidas>=p.maxSequencia) return {motivo:"LIMITE_RESPOSTAS_SEGUIDAS"} as const;
   }
-  const historico = p.contexto === undefined ? turno.historico : turno.historico.slice(-p.contexto);
+  const historico = turno.historico.slice(-(p.contexto ?? MENSAGENS_CONTEXTO_PADRAO));
   const transferir: TransferirAtendimento | undefined = turno.transferir && (async destino => {
     if (destino !== null && !distribuicao.porLista && !distribuicao.equipe.some(a => a.usuarioId === destino))
       throw new Error("DESTINO_TRANSFERENCIA_NAO_PERMITIDO");

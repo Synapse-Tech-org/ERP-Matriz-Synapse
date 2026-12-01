@@ -79,9 +79,11 @@ function simular(opcao = "") {
     const triagem = opcao.startsWith("transferir");
     const resposta = passos.includes("modelo");
     const pedido = corpo as Record<string,unknown>;
-    assert.equal(pedido.model, resposta ? "atendimento" : "router");
+    assert.equal(pedido.model, resposta ? "gpt-6-luna" : "router");
     assert.equal("tools" in pedido, triagem && resposta);
-    const saida = resposta ? "resposta fixture" : triagem ? "TRIAGEM_OU_TRANSFERENCIA" : "DUVIDA_INSTITUCIONAL";
+    assert.equal(pedido.reasoning_effort, triagem && resposta ? "none" : undefined);
+    const saida = resposta ? "resposta fixture" : triagem ? "TRIAGEM_OU_TRANSFERENCIA" :
+      opcao==="fallback" ? "OUTRO" : "DUVIDA_INSTITUCIONAL";
     passos.push("modelo");
     if (triagem && resposta) {
       const atendenteId = opcao==="transferir rodizio" || opcao==="transferir lista sem escolha" ? null : atendente;
@@ -91,7 +93,7 @@ function simular(opcao = "") {
     return {choices:[{message:{content:saida},finish_reason:"stop"}]};
   }}, "https://modelo.invalid", "fixture");
   const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"interno"}, {
-    http, modelos:{modeloRouter:"router",modeloInstitucional:"atendimento",modeloTriagem:"atendimento"},
+    http, modelos:{modeloRouter:"router",modeloInstitucional:"gpt-6-luna",modeloTriagem:"gpt-6-luna"},
     listas:{enviar:async (n,lista) => { assert.equal(n,telefone); listas.push(lista); passos.push("lista"); return "lista-aceite"; }},
     memoria:{historico:async () => [],registrarTurno:async () => { passos.push("memoria"); }},
     agente:{ modelo, prompts:{listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"prompt fixture"}))},
@@ -121,6 +123,12 @@ test("repasse autenticado e repetido: um turno por identidade, reserva antes do 
   assert.equal(pendentes.size,1);
   const {passos,processar} = simular();
   for (const m of pendentes.values()) assert.equal(await processar("job",m),"ENVIADO_E_REGISTRADO");
+  assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
+});
+
+test("saida Outros responde pela triagem sem expor a ferramenta de transferencia", async () => {
+  const {passos,processar} = simular("fallback");
+  assert.equal(await processar("job",mensagem!),"ENVIADO_E_REGISTRADO");
   assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
 });
 

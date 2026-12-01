@@ -23,6 +23,7 @@ export class HttpJson implements TransporteJson {
   constructor(
     private readonly timeoutMs: number,
     private readonly fetcher = fetch,
+    private readonly classificarErro?: (dado:unknown) => string | undefined,
   ) {}
 
   async chamar(
@@ -42,7 +43,7 @@ export class HttpJson implements TransporteJson {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       if (!response.ok) {
-        const causa = await lerCausaHttp(response);
+        const causa = await lerCausaHttp(response,this.classificarErro);
         throw new FalhaIntegracao(
           "HTTP_" + response.status + (causa ? "_" + causa : ""),
           response.status,
