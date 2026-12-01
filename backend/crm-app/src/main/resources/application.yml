@@ -495,6 +495,7 @@ synapse:
     repasse-webhook:
       url: ${AUTOMACAO_WEBHOOK_EVENTOS_URL:}
       token: ${AUTOMACAO_WEBHOOK_REPASSE_TOKEN:}
+      ca-pem-base64: ${AUTOMACAO_WEBHOOK_CA_PEM_BASE64:}
       timeout: ${AUTOMACAO_WEBHOOK_TIMEOUT:5s}
       intervalo-ms: ${AUTOMACAO_WEBHOOK_INTERVALO_MS:1000}
 

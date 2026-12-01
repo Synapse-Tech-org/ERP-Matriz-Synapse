@@ -1,7 +1,7 @@
 # Repasse de conversa: piloto no crm-teste
 
 O CRM continua recebendo o webhook do provedor. O novo destino **interno** do repasse do CRM,
-na rede da mesma stack, e `POST http://synapse-automacao-internal:3100/internal/v1/conversa/eventos`.
+na rede da mesma stack, e `POST https://synapse-automacao-repasse-tls:8443/internal/v1/conversa/eventos`. Veja [a instalacao do proxy TLS e da CA](REPASSE-TLS-HML.md).
 Nao cadastrar esta URL na Evolution nem criar um dominio publico. O CRM envia o JSON original,
 `X-Synapse-Webhook-Token` e `X-Synapse-Evento-Id` (UUID) a cada tentativa.
 
@@ -23,7 +23,7 @@ Nao cadastrar esta URL na Evolution nem criar um dominio publico. O CRM envia o 
    No container da automacao, conferir `GET http://127.0.0.1:3100/health/liveness`:
    `capacidades.conversaDisponivel` deve estar `true`.
 5. Somente na janela de teste: anotar o destino anterior de `AUTOMACAO_WEBHOOK_EVENTOS_URL`,
-   ajustar para o destino interno acima e conferir `EVOLUTION_REPASSE_AUTOMACAO_HABILITADO=true` no CRM.
+   ajustar juntos a URL e a CA conforme o roteiro TLS e conferir `EVOLUTION_REPASSE_AUTOMACAO_HABILITADO=true` no CRM.
    Usar um unico destino. O piloto nao encaminha ao n8n eventos ignorados, como midias e cliques de outros fluxos.
 
 ## Como verificar
@@ -58,5 +58,5 @@ Validar no aparelho o envio e o clique pela Evolution. O envio de lista e difere
 rapidos. Nao reproduz a excecao "Outros" de uma pessoa da Estrutural, nem busca atendente
 offline fora da lista de disponibilidade. Comandos como `#reset`, midias e chatbot
 deterministico nao fazem parte deste piloto.
-Para encerrar o teste, restaurar o destino anterior no CRM e desabilitar
+Para encerrar o teste, restaurar o destino anterior no CRM, limpar a CA privada e desabilitar
 `AUTOMACAO_CONVERSA_WEBHOOK_HABILITADO`. Nao muda follow-up nem sistematicas.

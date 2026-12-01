@@ -9,7 +9,6 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -34,10 +33,7 @@ class RepasseWebhookAutomacaoHttpAdapter implements RepasseWebhookAutomacaoGatew
             RestClient.Builder builder,
             RepasseWebhookAutomacaoProperties propriedades,
             CircuitBreakerRegistry breakers) {
-        SimpleClientHttpRequestFactory requisicoes = new SimpleClientHttpRequestFactory();
-        requisicoes.setConnectTimeout(propriedades.timeout());
-        requisicoes.setReadTimeout(propriedades.timeout());
-        this.http = builder.requestFactory(requisicoes).build();
+        this.http = builder.requestFactory(new FabricaHttpDoRepasse(propriedades)).build();
         this.propriedades = propriedades;
         this.breaker = breakers.circuitBreaker(NOME_DO_BREAKER);
     }

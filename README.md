@@ -405,7 +405,7 @@ Nenhum valor desta tabela deve ser commitado. Cadastre-os no ambiente da stack n
 | `DASHBOARD_CACHE_MAX_BYTES` | Tamanho máximo de uma resposta agregada gravada no cache; padrão `131072` bytes. |
 | `DASHBOARD_CLIENTES_DO_SITE_HABILITADO` | Habilita o KPI de origem pela primeira mensagem no WhatsApp. Padrão `false`; requer a frase abaixo. |
 | `DASHBOARD_CLIENTES_DO_SITE_FRASE` | Frase integral configurada no botão WhatsApp da instância; padrão vazio. Veja [habilitação e semântica](docs/43-dashboard-performance.md#clientes-vindos-do-site). |
-| `AUTOMACAO_WEBHOOK_EVENTOS_URL` | URL completa do webhook do n8n que recebe, de forma assíncrona, o payload cru e `X-Hub-Signature-256` enviados pela Meta. |
+| `AUTOMACAO_WEBHOOK_EVENTOS_URL` | URL do consumidor que recebe o repasse assíncrono. O piloto com TypeScript usa o proxy HTTPS interno descrito em [Repasse TLS de homologação](automacao/REPASSE-TLS-HML.md). |
 | `AUTOMACAO_AVALIACAO_URL` | Opcional, vazio desliga pesquisas após encerramento individual; não é o repasse cru. |
 | `AUTOMACAO_AVALIACAO_TOKEN` | Segredo privado do webhook de avaliação, somente no ambiente; default vazio. |
 | `AUTOMACAO_AVALIACAO_AUTH_HEADER` | Nome acordado do header (crm-synapse-marc-auth no contrato atual); default vazio. |
@@ -481,6 +481,9 @@ backlog e teste real precisam de autorização; 2xx não comprova envio de Whats
 | `Z_API_MIDIA_ENTRADA_CONCORRENCIA` | `1` | Bulkhead separado de download; limites de tamanho reutilizam os tetos/configurações de anexos existentes. |
 | `Z_API_REPASSE_AUTOMACAO_HABILITADO` | `false` | Repasse assíncrono de recebidos suportados; não migra workflows que chamam a Uzapi diretamente. |
 | `AUTOMACAO_WEBHOOK_REPASSE_TOKEN` | vazio | Autenticação CRM→n8n pelo contrato próprio `X-Synapse-Webhook-Token`; para repasse Z-API é obrigatório/exclusivo. Não é header do fornecedor. Meta/Uzapi mantêm compatibilidade. |
+| `AUTOMACAO_WEBHOOK_CA_PEM_BASE64` | vazio | Certificado público da CA privada, em Base64 de uma linha. Afeta apenas o cliente de repasse. |
+| `AUTOMACAO_REPASSE_TLS_REPLICAS` | `0` | Réplicas do proxy privado de repasse. Habilitar com `1` somente no piloto. |
+| `AUTOMACAO_REPASSE_TLS_DIR` | `/opt/synapse/crm-teste/repasse-tls` | Diretório no manager com `server.crt` e `server.key` para o proxy. |
 | `SERVER_FORWARD_HEADERS_STRATEGY` | `NONE` | `NATIVE` só com proxy confiável e backend privado; necessário para reconhecer HTTPS encerrado no proxy. Rota Z-API recusa HTTP. |
 | `CANAL_FOTO_PERFIL_HABILITADO` | `true` | Habilita a captura assíncrona de foto quando o adaptador do canal oferece essa capacidade; desligar não afeta mensagens. |
 | `CANAL_FOTO_PERFIL_CACHE_TTL` | `6h` | Janela de cache por lead para evitar consultas repetidas ao provedor. |
