@@ -27,8 +27,24 @@ describe("AuthProvider", () => {
       expiraEm: null,
       email: null,
       papel: null,
+      precisaTrocarSenha: false,
       status: "carregando",
     });
+  });
+
+  it("permite a troca de senha sem montar outras rotas com a sessão provisória", () => {
+    caminho = "/atendimentos";
+    useAuthStore.setState({ status: "autenticado", precisaTrocarSenha: true });
+    const tela = render(<AuthProvider><span>Atendimentos protegidos</span></AuthProvider>);
+
+    expect(screen.queryByText("Atendimentos protegidos")).not.toBeInTheDocument();
+    expect(substituir).toHaveBeenCalledWith("/trocar-senha");
+
+    substituir.mockClear();
+    caminho = "/trocar-senha";
+    tela.rerender(<AuthProvider><span>Formulário de troca de senha</span></AuthProvider>);
+    expect(screen.getByText("Formulário de troca de senha")).toBeVisible();
+    expect(substituir).not.toHaveBeenCalled();
   });
 
   it("503 na hidratação não apaga sessão nem redireciona para login; recuperação é explícita", async () => {

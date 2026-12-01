@@ -8,6 +8,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/lib/auth/auth-store";
+import { useFuncionalidadesHabilitadas } from "@/lib/config/use-funcionalidades";
 import { EXPANSAO_DA_SIDEBAR } from "./expansao-da-sidebar";
 
 const estadoSidebar = vi.hoisted(() => ({
@@ -22,9 +23,9 @@ const estadoSidebar = vi.hoisted(() => ({
 const rota = vi.hoisted(() => ({ atual: "/atendimentos" }));
 const funcionalidades = vi.hoisted(() => ({ flags: [] as string[], carregando: false }));
 vi.mock("@/lib/config/use-funcionalidades", () => ({
-  useFuncionalidadesHabilitadas: () => funcionalidades.carregando
+  useFuncionalidadesHabilitadas: vi.fn((habilitada = true) => !habilitada || funcionalidades.carregando
     ? { data: undefined, isPending: true }
-    : { data: funcionalidades.flags, isPending: false },
+    : { data: funcionalidades.flags, isPending: false }),
 }));
 vi.mock("next/font/google", () => ({ Geist: () => ({ variable: "fonte-v2-de-teste" }) }));
 
@@ -118,7 +119,7 @@ describe("ShellComSidebar", () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    useAuthStore.setState({ usuarioId: null });
+    useAuthStore.setState({ usuarioId: null, precisaTrocarSenha: false });
     localStorage.removeItem("synapse:densidade-listas:ana");
     localStorage.removeItem("synapse:aparencia:ana:tema");
     localStorage.removeItem("synapse:aparencia:ana:cor");
@@ -152,6 +153,28 @@ describe("ShellComSidebar", () => {
 
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
     expect(slotDaSidebar().closest("[data-slot='page-canvas']")).toHaveClass("fonte-v2-de-teste");
+  });
+
+  it.each([false, true])("não bloqueia a troca obrigatória com flags pendentes (mobile=%s)", (mobile) => {
+    rota.atual = "/trocar-senha";
+    funcionalidades.carregando = true;
+    telaEstreita = mobile;
+    useAuthStore.setState({ precisaTrocarSenha: true });
+
+    render(<ShellComSidebar><input aria-label="Senha atual" /></ShellComSidebar>);
+
+    const campo = screen.getByRole("textbox", { name: "Senha atual" });
+    expect(campo).toBeVisible();
+    expect(useFuncionalidadesHabilitadas).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByTestId("sidebar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("navegacao-inferior")).not.toBeInTheDocument();
+
+    // O POST de senha adota o JWT normal antes de o formulário abrir o onboarding.
+    // A consulta pode começar nesse momento, mas o filho não pode ser desmontado.
+    act(() => useAuthStore.setState({ precisaTrocarSenha: false }));
+    expect(useFuncionalidadesHabilitadas).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole("textbox", { name: "Senha atual" })).toBe(campo);
+    expect(screen.getByTestId(mobile ? "navegacao-inferior" : "sidebar")).toBeInTheDocument();
   });
 
   it("usa a geometria da referência no Dashboard v2 sem alterar Atendimentos", () => {

@@ -7,6 +7,7 @@ import { SinalizadorShellPronto } from "@/components/auth/sinalizador-shell-pron
 import { AvisoContaTeste } from "@/components/auth/aviso-conta-teste";
 import { NavegacaoInferior } from "@/components/shell/navegacao-inferior";
 import { Sidebar } from "@/components/shell/sidebar";
+import { useAuthStore } from "@/lib/auth/auth-store";
 import { ProvedorConversaEmTelaCheia, useConversaEmTelaCheia } from "@/lib/navegacao/conversa-em-tela-cheia";
 import { useTelaEstreita } from "@/lib/navegacao/tela-estreita";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,8 @@ export function ShellComSidebar({ children }: { children: React.ReactNode }) {
 function ShellInterno({ children }: { children: React.ReactNode }) {
   const expansao = useExpansaoDaSidebar();
   const pathname = usePathname();
+  const naTrocaDeSenha = pathname === "/trocar-senha";
+  const precisaTrocarSenha = useAuthStore((estado) => estado.precisaTrocarSenha);
   const { compacta } = useDensidadeDasListas();
   const { escuro, cor, tamanho } = usePreferenciasAparencia();
   useEffect(() => {
@@ -46,13 +49,13 @@ function ShellInterno({ children }: { children: React.ReactNode }) {
       delete raiz.dataset.tamanhoTexto;
     };
   }, [escuro, cor.valor, tamanho.valor]);
-  const funcionalidades = useFuncionalidadesHabilitadas();
+  const funcionalidades = useFuncionalidadesHabilitadas(!precisaTrocarSenha);
   const dashboardV2 = funcionalidades.data?.includes("dashboard_layout_v2") ?? false;
   const atendimentosV2 = funcionalidades.data?.includes("atendimentos_layout_v2") ?? false;
   const [dashboardFixada, setDashboardFixada] = useState<boolean | null>(null);
   const noDashboard = pathname === "/dashboard";
   const secao = "/" + pathname.split("/")[1];
-  const visualV2 = pathname === "/configuracoes" || pathname === "/trocar-senha"
+  const visualV2 = pathname === "/configuracoes" || naTrocaDeSenha
     || (noDashboard && dashboardV2)
     || ((pathname === "/atendimentos" || pathname === "/chat-interno") && atendimentosV2)
     || (pathname === "/relatorios" && funcionalidades.data?.includes("relatorios"))
@@ -76,11 +79,13 @@ function ShellInterno({ children }: { children: React.ReactNode }) {
     : expansao.alternarFixacao;
   const telaEstreita = useTelaEstreita();
   const { ativa: conversaEmTelaCheia } = useConversaEmTelaCheia();
-  const mostrarBarraInferior = telaEstreita && !conversaEmTelaCheia;
+  const mostrarBarraInferior = !precisaTrocarSenha && telaEstreita && !conversaEmTelaCheia;
 
   // Sem as flags ainda não dá para saber se a tela é V1 ou V2: desenhar já seria mostrar o
   // layout antigo por um instante no F5 e trocar logo depois. Com erro, segue no layout padrão.
-  if (funcionalidades.isPending) {
+  // Troca de senha já é V2. O token provisório não pode consultar flags e, ao adotar o
+  // token normal, esperar a consulta desmontaria o formulário antes da etapa de primeiro acesso.
+  if (funcionalidades.isPending && !naTrocaDeSenha) {
     return (
       <div className="flex min-h-0 flex-1 bg-[var(--fundo-canvas)]" data-slot="page-canvas" aria-busy="true">
         <SinalizadorShellPronto />
@@ -94,7 +99,7 @@ function ShellInterno({ children }: { children: React.ReactNode }) {
       data-slot="page-canvas"
       data-densidade={visualV2 && compacta ? "compacta" : undefined}
     >
-      {!telaEstreita && (
+      {!precisaTrocarSenha && !telaEstreita && (
         <div
           className="relative h-full shrink-0"
           style={visualV2
@@ -118,7 +123,7 @@ function ShellInterno({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <AvisoContaTeste />
+        {!precisaTrocarSenha && <AvisoContaTeste />}
         {/*
           `[&>*]:shrink-0` é o que faz esta superfície ROLAR de verdade, e não é cosmético.
           Como o <main> é um flex column com altura definida, todo filho direto nasce com

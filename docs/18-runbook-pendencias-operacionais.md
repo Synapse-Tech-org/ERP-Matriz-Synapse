@@ -78,6 +78,12 @@ A E29 criou `usuario.senha_alterada_em`: `NULL` significa senha provisória (nun
 dono), e enquanto for `NULL` o backend bloqueia qualquer rota que não seja troca de senha ou
 logout.
 
+Em `/trocar-senha`, o formulário não espera as feature flags: seu layout já é definido
+para a rota. Com a senha provisória, a navegação e as consultas auxiliares do shell
+ficam suspensas. Após a troca, a sessão normal retoma essas consultas sem desmontar
+o formulário durante a passagem para a tela de primeiro acesso. Não é necessário
+liberar outras rotas para o token provisório nem alterar configurações no Dokploy.
+
 `provisionar-instancia.sql` roda de novo sempre que a operação reconcilia canal, etapas ou
 feature flags — isso é rotina, não incidente. Desde a E31b, o script só zera
 `senha_alterada_em` quando o `senha_hash` gravado **realmente muda** em relação ao que já estava
