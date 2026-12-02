@@ -20,6 +20,7 @@ import {
   Menu,
   MessageSquarePlus,
   FileText,
+  Phone,
   Settings,
   Sparkles,
   ShieldCheck,
@@ -62,6 +63,7 @@ import { SeloBeta } from "./selo-beta";
 const ICONES: Record<string, React.ComponentType<{ className?: string }>> = {
   atendimentos: Headset,
   dashboard: TrendingUp,
+  telefonia: Phone,
   agenda: BookUser,
   agendaConsultas: CalendarClock,
   cancelamentos: CalendarClock,
