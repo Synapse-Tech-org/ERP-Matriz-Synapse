@@ -2,12 +2,18 @@
 
 import { ErroDeApi, ProblemaHttp } from "@/lib/api/errors";
 
-import { comSessaoExclusiva } from "./sessao-navegador";
+import { avisarAlteracaoDeConta, comSessaoExclusiva } from "./sessao-navegador";
 import { useAuthStore } from "./auth-store";
 
 interface SessaoResposta {
   accessToken: string;
   expiraEmSegundos: number;
+}
+
+export async function sairDaSessao(): Promise<void> {
+  await comSessaoExclusiva(() => fetch("/api/auth/logout", { method: "POST" })).catch(() => null);
+  avisarAlteracaoDeConta();
+  useAuthStore.getState().limparSessao();
 }
 
 /**

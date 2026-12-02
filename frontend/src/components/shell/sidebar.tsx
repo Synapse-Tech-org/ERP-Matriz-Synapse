@@ -40,7 +40,7 @@ import type { StatusPresenca } from "@/lib/equipe/types";
 import { useMeuUsuario } from "@/lib/equipe/use-equipe";
 import { useMinhasPermissoes } from "@/lib/gestao/use-gestao";
 import { SeletorDeContas } from "./seletor-de-contas";
-import { avisarAlteracaoDeConta, comSessaoExclusiva } from "@/lib/auth/sessao-navegador";
+import { sairDaSessao } from "@/lib/auth/api";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { useTextos } from "@/lib/config/textos-provider";
 import { useFuncionalidadesHabilitadas } from "@/lib/config/use-funcionalidades";
@@ -150,9 +150,7 @@ function useTemaConfig() {
 }
 
 async function encerrarSessao() {
-  await comSessaoExclusiva(() => fetch("/api/auth/logout", { method: "POST" })).catch(() => null);
-  avisarAlteracaoDeConta();
-  useAuthStore.getState().limparSessao();
+  await sairDaSessao();
   window.location.href = "/login";
 }
 
