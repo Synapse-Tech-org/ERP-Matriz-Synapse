@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -55,6 +55,7 @@ import {
 } from "@/lib/navegacao/itens-do-menu";
 import { itemDeMenuVisivel } from "@/lib/navegacao/visibilidade-do-menu";
 import { cn } from "@/lib/utils";
+import { useReservarEspacoDaLigacao } from "@/lib/telefonia/reservar-espaco";
 import { voltarAoPainelOperacional } from "@/lib/atendimento/navegacao-painel";
 import { AvatarIniciais } from "@/components/ui/avatar-iniciais";
 import { NovidadesDialog } from "./novidades-dialog";
@@ -98,6 +99,9 @@ async function encerrarSessao() {
 
 export function NavegacaoInferior() {
   const textos = useTextos();
+  // A janela de ligação minimizada fica acima da barra (só registra; o DOM não muda).
+  const refDaBarra = useRef<HTMLElement>(null);
+  useReservarEspacoDaLigacao(refDaBarra, "abaixo");
   const pathname = usePathname();
   const papel = useAuthStore((estado) => estado.papel);
   const sessaoPronta = useAuthStore((estado) => estado.status === "autenticado" && !estado.precisaTrocarSenha);
@@ -159,6 +163,7 @@ export function NavegacaoInferior() {
   return (
     <>
       <nav
+        ref={refDaBarra}
         data-testid="navegacao-inferior"
         aria-label={textos.menu.grupoMenu}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-8px_24px_-22px_rgb(15_23_42/0.45)]"

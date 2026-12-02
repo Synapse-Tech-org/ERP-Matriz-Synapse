@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listarConversasChat } from "@/lib/chat-interno/api";
 import { previewUltimaMensagem } from "@/lib/chat-interno/mensagem-sistema";
 import { useEtapas } from "@/lib/lead/use-painel-lead";
-import { LayoutDashboard, MoreHorizontal, MoreVertical, Plus, Search, SlidersHorizontal, UserPlus, UsersRound, X } from "lucide-react";
+import { LayoutDashboard, MoreHorizontal, MoreVertical, Phone, Plus, Search, SlidersHorizontal, UserPlus, UsersRound, X } from "lucide-react";
 import { ListaFilaOperacional } from "./painel-operacional";
 import { totalizarOperacional, useFilaOperacional, useSnapshotOperacional, type FiltroOperacional, type ConsultaFilaOperacional } from "@/lib/atendimento/painel-operacional";
 
@@ -37,6 +37,7 @@ import {
 import { useTextos } from "@/lib/config/textos-provider";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 import { useAuthStore } from "@/lib/auth/auth-store";
+import { useAberturaDeLigacao } from "@/lib/telefonia/use-telefonia";
 
 import { cn } from "@/lib/utils";
 import type { ChatContato } from "@/lib/chat-interno/types";
@@ -222,6 +223,7 @@ function ListaConversasBase({
   consultaInterna,
 }: PropsDaLista & { consultaInterna?: ConsultaInterna }) {
   const catalogo = useTextos();
+  const abrirLigacao = useAberturaDeLigacao();
   const textos = catalogo.atendimentos;
   const papel = useAuthStore((estado) => estado.papel);
   const usuarioId = useAuthStore((estado) => estado.usuarioId);
@@ -459,6 +461,15 @@ function ListaConversasBase({
     </Button>
   );
 
+  // V2 com a flag `telefonia`: abre a janela de ligação vazia. Sem a flag, o contexto é null e nada muda.
+  const botaoNovaLigacao = layoutV2 && abrirLigacao && (
+    <Button type="button" data-slot="nova-ligacao" variant="outline" size="icon-sm" className="min-h-10 min-w-10"
+      aria-label={catalogo.telefonia.janela.entrada.novaLigacao} title={catalogo.telefonia.janela.entrada.novaLigacao}
+      onClick={() => abrirLigacao()}>
+      <Phone className="size-(--tamanho-icone-interface)" aria-hidden />
+    </Button>
+  );
+
   const menuDaLista = (!layoutV2 || !painelOperacionalPermitido || podeFinalizarEmLote || finalizadosSoNoMenu) && (
     <DropdownMenu>
               <DropdownMenuTrigger
@@ -541,6 +552,7 @@ function ListaConversasBase({
               </DropdownMenu>
             )}
             {botaoVisaoGeral}
+            {botaoNovaLigacao}
             {layoutV2 ? botaoNovoContato : botaoFiltros}
           </div>
         </div>

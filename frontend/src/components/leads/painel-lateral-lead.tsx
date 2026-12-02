@@ -31,6 +31,8 @@ import { CampoNomeDoLead } from "@/components/leads/campo-nome-do-lead";
 import { EditorTelefoneDoLead } from "@/components/leads/editor-telefone-do-lead";
 import { ErroDeApi } from "@/lib/api/errors";
 import { useTextos } from "@/lib/config/textos-provider";
+import { useReservarEspacoDaLigacao } from "@/lib/telefonia/reservar-espaco";
+import { useAberturaDeLigacao } from "@/lib/telefonia/use-telefonia";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 import {
   useCanais,
@@ -118,6 +120,10 @@ export function PainelLateralLead({
   const textosGerais = useTextos();
   const textos = textosGerais.painelLead;
   const lead = useLead(leadId, contexto);
+  const abrirLigacao = useAberturaDeLigacao();
+  // A janela de ligação recua para não cobrir a ficha (só registra o elemento; o DOM não muda).
+  const refDaFicha = useRef<HTMLElement>(null);
+  useReservarEspacoDaLigacao(refDaFicha, "direita");
   const etapas = useEtapas();
   const campos = useCamposCustomizados();
   const canais = useCanais();
@@ -208,6 +214,7 @@ export function PainelLateralLead({
 
   return (
     <aside
+      ref={refDaFicha}
       role="dialog"
       aria-modal="false"
       aria-label={textos.titulo}
@@ -384,7 +391,28 @@ export function PainelLateralLead({
                 : textos.acoes.abrirAtendimento}
             </Button>
           )}
-          {lead.data?.telefone && (
+          {lead.data?.telefone && abrirLigacao && (
+            <Button
+              type="button"
+              variant="outline"
+              className="size-11 shrink-0 rounded-xl"
+              data-slot="ficha-ligar"
+              title={textos.acoes.ligar}
+              aria-label={textos.acoes.ligar}
+              onClick={() => lead.data && abrirLigacao({
+                nome: lead.data.nome,
+                numero: lead.data.telefone,
+                canal: "fixo",
+                ramal: null,
+                ehLead: true,
+                leadId: lead.data.id,
+                descricao: lead.data.empresa,
+              })}
+            >
+              <Phone className="size-[calc(var(--tamanho-icone-interface)*1.125)]" />
+            </Button>
+          )}
+          {lead.data?.telefone && !abrirLigacao && (
             <Button render={<a href={`tel:${lead.data.telefone}`} />} variant="outline" className="size-11 shrink-0 rounded-xl" title={textos.acoes.ligar} aria-label={textos.acoes.ligar}>
               <Phone className="size-[calc(var(--tamanho-icone-interface)*1.125)]" />
             </Button>
