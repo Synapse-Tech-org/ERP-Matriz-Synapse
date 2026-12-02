@@ -1,5 +1,15 @@
 import type { Periodo } from "./periodo";
-import type { Agora, EstadoDaConexao, ListaDeChamadas, PainelDaTelefonia, PainelDeRamais } from "./tipos";
+import type { ControleDeChamada } from "./controle-de-chamada";
+import type {
+  Agora,
+  EstadoDaConexao,
+  LigacaoRecente,
+  ListaDeChamadas,
+  MembroDaEquipe,
+  PainelDaTelefonia,
+  PainelDeRamais,
+  Softphone,
+} from "./tipos";
 
 /**
  * Porta da Telefonia: a tela inteira consome só esta interface, nunca fixtures. Hoje a única
@@ -25,6 +35,22 @@ export interface FonteDeTelefonia {
    * nem reaproveita o valor devolvido.
    */
   obterUrlDaGravacao(gravacaoId: string): Promise<string>;
+  /** Ramal do usuário e modo de gravação que a janela de ligação aplica. */
+  obterSoftphone(): Promise<Softphone>;
+  /** Colegas para ligar e transferir, com o status do registro de cada ramal. */
+  listarEquipe(): Promise<MembroDaEquipe[]>;
+  /** Últimas ligações do usuário, da mais nova para a mais antiga. */
+  listarRecentes(): Promise<LigacaoRecente[]>;
+}
+
+/**
+ * Controle da chamada (discar, desligar, mudo, espera, DTMF, transferir, gravar). Hoje só existe a
+ * simulação local; a real fala com o backend do CRM, que fala com a central — nunca SIP/WebRTC
+ * no navegador. Também por `import()` dinâmico.
+ */
+export async function carregarControleDeChamada(): Promise<ControleDeChamada> {
+  const modulo = await import("./demonstracao-chamada");
+  return modulo.criarControleDeDemonstracao();
 }
 
 /** Carregada por `import()` dinâmico: as fixtures ficam fora do bundle principal. */

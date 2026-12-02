@@ -29,6 +29,9 @@ export const CHAVES_TELEFONIA = {
   fonte: ["telefonia", "fonte"] as const,
   agora: ["telefonia", "agora"] as const,
   conexao: ["telefonia", "conexao"] as const,
+  softphone: ["telefonia", "softphone"] as const,
+  equipe: ["telefonia", "equipe"] as const,
+  recentes: ["telefonia", "recentes"] as const,
   // O dia entra na chave: com a página aberta depois da meia-noite, "hoje" vira outro dia e o
   // cache do dia anterior não pode ser reaproveitado.
   painel: (periodo: Periodo, hoje: Date) => ["telefonia", "painel", chaveDoPeriodo(periodo), isoLocal(hoje)] as const,
@@ -110,13 +113,45 @@ export function useRamaisDaTelefonia(fonte: FonteDeTelefonia | undefined, period
   });
 }
 
+/** Ramal e modo de gravação do usuário, que a janela de ligação aplica. */
+export function useSoftphone(fonte: FonteDeTelefonia | undefined) {
+  return useQuery({
+    queryKey: CHAVES_TELEFONIA.softphone,
+    queryFn: () => (fonte as FonteDeTelefonia).obterSoftphone(),
+    enabled: Boolean(fonte),
+    ...SEM_REVALIDACAO,
+  });
+}
+
+/** Colegas da aba Equipe e da lista de transferência. */
+export function useEquipeDaTelefonia(fonte: FonteDeTelefonia | undefined) {
+  return useQuery({
+    queryKey: CHAVES_TELEFONIA.equipe,
+    queryFn: () => (fonte as FonteDeTelefonia).listarEquipe(),
+    enabled: Boolean(fonte),
+    ...SEM_REVALIDACAO,
+  });
+}
+
+/** Recentes da janela; recarregados quando uma ligação da janela termina. */
+export function useRecentesDaTelefonia(fonte: FonteDeTelefonia | undefined) {
+  return useQuery({
+    queryKey: CHAVES_TELEFONIA.recentes,
+    queryFn: () => (fonte as FonteDeTelefonia).listarRecentes(),
+    enabled: Boolean(fonte),
+    ...SEM_REVALIDACAO,
+  });
+}
+
 /**
- * Interface de abertura da janela de ligação (E236 §4, item 4). A janela chega no PR 2, montada no
- * shell, e publica a função por este contexto. Sem provedor o valor é `null` e os botões "Ligar"
+ * Interface de abertura da janela de ligação (E236 §4, item 4). A janela, montada no shell pelo
+ * `ProvedorDeLigacao`, publica a função por este contexto; sem alvo abre vazia. Com a flag desligada o valor é `null` e os botões "Ligar"
  * ficam desabilitados — nunca um botão que não faz nada.
  */
-export const AberturaDeLigacaoContext = createContext<((alvo: AlvoDaLigacao) => void) | null>(null);
+export type AbrirLigacao = (alvo?: AlvoDaLigacao) => void;
 
-export function useAberturaDeLigacao(): ((alvo: AlvoDaLigacao) => void) | null {
+export const AberturaDeLigacaoContext = createContext<AbrirLigacao | null>(null);
+
+export function useAberturaDeLigacao(): AbrirLigacao | null {
   return useContext(AberturaDeLigacaoContext);
 }

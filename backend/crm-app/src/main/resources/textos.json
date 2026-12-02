@@ -3930,6 +3930,8 @@
       "grupo_de_toque": "Grupo de toque {grupo} ({numero})|Tocou nos ramais {ramais}",
       "atendida_no_ramal_por": "Atendida no ramal {ramal} · {atendente}|Atendeu em {espera}",
       "transferida": "Transferida para o ramal {ramal} · {atendente}|Transferência pelo código {codigo}",
+      "encerrada_sem_gravacao": "Encerrada|Conversa de {duracao} · sem gravação",
+      "transferida_pela_janela": "Transferida para o ramal {ramal} · {atendente}|Pela janela de ligação, depois de {duracao}",
       "cliente_desligou": "Cliente desligou|Conversa de {duracao} · gravada",
       "sem_atendimento_em": "Ninguém atendeu em {espera}|",
       "caixa_postal": "Caixa postal do ramal {ramal}|Recado de {duracao}",
@@ -3964,6 +3966,127 @@
       "caixaPostalSubtitulo": "Recados deixados quando ninguém atendeu",
       "recadoDe": "Ramal {ramal} · {quando}",
       "recadosVazio": "Nenhum recado"
+    },
+    "janela": {
+      "rotulo": "Janela de ligação",
+      "titulo": "Nova ligação",
+      "voce": "Você · ramal {ramal}",
+      "demonstracao": "Demonstração",
+      "minimizar": "Minimizar a janela",
+      "fechar": "Fechar a janela",
+      "carregando": "Preparando a janela de ligação…",
+      "erro": "Não foi possível abrir a janela de ligação.",
+      "tentarNovamente": "Tentar novamente",
+      "canal": {
+        "rotulo": "Por onde ligar",
+        "clientes": "Clientes",
+        "ramal": "Ramal",
+        "dicaClientes": "O CRM escolhe a linha de saída",
+        "dicaRamal": "Ligação interna entre ramais, sem custo"
+      },
+      "busca": {
+        "clientes": "Buscar contato ou digitar número",
+        "ramal": "Buscar colega ou digitar ramal",
+        "limpar": "Limpar a busca"
+      },
+      "abas": {
+        "rotulo": "Lista de contatos",
+        "contatos": "Contatos",
+        "equipe": "Equipe",
+        "recentes": "Recentes",
+        "teclado": "Teclado"
+      },
+      "foraDaAgenda": "Fora da agenda",
+      "semTelefone": "Sem telefone",
+      "ramalDigitado": "Ramal digitado",
+      "ligarPara": "Ligar para {alvo}",
+      "ligarParaRamal": "Ligar para o ramal {ramal}",
+      "ligarLinha": "Ligar direto para {nome}",
+      "escolha": "Escolha um contato ou digite um número",
+      "erroLista": "Não foi possível carregar a lista.",
+      "maisContatos": "Mostrando os primeiros {n}. Refine a busca para achar outros.",
+      "situacao": {
+        "disponivel": "Disponível",
+        "em_ligacao": "Em ligação",
+        "offline": "Offline",
+        "grupo": "Grupo"
+      },
+      "recente": {
+        "feita": "Feita",
+        "recebida": "Recebida",
+        "perdida": "Perdida"
+      },
+      "vazio": {
+        "contatos": "Nenhum contato encontrado",
+        "contatosAjuda": "Digite o número completo para ligar mesmo fora da agenda.",
+        "equipe": "Nenhum colega encontrado",
+        "equipeAjuda": "Digite o número do ramal para ligar direto.",
+        "recentes": "Nenhuma ligação recente",
+        "recentesAjuda": "As ligações feitas pela janela aparecem aqui."
+      },
+      "teclado": {
+        "visor": "Número a discar",
+        "visorRamal": "Ramal a discar",
+        "digite": "Digite o número",
+        "apagar": "Apagar o último dígito",
+        "letras": "|ABC|DEF|GHI|JKL|MNO|PQRS|TUV|WXYZ||+|"
+      },
+      "chamada": {
+        "canalClientes": "Linha da empresa",
+        "canalRamal": "Ramal interno",
+        "gravando": "Gravando",
+        "chamando": "Chamando…",
+        "chamandoRamal": "Chamando o ramal…",
+        "emEspera": "Em espera · {tempo}",
+        "ramal": "Ramal {ramal}",
+        "mudo": "Mudo",
+        "teclado": "Teclado",
+        "espera": "Espera",
+        "transferir": "Transferir",
+        "gravar": "Gravar",
+        "gravarObrigatoria": "Gravação obrigatória",
+        "gravarDesligada": "Sem gravação",
+        "gravarObrigatoriaDica": "A Gestão exige gravar todas as ligações",
+        "gravarDesligadaDica": "A gravação está desligada pela Gestão",
+        "transferirDica": "Disponível depois que a ligação for atendida",
+        "anotar": "Anotar",
+        "desligar": "Desligar",
+        "voltar": "Voltar aos controles",
+        "tons": "Tons enviados",
+        "transferirTitulo": "Transferir para",
+        "direta": "Direta",
+        "falarAntes": "Falar antes",
+        "dicaDireta": "O cliente vai direto para o colega",
+        "dicaFalarAntes": "O cliente fica em espera enquanto você fala com o colega",
+        "transferirPara": "Transferir para {nome}, ramal {ramal}",
+        "notaTitulo": "Anotação",
+        "notaPlaceholder": "O que foi combinado nesta ligação…",
+        "notaAjuda": "A anotação aparece no resumo quando a ligação terminar."
+      },
+      "fim": {
+        "encerrada": "Ligação encerrada",
+        "naoAtendeu": "Não atendeu",
+        "transferida": "Transferida para {nome}",
+        "duracao": "{nome} · {duracao}",
+        "semConversa": "{nome} · sem conversa",
+        "anotacao": "Anotação",
+        "notaPlaceholder": "Adicione uma anotação sobre a ligação…",
+        "salvo": "Salvo no histórico do contato. Resultado e gravação vêm da central.",
+        "demonstracao": "Demonstração: nada é salvo no contato. A ligação aparece só em Chamadas e gravações, nesta sessão.",
+        "ligarDeNovo": "Ligar de novo",
+        "concluir": "Concluir",
+        "avisoConcluir": "Na demonstração a anotação não vai para o histórico do contato.",
+        "fechar": "Fechar"
+      },
+      "barra": {
+        "abrir": "Abrir a ligação com {nome}"
+      },
+      "entrada": {
+        "novaLigacao": "Nova ligação",
+        "ligarParaLead": "Ligar para o lead",
+        "ligarContato": "Ligar para {nome}",
+        "ligar": "Ligar"
+      }
     },
     "formatos": {
       "horasMinutos": "{h}h {m}m",

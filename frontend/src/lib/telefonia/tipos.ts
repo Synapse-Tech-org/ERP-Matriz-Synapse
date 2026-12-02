@@ -55,6 +55,8 @@ export const EVENTOS_DO_CAMINHO = [
   "caixa_postal",
   "desistiu",
   "aguardando_retorno_curto",
+  "encerrada_sem_gravacao",
+  "transferida_pela_janela",
 ] as const;
 export type EventoDoCaminho = (typeof EVENTOS_DO_CAMINHO)[number];
 
@@ -256,11 +258,59 @@ export interface PainelDaTelefonia {
   retornos: RetornoPendente[];
 }
 
-/** Quem a janela de ligação (PR 2) deve chamar. */
+/**
+ * Quem a janela de ligação deve chamar. `canal: "interno"` com `ramal` = ligação entre ramais;
+ * fixo ou WhatsApp = ligação para cliente, e quem escolhe a linha é o CRM, não o atendente.
+ */
 export interface AlvoDaLigacao {
   nome: string;
   numero: string | null;
   canal: Canal;
   ramal: string | null;
   ehLead: boolean;
+  /** Lead da agenda, quando a ligação sai de um contato conhecido. */
+  leadId?: string | null;
+  /** Empresa do contato ou função do ramal ("Comercial"), para a segunda linha. */
+  descricao?: string | null;
+}
+
+/** Status de um colega na aba Equipe e na lista de transferência (registrations do FS PBX). */
+export type SituacaoDoRamal = "disponivel" | "em_ligacao" | "offline" | "grupo";
+
+export interface MembroDaEquipe {
+  ramal: string;
+  nome: string;
+  /** Posição do ramal ("Comercial") ou, num grupo de toque, como ele toca. */
+  funcao: string;
+  situacao: SituacaoDoRamal;
+}
+
+/** Resultado de uma ligação na lista Recentes da janela. */
+export type ResultadoRecente = "feita" | "recebida" | "perdida";
+
+export interface LigacaoRecente {
+  id: string;
+  canal: Canal;
+  resultado: ResultadoRecente;
+  nome: string;
+  numero: string | null;
+  ramal: string | null;
+  leadId: string | null;
+  descricao: string | null;
+  inicio: string;
+  /** `null` quando ninguém atendeu. */
+  duracaoSegundos: number | null;
+}
+
+/**
+ * Modo de gravação da instância (Gestão › Configurações gerais, PR 4):
+ * livre = começa gravando e o atendente pode pausar; obrigatória = travada; manual = começa sem
+ * gravar e o atendente liga; desligada = sem gravação.
+ */
+export type ModoDeGravacao = "livre" | "obrigatoria" | "manual" | "desligada";
+
+export interface Softphone {
+  /** Ramal do usuário logado no softphone do CRM. */
+  ramal: string;
+  modoDeGravacao: ModoDeGravacao;
 }
