@@ -470,6 +470,8 @@ function ListaConversasBase({
   const cabecalhoV2 = layoutV2 && (
     <AcoesDaListaV2
       menu={{
+        // Condição do ⋯ antes do E236 (main, lista-conversas.tsx:473): com o painel, Finalizados já é aba.
+        mostrarFinalizados: !painelOperacionalPermitido || podeFinalizarEmLote || finalizadosSoNoMenu,
         podeFinalizarEmLote,
         finalizarDesabilitado: quantidadeFinalizavel.isLoading || quantidadeFinalizavel.data?.quantidade === 0,
         onVerFinalizados: () => escolherVisao("FINALIZADOS"),

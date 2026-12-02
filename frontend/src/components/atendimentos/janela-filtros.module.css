@@ -80,13 +80,16 @@
   outline-offset: -2px;
 }
 
+/* Ativo: fundo do mockup (10% de --primary). O texto puxa --primary para --foreground (escurece no
+   claro, clareia no escuro): --primary puro dava 3,98:1 (claro) e 3,39:1 (escuro), abaixo do AA. */
 .linha[aria-pressed="true"] {
+  --texto-ativo: color-mix(in srgb, var(--primary) 65%, var(--foreground));
   background: color-mix(in srgb, var(--primary) 10%, transparent);
-  color: var(--primary);
+  color: var(--texto-ativo);
 }
 
 .linha[aria-pressed="true"] :global([data-slot="icone-frontend-v2"]) {
-  color: var(--primary);
+  color: var(--texto-ativo);
 }
 
 .linha:disabled {

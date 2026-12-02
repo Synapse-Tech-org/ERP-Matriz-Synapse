@@ -22,6 +22,8 @@ import { JanelaDeFiltros, type EtapaDaJanela } from "./janela-filtros";
 
 type Props = {
   menu: {
+    /** Mesma condição do menu antigo: some quando Finalizados já é uma aba da faixa (sem acesso duplicado). */
+    mostrarFinalizados: boolean;
     podeFinalizarEmLote: boolean;
     finalizarDesabilitado: boolean;
     onVerFinalizados: () => void;
@@ -60,20 +62,26 @@ export function AcoesDaListaV2({ menu, filtros, grupos, onPainel, onNovaLigacao,
           <IconeFrontendV2 nome="more-fill" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-64">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{textos.lista.menuTitulo}</DropdownMenuLabel>
-            <DropdownMenuItem onClick={menu.onVerFinalizados}>
-              <IconeFrontendV2 nome="archive-line" />
-              {textos.lista.finalizados}
-            </DropdownMenuItem>
-            {menu.podeFinalizarEmLote && (
-              <DropdownMenuItem onClick={menu.onFinalizarEmMassa} disabled={menu.finalizarDesabilitado}>
-                <IconeFrontendV2 nome="checkbox-multiple-line" />
-                {textos.finalizar.todos}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
+          {(menu.mostrarFinalizados || menu.podeFinalizarEmLote) && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{textos.lista.menuTitulo}</DropdownMenuLabel>
+                {menu.mostrarFinalizados && (
+                  <DropdownMenuItem onClick={menu.onVerFinalizados}>
+                    <IconeFrontendV2 nome="archive-line" />
+                    {textos.lista.finalizados}
+                  </DropdownMenuItem>
+                )}
+                {menu.podeFinalizarEmLote && (
+                  <DropdownMenuItem onClick={menu.onFinalizarEmMassa} disabled={menu.finalizarDesabilitado}>
+                    <IconeFrontendV2 nome="checkbox-multiple-line" />
+                    {textos.finalizar.todos}
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem render={<Link href="/configuracoes" />}>
             <IconeFrontendV2 nome="settings-3-line" />
             {textos.lista.configuracoes}
