@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { ErroDeApi } from "@/lib/api/errors";
-import { trocarSenha } from "@/lib/auth/api";
+import { sairDaSessao, trocarSenha } from "@/lib/auth/api";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { useTextos } from "@/lib/config/textos-provider";
 import { PrimeiroAcesso } from "./primeiro-acesso";
@@ -20,7 +20,7 @@ import { PrimeiroAcesso } from "./primeiro-acesso";
  * no primeiro caso — quem troca por vontade própria já sabe o motivo.
  */
 export function TrocarSenhaForm() {
-  const textos = useTextos().trocarSenha;
+  const { trocarSenha: textos, rodape } = useTextos();
   const router = useRouter();
   const precisaTrocarSenha = useAuthStore((estado) => estado.precisaTrocarSenha);
 
@@ -28,11 +28,13 @@ export function TrocarSenhaForm() {
   const [novaSenha, setNovaSenha] = useState("");
   const [confirmarSenha, setConfirmarSenha] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [saindo, setSaindo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [mostrarPrimeiroAcesso, setMostrarPrimeiroAcesso] = useState(false);
 
   async function handleSubmit(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
+    if (enviando || saindo) return;
     setErro(null);
 
     if (novaSenha !== confirmarSenha) {
@@ -60,6 +62,13 @@ export function TrocarSenhaForm() {
     } finally {
       setEnviando(false);
     }
+  }
+
+  async function sair() {
+    if (enviando || saindo) return;
+    setSaindo(true);
+    await sairDaSessao();
+    router.replace("/login");
   }
 
   if (mostrarPrimeiroAcesso) return <PrimeiroAcesso onConcluir={() => router.replace("/")} />;
@@ -112,10 +121,15 @@ export function TrocarSenhaForm() {
               {erro}
             </p>
           )}
-          <Button type="submit" disabled={enviando} className="w-full">
+          <Button type="submit" disabled={enviando || saindo} className="w-full">
             {enviando ? textos.salvando : textos.botaoSalvar}
           </Button>
         </form>
+        {precisaTrocarSenha && (
+          <Button type="button" variant="ghost" disabled={enviando || saindo} onClick={() => void sair()} className="mt-2 w-full">
+            {rodape.sair}
+          </Button>
+        )}
       </CardContent>
     </Card>
   );
