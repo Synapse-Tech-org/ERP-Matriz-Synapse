@@ -122,9 +122,18 @@ function ConteudoDaTelefonia({ estado, hoje }: { estado: ReturnType<typeof useEs
   const anterior = textoDoPeriodoAnterior(periodo, hoje, t.comparacao);
   const subtitulo = aba === "geral" ? preencher(t.subtitulos.geral, { anterior }) : t.subtitulos[aba];
   // Em tela estreita as abas rolam na horizontal: a ativa sempre volta para a área visível,
-  // inclusive quando a página abre direto numa aba pela URL.
+  // inclusive quando a página abre direto numa aba pela URL. A aba cresce depois do primeiro
+  // desenho (o contador chega com os dados e a fonte de ícones carrega depois), então ela volta
+  // para a vista a cada mudança de tamanho, não só na troca de aba.
   useEffect(() => {
-    abasRef.current?.querySelector<HTMLElement>("[aria-selected='true']")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const ativa = abasRef.current?.querySelector<HTMLElement>("[aria-selected='true']");
+    if (!ativa) return;
+    const mostrar = () => ativa.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    mostrar();
+    if (typeof ResizeObserver === "undefined") return;
+    const observador = new ResizeObserver(mostrar);
+    observador.observe(ativa);
+    return () => observador.disconnect();
   }, [aba]);
   const contadores: Record<AbaDaTelefonia, number | undefined> = {
     geral: undefined,
