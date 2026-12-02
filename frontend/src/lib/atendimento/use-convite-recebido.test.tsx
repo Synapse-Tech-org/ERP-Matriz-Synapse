@@ -82,6 +82,26 @@ describe("convite recebido compartilhado", () => {
     expect(confirmado).toHaveBeenCalledExactlyOnceWith("atendimento");
   });
 
+  it("não espera rede da lista ou ficha para reconciliar o aceite", async () => {
+    api.aprovarPedido.mockResolvedValue(undefined);
+    const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let terminar!: () => void;
+    const leitura = new Promise<void>((resolver) => { terminar = resolver; });
+    vi.spyOn(cache, "invalidateQueries").mockReturnValue(leitura);
+    const envolver = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cache}>{children}</QueryClientProvider>;
+    const reconciliar = vi.fn(async () => undefined);
+    const { result } = renderHook(() => useConviteRecebido(
+      { ...estado, cartao: { ...estado.cartao, leadId: "lead-1" } }, reconciliar,
+    ), { wrapper: envolver });
+    await act(async () => { void result.current.aceitar(); });
+    try {
+      expect(reconciliar).toHaveBeenCalledOnce();
+      expect(result.current.processando).toBe(false);
+    } finally {
+      await act(async () => terminar());
+    }
+  });
+
   it("não muda a visão se a usuária sair da conversa antes de o aceite concluir", async () => {
     let terminar!: () => void;
     api.aprovarPedido.mockImplementationOnce(() => new Promise<void>((resolver) => { terminar = resolver; }));

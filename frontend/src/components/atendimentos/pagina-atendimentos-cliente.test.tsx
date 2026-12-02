@@ -3,9 +3,10 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { useCallback, useEffect, useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const painelHabilitado = vi.hoisted(() => ({ permitido: false }));
 vi.mock("@/lib/atendimento/painel-operacional", async (original) => ({
   ...(await original<typeof import("@/lib/atendimento/painel-operacional")>()),
-  useAcessoPainelOperacional: () => ({ permitido: false }),
+  useAcessoPainelOperacional: () => painelHabilitado,
 }));
 
 import { definirCapacidadesDeTeste } from "@/test/capacidades-de-teste";
@@ -20,6 +21,7 @@ import type {
 import { useConexaoTempoReal } from "@/lib/atendimento/tempo-real";
 import { useEnviarMensagem } from "@/lib/atendimento/use-enviar-mensagem";
 import { ErroDeApi } from "@/lib/api/errors";
+import type { FiltroOperacional } from "@/lib/atendimento/painel-operacional";
 
 const callbacks = vi.hoisted(() => ({
   abrir: undefined as ((cartao: ItemInbox) => void) | undefined,
@@ -33,7 +35,16 @@ const callbacks = vi.hoisted(() => ({
   eventoEstado: undefined as ((evento: unknown) => void) | undefined,
   eventoMensagem: undefined as ((evento: unknown) => void) | undefined,
   novoContato: undefined as (() => void) | undefined,
+  filtrar: undefined as ((filtro: FiltroOperacional | null, nome?: string) => void) | undefined,
+  confirmarAceite: undefined as ((atendimentoId: string) => void) | undefined,
 }));
+vi.mock("@/lib/atendimento/use-convite-recebido", async (original) => {
+  const real = await original<typeof import("@/lib/atendimento/use-convite-recebido")>();
+  return { useConviteRecebido: (...args: Parameters<typeof real.useConviteRecebido>) => {
+    callbacks.confirmarAceite = args[2];
+    return real.useConviteRecebido(...args);
+  } };
+});
 const abrirExistente = vi.hoisted(() => vi.fn());
 const invalidarParticipacao = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/atendimento/use-participacao", async (importarOriginal) => ({
@@ -150,6 +161,8 @@ vi.mock("./lista-conversas", () => ({
     onAtendimentosAtualizados,
     onVisaoAlterada,
     onNovoContato,
+    filtroOperacional,
+    onFiltroOperacionalAlterado,
     visaoAtual,
   }: {
     leadInicialId?: string | null;
@@ -158,6 +171,8 @@ vi.mock("./lista-conversas", () => ({
     onAtendimentosAtualizados?: (cartoes: ItemInbox[]) => void;
     onVisaoAlterada?: (visao: string) => void;
     onNovoContato?: () => void;
+    filtroOperacional?: FiltroOperacional | null;
+    onFiltroOperacionalAlterado?: (filtro: FiltroOperacional | null, nome?: string) => void;
     visaoAtual?: string;
   }) => {
     const cache = useQueryClient();
@@ -184,6 +199,7 @@ vi.mock("./lista-conversas", () => ({
     callbacks.visaoAtual = visaoAtual;
     callbacks.leadInicialId = leadInicialId;
     callbacks.novoContato = onNovoContato;
+    callbacks.filtrar = onFiltroOperacionalAlterado;
     useEffect(() => {
       if (leadInicialGatilho === gatilhoAnterior.current) return;
       gatilhoAnterior.current = leadInicialGatilho;
@@ -194,6 +210,7 @@ vi.mock("./lista-conversas", () => ({
     }, [abrir, leadInicialGatilho, leadInicialId]);
     return (
       <div data-testid="lista-conversas-mock">
+        <span data-testid="filtro-lista">{filtroOperacional ? JSON.stringify(filtroOperacional) : "sem filtro"}</span>
         <button type="button" onClick={() => abrir(cartaoInicial)}>
           Abrir lista
         </button>
@@ -289,6 +306,7 @@ vi.mock("./painel-da-conversa", () => ({
     </div>
   ),
 }));
+vi.mock("./painel-operacional", () => ({ PainelOperacional: () => null }));
 vi.mock("@/components/chat-interno/painel-conversa-interna", () => ({
   PainelConversaInterna: () => <div data-testid="conversa-interna" />,
 }));
@@ -1398,6 +1416,48 @@ describe("PaginaAtendimentosCliente", () => {
     await waitFor(() => expect(callbacks.visaoAtual).toBe("PENDENTES"));
     expect(await screen.findByTestId("historico")).toBeInTheDocument();
     expect(callbacks.mensagens?.historico).toBe("atendimento-1");
+  });
+
+  it("oculta dados na revalidação de acesso sem desmontar o composer e descarta na revogação efetiva", async () => {
+    const pagina = renderPagina("atendimento-1", "TODOS", ["atendimentos_layout_v2"]);
+    const composer = await screen.findByTestId("composer");
+    expect(composer).toHaveAttribute("data-pode-enviar", "true");
+
+    definirCapacidadesDeTeste({ negadas: ["clientes.acessar", "atendimentos.responder"], bloqueioProvisorioDeClientes: true });
+    pagina.atualizar();
+    expect(screen.queryByTestId("historico")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("responsavel-cabecalho")).not.toBeInTheDocument();
+    expect(composer.closest(".hidden")).not.toBeNull();
+    expect(composer).toHaveAttribute("data-pode-enviar", "false");
+
+    definirCapacidadesDeTeste({});
+    pagina.atualizar();
+    expect(await screen.findByTestId("historico")).toBeVisible();
+    expect(screen.getByTestId("composer")).toBe(composer);
+
+    definirCapacidadesDeTeste({ negadas: ["clientes.acessar", "atendimentos.responder"] });
+    pagina.atualizar();
+    await waitFor(() => expect(composer).not.toBeInTheDocument());
+    expect(screen.queryByTestId("historico")).not.toBeInTheDocument();
+  });
+
+  it("abre Ativos sem os filtros que escondiam o convite e sem remontar o chat", async () => {
+    painelHabilitado.permitido = true;
+    const urlAnterior = window.location.href;
+    try {
+      renderPagina();
+      act(() => callbacks.filtrar?.({ recorte: "PENDENTES", atendenteId: "outro-atendente", sinal: "NOVAS" }, "Outro"));
+      expect(screen.getByTestId("filtro-lista")).toHaveTextContent("outro-atendente");
+      fireEvent.click(screen.getByRole("button", { name: "Abrir lista" }));
+      const composer = await screen.findByTestId("composer");
+      act(() => callbacks.confirmarAceite?.("atendimento-1"));
+      expect(screen.getByTestId("visao-lista")).toHaveTextContent("ATIVOS");
+      expect(screen.getByTestId("filtro-lista")).toHaveTextContent("sem filtro");
+      expect(screen.getByTestId("composer")).toBe(composer);
+    } finally {
+      painelHabilitado.permitido = false;
+      window.history.replaceState(null, "", urlAnterior);
+    }
   });
 
   it("abre a transferência e limpa o aviso", async () => {

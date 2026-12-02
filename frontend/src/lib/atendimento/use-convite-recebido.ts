@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ErroDeApi } from "@/lib/api/errors";
 import { useTextos } from "@/lib/config/textos-provider";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
+import { atualizarPainelDeAtendimentos } from "./atualizacao-do-painel";
 import { aprovarPedido, recusarPedido, invalidarParticipacao, useMeuPedido } from "./use-participacao";
 import type { EstadoAtendimentoSelecionado } from "./types";
 
@@ -19,6 +20,7 @@ export function useConviteRecebido(
   const cache = useQueryClient();
   const textos = useTextos().atendimentos.cabecalho;
   const capacidades = useCapacidades();
+  const acessoClientes = capacidades.pode("clientes.acessar");
   const trava = useRef(false);
   const [processando, setProcessando] = useState(false);
   const [selecao, setSelecao] = useState({ id });
@@ -38,11 +40,11 @@ export function useConviteRecebido(
     setAceite({ ...aceiteVigente, confirmado: true });
   }
   useEffect(() => {
-    if (!aceiteVigente?.confirmado || !estado?.usuarioAtualParticipa
+    if (!acessoClientes || !aceiteVigente?.confirmado || !estado?.usuarioAtualParticipa
       || selecaoVigente.current !== selecao || aceiteTratado.current === aceiteVigente) return;
     aceiteTratado.current = aceiteVigente;
     onAceiteConfirmado?.(id);
-  }, [aceiteVigente, estado?.usuarioAtualParticipa, id, onAceiteConfirmado, selecao]);
+  }, [acessoClientes, aceiteVigente, estado?.usuarioAtualParticipa, id, onAceiteConfirmado, selecao]);
   const [retorno, setRetorno] = useState<{ selecao: typeof selecao; tipo: "erro" | "sucesso"; texto: string } | null>(null);
   const pendente = Boolean(estado && !estado.usuarioAtualParticipa && (
     estado.cartao.convitePendente || (pedido?.tipo === "CONVITE" && pedido.status === "PENDENTE")
@@ -64,10 +66,11 @@ export function useConviteRecebido(
       }
       invalidarParticipacao(id);
       // A operação já foi confirmada. Falha de atualização não autoriza envio nem desfaz o aceite.
-      await cache.invalidateQueries({ queryKey: ["atendimentos"] }).catch(() => undefined);
+      // Listas paginadas e ficha não devem atrasar o snapshot que confirma a participação.
+      atualizarPainelDeAtendimentos(cache, { atendimentoId: id });
       if (aceitar && estado?.cartao.leadId) {
         // Ficha/tags podem ter um 404 legítimo anterior ao aceite: revalidar só este lead.
-        await cache.invalidateQueries({ queryKey: ["lead", estado.cartao.leadId] }).catch(() => undefined);
+        void cache.invalidateQueries({ queryKey: ["lead", estado.cartao.leadId] }).catch(() => undefined);
       }
       if (selecaoVigente.current === selecao) await reconciliar().catch(() => undefined);
     } catch (erro) {
