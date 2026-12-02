@@ -3,6 +3,10 @@ export function explicarResultado(resultado: string): string {
     ENVIADO_E_REGISTRADO: "Aceito pelo provedor e registrado no CRM. Entrega e leitura ainda nao comprovadas.",
     ENVIADO_REGISTRO_CRM_PENDENTE: "O provedor aceitou o envio, mas o registro no CRM falhou. Recuperar apenas o registro; nao reenviar a mensagem.",
     ENVIO_INCERTO: "Nao foi possivel comprovar o resultado do envio. Conferir o provedor antes de qualquer nova tentativa.",
+    ENVIO_SEM_COMPROVANTE: "O codigo antigo nao diferencia rejeicao, falha de conexao e resposta sem ID. Confira o provedor antes de repetir.",
+    TRANSFERENCIA_POR_LISTA: "O modo configurado foi lista. O cliente ainda precisa escolher um atendente.",
+    LISTA_ATENDENTES_ENVIADA: "O provedor aceitou a lista. A atribuicao depende da escolha do cliente.",
+    TRANSFERIDO_COM_AVISO_REGISTRADO: "O CRM confirmou a atribuicao e registrou o aviso aceito pelo provedor.",
     JANELA_LIVRE_FECHADA: "Sem envio: passou a janela de mensagem livre aplicada ao atendimento.",
     LIMITE_DA_RODADA: "Sem envio: o limite de tentativas desta rodada foi atingido.",
     SEM_HISTORICO_DO_CLIENTE: "Sem envio: falta mensagem do cliente ou historico suficiente.",
@@ -13,7 +17,16 @@ export function explicarResultado(resultado: string): string {
     DESTINATARIO_FORA_DA_LISTA_PERMITIDA: "Sem envio: destinatario fora da lista permitida. Bloqueio esperado do teste, nao falha do WhatsApp.",
     ENCERRADO_SEM_RESPOSTA: "O atendimento foi finalizado pela regra de prazo sem resposta.",
   };
-  if (textos[resultado]) return textos[resultado];
+  if (Object.hasOwn(textos,resultado)) return textos[resultado]!;
+  const envio = /^PROVEDOR_(LISTA|TEXTO)_(.+)$/.exec(resultado);
+  if (envio) {
+    const tipo = envio[1] === "LISTA" ? "lista" : "mensagem de texto";
+    const http = /^HTTP_(\d{3})(?:_|$)/.exec(envio[2]!);
+    if (http) return "O provedor retornou HTTP " + http[1] + " ao enviar: " + tipo + ".";
+    if (envio[2] === "CANAL_LISTA_INDISPONIVEL" || envio[2] === "LISTA_INVALIDA" || envio[2] === "NUMERO_NAO_PERMITIDO")
+      return "O executor bloqueou o envio antes de chamar o provedor: " + tipo + ".";
+    return "Nao foi possivel confirmar o envio: " + tipo + ". Confira o provedor antes de repetir.";
+  }
   const causas: Record<string, string> = {
     RESERVA_CONFLITANTE: "O CRM informou conflito na chave de envio. Conferir a reserva e o atendimento associado; nao reenviar.",
     WAMID_OUTRO_ATENDIMENTO: "O CRM informou que o ID do provedor ja pertence a outro atendimento.",

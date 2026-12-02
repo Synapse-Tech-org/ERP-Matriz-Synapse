@@ -11,7 +11,8 @@ import {
   type ProvedorIdentidade,
   type UsuarioPainel,
 } from "./identidade.js";
-import { SessoesPainel } from "./sessoes.js";
+import { SessoesPainel, type ArmazemSessoes } from "./sessoes.js";
+import { registrarConsultaExterna } from "./consulta-externa.js";
 import {
   registrarConsultasOperacao,
   type DependenciasOperacao,
@@ -25,6 +26,7 @@ declare module "fastify" {
 export interface ConfiguracaoPainel {
   prompts?: {listarPrompts(): Promise<Parametro[]>; salvarPrompt(chave:string,valor:string,usuario:string):Promise<void>} | undefined;
   identidade?: ProvedorIdentidade | undefined;
+  armazemSessoes?: ArmazemSessoes | undefined;
   raizArquivos?: string | undefined;
   cookieSeguro: boolean;
 }
@@ -36,13 +38,11 @@ export function registrarPainel(
   painel: ConfiguracaoPainel,
 ): void {
   const sessoes = painel.identidade
-    ? new SessoesPainel(painel.identidade)
+    ? new SessoesPainel(painel.identidade, Date.now, painel.armazemSessoes)
     : undefined;
   app.register(cookie);
   app.register(rateLimit, { global: false });
-  app.addHook("onClose", async () => {
-    sessoes?.limpar();
-  });
+  if (deps.token) registrarConsultaExterna(app, deps.token, deps.repositorio);
   app.get("/", async (_req, reply) => reply.redirect("/painel/"));
   if (painel.raizArquivos && existsSync(painel.raizArquivos))
     app.register(arquivos, {
@@ -72,7 +72,7 @@ export function registrarPainel(
             }
           }
         }
-        if (req.method === "POST" && req.routeOptions.url?.endsWith("/sessao"))
+        if (req.method === "POST" && ["/painel/api/sessao", "/painel/api/sair"].includes(req.routeOptions.url ?? ""))
           return;
         if (!sessoes)
           return reply.code(503).send({ codigo: "CRM_NAO_CONFIGURADO" });
@@ -129,7 +129,11 @@ export function registrarPainel(
       );
       scope.get("/sessao", async (req) => ({ usuario: req.usuarioPainel }));
       scope.post("/sair", async (req, reply) => {
-        sessoes?.sair(req.cookies.synapse_automacao);
+        try {
+          await sessoes?.sair(req.cookies.synapse_automacao);
+        } catch {
+          return reply.code(503).send({ codigo: "SESSAO_NAO_ENCERRADA" });
+        }
         reply.clearCookie("synapse_automacao", { path: "/painel" });
         return { encerrada: true };
       });

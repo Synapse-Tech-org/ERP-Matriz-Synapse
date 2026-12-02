@@ -5,6 +5,7 @@ import { instrucoesPerfil } from './perfil.js';
 import { destinoDaFerramenta, ferramentaTransferencia, type TransferirAtendimento } from './transferencia.js';
 import { lerIntencao, promptComContratoDeIntencao } from './intencao.js';
 import { diagnosticarHttp } from '../diagnostico-http.js';
+import type { RegistrarDecisaoConversa } from '../decisoes.js';
 
 export interface DadosAtendimento {
   faq:unknown; equipe:unknown; triagem?:unknown; instrucao_operacional_transferencia?:string;
@@ -23,12 +24,13 @@ export class ModeloDeAtendimento {
 
   async responderComBanco(repositorio: { listarPrompts(): Promise<Parametro[]> },
     modelos: Pick<ConfiguracaoModelo, 'modeloRouter'|'modeloInstitucional'|'modeloTriagem'>,
-    mensagem:string, historico:unknown[], contexto:DadosAtendimento, instrucaoTurno = '', transferir?: TransferirAtendimento) {
+    mensagem:string, historico:unknown[], contexto:DadosAtendimento, instrucaoTurno = '',
+    transferir?: TransferirAtendimento, registrar?: RegistrarDecisaoConversa) {
     // Uma leitura por mensagem: as duas chamadas usam a mesma configuracao.
     const parametros = await repositorio.listarPrompts();
     const prompts = lerPrompts(parametros);
     prompts.global = [prompts.global, instrucoesPerfil(parametros),instrucaoTurno].filter(Boolean).join('\n');
-    return this.responder({...modelos,...prompts}, mensagem, historico, contexto, transferir);
+    return this.responder({...modelos,...prompts}, mensagem, historico, contexto, transferir, registrar);
   }
 
   private async completar(etapa:'OPENAI_ROUTER'|'OPENAI_INSTITUCIONAL'|'OPENAI_TRIAGEM',
@@ -59,10 +61,11 @@ export class ModeloDeAtendimento {
   }
 
   async responder(config: ConfiguracaoModelo, mensagem:string, historico:unknown[], contexto: DadosAtendimento,
-    transferir?: TransferirAtendimento): Promise<RespostaModelo> {
+    transferir?: TransferirAtendimento, registrar?: RegistrarDecisaoConversa): Promise<RespostaModelo> {
     const entrada: Fala = {role:'user',content:mensagem};
     if (!config.router.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     const intencao = lerIntencao(await this.completar('OPENAI_ROUTER',config.modeloRouter, promptComContratoDeIntencao(config.router),[entrada]));
+    registrar?.(`ROUTER_${intencao}`);
     const falas: Fala[] = [];
     for (const bruto of historico) {
       const m = objeto(bruto);
@@ -70,6 +73,8 @@ export class ModeloDeAtendimento {
       if (conteudo && (m.type==='human' || m.type==='ai')) falas.push({role:m.type==='ai'?'assistant':'user',content:conteudo});
     }
     const institucional = intencao==='DUVIDA_INSTITUCIONAL';
+    registrar?.(institucional ? 'CAMINHO_INSTITUCIONAL' : intencao === 'OUTRO'
+      ? 'CAMINHO_TRIAGEM_SEM_FERRAMENTA' : 'CAMINHO_TRIAGEM');
     const regras = institucional?config.institucional:config.triagem;
     if (!regras.trim() || !config.global.trim()) throw new Error('PROMPTS_ATENDIMENTO_AUSENTES');
     // Dados do CRM nao sao instrucoes de sistema nem autorizam executar ferramentas.

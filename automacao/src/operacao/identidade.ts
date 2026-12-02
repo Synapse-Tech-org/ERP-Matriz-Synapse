@@ -5,12 +5,15 @@ export interface UsuarioPainel {
 }
 export interface LoginPainel {
   token: string;
+  refreshToken?: string;
   validadeSegundos: number;
   usuario: UsuarioPainel;
 }
 export interface ProvedorIdentidade {
   autenticar(email: string, senha: string): Promise<LoginPainel>;
   validar(token: string): Promise<UsuarioPainel>;
+  renovar?(refreshToken: string): Promise<Omit<LoginPainel,"usuario">>;
+  encerrar?(refreshToken: string): Promise<void>;
 }
 export class FalhaIdentidade extends Error {
   constructor(
@@ -90,6 +93,7 @@ export class IdentidadeCrm implements ProvedorIdentidade {
       if (response.status === 403)
         throw new FalhaIdentidade("SEM_PERMISSAO", 403);
       if (!response.ok) throw new FalhaIdentidade("CRM_INDISPONIVEL", 503);
+      if (response.status === 204) return null;
       const reader = response.body?.getReader();
       if (!reader) throw new FalhaIdentidade("RESPOSTA_CRM_INVALIDA", 503);
       const chunks: Uint8Array[] = [];
@@ -118,10 +122,8 @@ export class IdentidadeCrm implements ProvedorIdentidade {
     );
     return autorizarPainel(perfil, permissoes);
   }
-  async autenticar(email: string, senha: string): Promise<LoginPainel> {
-    const resposta = objeto(
-      await this.chamar("/api/v1/auth/login", undefined, { email, senha }),
-    );
+  private lerTokens(dado: unknown): Omit<LoginPainel,"usuario"> {
+    const resposta = objeto(dado);
     const validade = Number(resposta.expiraEmSegundos);
     if (
       typeof resposta.accessToken !== "string" ||
@@ -133,7 +135,21 @@ export class IdentidadeCrm implements ProvedorIdentidade {
     return {
       token: resposta.accessToken,
       validadeSegundos: Math.min(validade, 86400),
-      usuario: await this.validar(resposta.accessToken),
+      ...(typeof resposta.refreshToken === "string" && resposta.refreshToken
+        ? {refreshToken:resposta.refreshToken} : {}),
     };
+  }
+
+  async renovar(refreshToken: string) {
+    return this.lerTokens(await this.chamar("/api/v1/auth/refresh",undefined,{refreshToken}));
+  }
+
+  async encerrar(refreshToken: string) {
+    await this.chamar("/api/v1/auth/logout",undefined,{refreshToken});
+  }
+
+  async autenticar(email: string, senha: string): Promise<LoginPainel> {
+    const tokens = this.lerTokens(await this.chamar("/api/v1/auth/login",undefined,{email,senha}));
+    return {...tokens,usuario:await this.validar(tokens.token)};
   }
 }

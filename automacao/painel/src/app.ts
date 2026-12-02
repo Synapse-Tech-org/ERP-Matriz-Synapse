@@ -160,7 +160,9 @@ function painel(usuario: Usuario): void {
   icon(selecionar("empty-icon"), Inbox);
   selecionar("logout").append(
     botaoIcone(LogOut, t.sair, () => {
-      void api.sair().finally(() => login());
+      void api.sair().then(() => login()).catch(() => {
+        text("notice", "Nao foi possivel encerrar a sessao. Tente novamente.");
+      });
     }),
   );
   const refresh = botaoIcone(RefreshCw, t.atualizar, () => {
@@ -432,6 +434,13 @@ function mostrarDetalhe(body: HTMLElement, data: DetalheExecucao): void {
     icon(mark, etapa.status === "erro" ? AlertCircle : CheckCircle2);
     const name = document.createElement("span");
     name.textContent = etapa.nome;
+    if (data.fluxoId === "conversa-agente" && (etapa.status === "erro" || ["LISTA_ATENDENTES_ENVIADA",
+      "TRANSFERIDO_COM_AVISO_REGISTRADO", "TRANSFERENCIA_POR_LISTA"].includes(etapa.nome))) {
+      const detalhe = document.createElement("p");
+      detalhe.className = "muted";
+      detalhe.textContent = explicarResultado(etapa.nome);
+      name.append(detalhe);
+    }
     const duration = document.createElement("small");
     duration.textContent =
       Math.round(etapa.duracaoMs) +
@@ -445,7 +454,17 @@ function mostrarDetalhe(body: HTMLElement, data: DetalheExecucao): void {
   body.append(list);
 }
 window.addEventListener("sessao-expirada", () => login());
-api
-  .sessao()
-  .then((result) => painel(result.usuario))
-  .catch(() => login());
+async function abrirSessao() {
+  try { painel((await api.sessao()).usuario); }
+  catch (erro) {
+    if (erro instanceof ErroApi && (erro.status === 401 || erro.status === 403)) {
+      login(erro.status === 403 ? "Seu usuario nao tem permissao para o painel." : "");
+      return;
+    }
+    const mensagem = document.createElement("p");
+    mensagem.setAttribute("role", "alert");
+    mensagem.textContent = "Nao foi possivel consultar a sessao. Tente novamente.";
+    root.replaceChildren(mensagem, botaoIcone(RefreshCw, t.atualizar, () => void abrirSessao()));
+  }
+}
+void abrirSessao();

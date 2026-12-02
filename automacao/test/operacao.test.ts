@@ -12,6 +12,7 @@ import {
 } from "../src/operacao/identidade.js";
 import { SessoesPainel } from "../src/operacao/sessoes.js";
 import { aplicarMigracoes } from "../src/operacao/migracoes.js";
+import { autorizarTokenConsulta, emitirTokenConsulta } from "../src/operacao/token-consulta.js";
 import type { Pool } from "pg";
 import type { RepositorioExecucoes } from "../src/operacao/contratos.js";
 
@@ -193,8 +194,83 @@ test("sessao expira, revalida permissoes e nunca devolve JWT", async () => {
   agora = 61000;
   await assert.rejects(sessoes.consultar(login.id), FalhaIdentidade);
   const nova = await sessoes.entrar("teste@exemplo.com", "senha");
-  sessoes.sair(nova.id);
+  await sessoes.sair(nova.id);
   await assert.rejects(sessoes.consultar(nova.id), FalhaIdentidade);
+});
+
+test("sessao sobrevive a uma nova instancia do painel e usa o refresh rotativo", async () => {
+  let agora = 0;
+  const usuario = { id:"u1", nome:"Pessoa", papel:"ADMINISTRADOR" };
+  const base = new Map<string, NonNullable<Awaited<ReturnType<import("../src/operacao/sessoes.js").ArmazemSessoes["ler"]>>>>();
+  const armazem: import("../src/operacao/sessoes.js").ArmazemSessoes = {
+    async ler(id) { return base.get(id); },
+    async salvar(id, sessao, nova = false) {
+      if (base.has(id) === nova) return false;
+      base.set(id, sessao);
+      return true;
+    },
+    async remover(id) { base.delete(id); },
+    async comTrava(_id, executar) { return executar(); },
+  };
+  const identidade = {
+    async autenticar() { return { token:"curto", refreshToken:"r1", validadeSegundos:60, usuario }; },
+    async validar(token: string) { assert.equal(token,"renovado"); return usuario; },
+    async renovar(token: string) {
+      assert.equal(token,"r1");
+      return { token:"renovado", refreshToken:"r2", validadeSegundos:60 };
+    },
+    async encerrar(token: string) { assert.equal(token,"r2"); },
+  };
+  const { id, validadeSegundos } = await new SessoesPainel(identidade,()=>agora,armazem).entrar("conta","senha");
+  assert.ok(validadeSegundos > 60);
+  agora = 45000;
+  const novaInstancia = new SessoesPainel(identidade,()=>agora,armazem);
+  assert.equal(await novaInstancia.tokenParaCrm(id),"renovado");
+  await novaInstancia.sair(id);
+  await assert.rejects(novaInstancia.consultar(id),/SESSAO_EXPIRADA/);
+});
+
+test("API externa usa token temporario separado e nao retorna dados de atendimento", async t => {
+  const segredo = "uma-chave-ficticia-de-teste-com-32-caracteres";
+  const token = emitirTokenConsulta(segredo,60);
+  const id = "ia_11111111-1111-1111-1111-111111111111";
+  const item = {id,fluxoId:"conversa-agente",fluxoNome:"Conversa IA",status:"error",
+    iniciadoEm:null,finalizadoEm:null,modo:"webhook"};
+  const app = criarAplicacao(carregarConfiguracao({}), {
+    token:segredo,
+    repositorio:{
+      ...repositorio(),
+      async listar({pagina,tamanho,fluxoId}) {
+        assert.equal(fluxoId,"conversa-agente");
+        return {itens:[item],total:1,pagina,tamanho};
+      },
+      async detalhar() {
+        return {...item,detalhesDisponiveis:true,totalAtendimentos:7,etapas:[
+          {nome:"PROVEDOR_LISTA_HTTP_400",status:"erro",duracaoMs:12,tentativas:1},
+          {nome:"texto do provedor com dados privados",status:"erro",duracaoMs:0,tentativas:1},
+        ]};
+      },
+    },
+  }, {cookieSeguro:true});
+  t.after(()=>app.close());
+  const url = "/painel/diagnostico/v1/execucoes";
+  const headers = {authorization:"Bearer "+token};
+  assert.equal((await app.inject(url)).statusCode,401);
+  assert.equal((await app.inject({url,headers:{authorization:"Bearer "+segredo}})).statusCode,401);
+  assert.equal((await app.inject({url:"/internal/v1/operacao/execucoes",headers:{"x-automacao-token":token}})).statusCode,401);
+  assert.equal((await app.inject({method:"POST",url,headers})).statusCode,404);
+  assert.equal((await app.inject({url:url+"?tamanho=100",headers})).statusCode,400);
+  const lista = await app.inject({url,headers});
+  assert.equal(lista.statusCode,200);
+  assert.equal(lista.headers["cache-control"],"no-store");
+  assert.equal(lista.json().itens[0].id,id);
+  const detalhe = (await app.inject({url:url+"/"+id,headers})).json();
+  assert.equal(detalhe.etapas[0].nome,"PROVEDOR_LISTA_HTTP_400");
+  assert.equal(detalhe.etapas[1].nome,"ETAPA_SEM_CODIGO_PUBLICO");
+  assert.ok(!Object.hasOwn(detalhe,"totalAtendimentos"));
+  const expirado = emitirTokenConsulta(segredo,60,100);
+  assert.equal(autorizarTokenConsulta("Bearer "+expirado,segredo,160),false);
+  assert.equal(autorizarTokenConsulta("Bearer "+expirado,segredo+"diferente",159),false);
 });
 
 test("API privada exige token, valida filtros e nao inventa execucoes", async () => {

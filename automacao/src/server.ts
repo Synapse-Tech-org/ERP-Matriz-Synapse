@@ -5,6 +5,7 @@ import { carregarConfiguracao } from "./config.js";
 import { carregarBanco } from "./operacao/configuracao.js";
 import { RepositorioExecucoesPostgres } from "./operacao/postgres.js";
 import { IdentidadeCrm } from "./operacao/identidade.js";
+import { criarArmazemSessoesRedis } from "./operacao/sessoes-redis.js";
 import { carregarFollowup } from "./followup/configuracao.js";
 import { RuntimeFollowup } from "./followup/runtime.js";
 import { RuntimeSistematicas } from "./sistematicas/runtime.js";
@@ -39,6 +40,11 @@ if (
   process.env.AUTOMACAO_PAINEL_COOKIE_SECURE === "false"
 )
   throw new Error("COOKIE_SEGURO_OBRIGATORIO_EM_PRODUCAO");
+const sessoesRedis = crmUrl && process.env.AUTOMACAO_REDIS_URL
+  ? criarArmazemSessoesRedis(process.env.AUTOMACAO_REDIS_URL,
+      JSON.stringify([crmUrl, process.env.SYNAPSE_TENANT_CODIGO, process.env.POSTGRES_DB, banco?.database]),
+      () => console.warn("SESSOES_REDIS_INDISPONIVEIS"))
+  : undefined;
 const app = criarAplicacao(
   configuracao,
   {
@@ -50,6 +56,7 @@ const app = criarAplicacao(
   },
   {
     identidade: crmUrl ? new IdentidadeCrm(crmUrl) : undefined,
+    armazemSessoes: sessoesRedis?.armazem,
     prompts: repositorio,
     cookieSeguro: process.env.AUTOMACAO_PAINEL_COOKIE_SECURE !== "false",
     raizArquivos: resolve(process.cwd(), "painel-dist"),
@@ -112,6 +119,7 @@ app.addHook("onReady", async () => {
   void prepararBanco();
 });
 app.addHook("onClose", async () => {
+  sessoesRedis?.fechar();
   encerrando = true;
   if (novaTentativa) clearTimeout(novaTentativa);
   await conversa?.fechar();

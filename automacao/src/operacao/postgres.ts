@@ -11,6 +11,7 @@ import type {
 import { aplicarMigracoes } from "./migracoes.js";
 import { lerEtapas } from "./etapas.js";
 import { motivoSeguro } from "./diagnostico-followup.js";
+import { lerDecisoesConversa } from "../conversa/decisoes.js";
 
 export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
   private readonly pool: Pool;
@@ -176,12 +177,17 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
     this.pronto();
     if (/^fu_[a-f0-9-]{36}$/i.test(id)) return this.detalharFollowup(id);
     if (/^ia_[a-f0-9-]{36}$/i.test(id)) {
-      const {rows:[r]} = await this.pool.query("SELECT status,iniciado_em,finalizado_em,motivo FROM automacao_infra.followup_rodada WHERE fluxo='conversa-agente' AND id=$1", [id.slice(3)]);
+      const {rows:[r]} = await this.pool.query("SELECT status,iniciado_em,finalizado_em,motivo,resultados FROM automacao_infra.followup_rodada WHERE fluxo='conversa-agente' AND id=$1", [id.slice(3)]);
       if (!r) return null;
       return { id, fluxoId:"conversa-agente", fluxoNome:"Conversa IA", status:r.status, modo:"webhook",
         iniciadoEm:r.iniciado_em.toISOString(), finalizadoEm:r.finalizado_em?.toISOString() ?? null, detalhesDisponiveis:true,
-        etapas:r.motivo ? [{ nome:r.motivo, status:r.status==="error"?"erro":"sucesso", tentativas:1,
-          duracaoMs:r.finalizado_em.getTime()-r.iniciado_em.getTime() }] : [] };
+        etapas:[
+          ...lerDecisoesConversa(r.resultados?.decisoes).map(nome => ({
+            nome, status:"sucesso" as const, tentativas:1, duracaoMs:0,
+          })),
+          ...(r.motivo && r.finalizado_em ? [{ nome:r.motivo, status:r.status==="error"?"erro" as const:"sucesso" as const,
+            tentativas:1, duracaoMs:r.finalizado_em.getTime()-r.iniciado_em.getTime() }] : []),
+        ] };
     }
     if (/^ms_[a-f0-9-]{36}$/i.test(id)) {
       const { rows: [r] } = await this.pool.query("SELECT status,iniciado_em AS inicio,finalizado_em AS fim,resultados FROM automacao_infra.followup_rodada WHERE fluxo='mensagens-sistematicas' AND id=$1", [id.slice(3)]);

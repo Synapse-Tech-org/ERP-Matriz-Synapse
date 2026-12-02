@@ -1,5 +1,6 @@
 import { FalhaIntegracao, objeto, textoObrigatorio, type TransporteJson } from '../../followup/http.js';
 import type { SessaoTecnica } from './sessao.js';
+import { texto } from '../json.js';
 
 export interface ContextoAtendimento {
   leadId: string;
@@ -57,7 +58,7 @@ export class TransferenciaCrm {
     if (resultado.atendimentoId !== atendimentoId || resultado.status !== 'EM_ATENDIMENTO' ||
         typeof resultado.atendenteId !== 'string' || !resultado.atendenteId ||
         (atendenteId && resultado.atendenteId !== atendenteId)) throw new Error('TRANSFERENCIA_NAO_CONFIRMADA');
-    return resultado.atendenteId;
+    return { id: resultado.atendenteId, nome: texto(resultado.atendenteNome) };
   }
   lembrete(atendimentoId:string, chave:string, texto:string, dataHora:Date) {
     return this.http.chamar(this.base+"/internal/v1/atendimentos/"+encodeURIComponent(atendimentoId)+"/lembretes",

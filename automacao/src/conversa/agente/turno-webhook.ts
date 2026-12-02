@@ -11,7 +11,8 @@ import { DistribuicaoCrm } from "../crm/distribuicao.js";
 import type { CanalLista, ListaConversa } from "../envio-lista.js";
 import { opcoesTransferencia, type Atendente } from "./opcoes-transferencia.js";
 import { lerExpedienteFaq, retornoExpediente } from "./expediente-transferencia.js";
-import { diagnosticarHttp } from "../diagnostico-http.js";
+import { diagnosticarHttp, diagnosticoEnvioConversa } from "../diagnostico-http.js";
+import type { RegistrarDecisaoConversa } from "../decisoes.js";
 
 type DepsAgente = Parameters<typeof criarAtendimentoCrm>[2];
 interface Recursos {
@@ -37,7 +38,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
   const headers = { "X-Synapse-Token": textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO) };
   const transferencias = new TransferenciaCrm(base, headers["X-Synapse-Token"], http);
   const distribuicao = new DistribuicaoCrm(http,base,headers["X-Synapse-Token"]);
-  return async (id: string, m: MensagemRecebida) => {
+  return async (id: string, m: MensagemRecebida, registrar?: RegistrarDecisaoConversa) => {
     const entrada = m.conteudo;
     if (entrada.tipo === "midia" || (entrada.tipo==="clique" && entrada.origem!=="lista")) return "CONTEUDO_NAO_SUPORTADO";
     if (entrada.tipo==="texto" && entrada.texto.trim().startsWith("#")) return "COMANDO_FORA_DO_PILOTO";
@@ -73,7 +74,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         if (lista && !recursos.listas) throw new Error("CANAL_LISTA_INDISPONIVEL");
         wamid = lista ? await recursos.listas!.enviar(telefone,lista) : await agente.canal.enviar(telefone, texto);
       }
-      catch { throw new Error("ENVIO_SEM_COMPROVANTE"); }
+      catch (erro) { throw diagnosticoEnvioConversa(lista ? "LISTA" : "TEXTO", erro); }
       try {
         await http.chamar(prefixo + "/mensagens-enviadas", headers, {
           wamid, tipo: lista ? "LISTA" : "TEXTO", conteudo: texto, chaveDeEnvio: chave,
@@ -96,6 +97,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       return aviso ? "SEM_ATENDENTE_COM_AVISO" : "SEM_ATENDENTE_SEM_AVISO_CONFIGURADO";
     };
     const transferir = async (destino:string|null, equipe:ReadonlyArray<Atendente> = [], porLista = false) => {
+        registrar?.(porLista ? "TRANSFERENCIA_POR_LISTA" : destino ? "TRANSFERENCIA_POR_NOME" : "TRANSFERENCIA_POR_RODIZIO");
         // Nunca use o ID de atendimento sugerido pelo modelo. Ele vem do CRM.
         const atual = await resolver();
         if (atual.atendimentoId !== atendimento || atual.status !== "EM_IA" || atual.ativo !== true)
@@ -111,7 +113,11 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         }
         if (porLista && !equipe.some(a=>a.usuarioId===destino)) {
           const itens = opcoes.listar(equipe);
-          if (!itens.length) { resultadoTransferencia = await indisponivel(); return; }
+          if (!itens.length) {
+            registrar?.("LISTA_SEM_ATENDENTES_ELEGIVEIS");
+            resultadoTransferencia = await indisponivel();
+            return;
+          }
           if (!recursos.listas) throw new Error("CANAL_LISTA_INDISPONIVEL");
           const lista = {texto:"Escolha um atendente.",titulo:"Atendentes",botao:"Ver atendentes",opcoes:itens};
           await enviar(m.telefone,lista.texto,lista);
@@ -119,10 +125,12 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           return;
         }
         try {
-          const atendenteId = await transferencias.transferir(atendimento, destino, chave + ":transferencia");
-          transferidoPara = { nome: equipe.find(a => a.usuarioId === atendenteId)?.nome ?? "" };
+          const confirmado = await transferencias.transferir(atendimento, destino, chave + ":transferencia");
+          // Em rodizio, o CRM decide. Nunca use o nome sugerido pelo modelo.
+          transferidoPara = { nome: confirmado.nome ?? equipe.find(a => a.usuarioId === confirmado.id)?.nome ?? "" };
         } catch (e) {
           if (!(e instanceof FalhaIntegracao && e.status===409 && e.codigo.startsWith("HTTP_409_SEM_ATENDENTE_"))) throw e;
+          registrar?.("CRM_RECUSOU_TRANSFERENCIA_SEM_ATENDENTE");
           resultadoTransferencia = await indisponivel();
         }
     };
@@ -148,6 +156,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       }
     };
     if (entrada.tipo==="clique") {
+      registrar?.("CLIQUE_LISTA_ATENDENTES");
       const destino = opcoes.resolver(entrada.opcaoId);
       if (!destino) return "OPCAO_ATENDENTE_INVALIDA_OU_EXPIRADA";
       const {equipe,porLista} = await distribuicao.consultar();
@@ -157,7 +166,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     }
     const resposta = await executor.responder(modelos, {
       telefone: m.telefone, mensagem: entrada.texto, historico,
-      transferir,
+      transferir, ...(registrar ? { registrar } : {}),
       // Esta entrada e uma nova fala do cliente, interrompendo a sequencia da IA.
       primeiraMensagem: historico.length === 0, respostasSeguidas: 0,
       contexto: { data_hora_atual: new Date().toISOString(), atendente_escolhido: null,

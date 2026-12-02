@@ -14,6 +14,7 @@ import { lerPrompts, type Parametro } from "./agente/prompts.js";
 import type { MensagemRecebida } from "./entrada.js";
 import type { EntradaConversa } from "./webhook.js";
 import { diagnosticoHttpConversa } from "./diagnostico-http.js";
+import type { DecisaoConversa } from "./decisoes.js";
 
 const fila = "conversa-agente-texto";
 
@@ -60,11 +61,14 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
         const nova = await pool.query("INSERT INTO automacao_infra.followup_rodada(id,fluxo) VALUES($1,'conversa-agente') ON CONFLICT DO NOTHING RETURNING id", [id]);
         if (!nova.rowCount) continue;
         let status = "success", motivo: string;
+        const decisoes: DecisaoConversa[] = [];
         try {
           motivo = numeros.has(data.telefone) && data.provedor === canal.tipo && data.instancia === instancia
-            ? await processar(id, data) : "FORA_DO_PUBLICO";
+            ? await processar(id, data, decisao => decisoes.push(decisao)) : "FORA_DO_PUBLICO";
         } catch (e) { motivo = codigoSeguro(e); status = "error"; }
-        await pool.query("UPDATE automacao_infra.followup_rodada SET finalizado_em=now(),status=$2,motivo=$3 WHERE id=$1", [id,status,motivo]);
+        // Reusa o registro operacional; guarda somente codigos, inclusive quando o turno falha.
+        await pool.query("UPDATE automacao_infra.followup_rodada SET finalizado_em=now(),status=$2,motivo=$3,resultados=$4 WHERE id=$1",
+          [id,status,motivo,JSON.stringify({decisoes})]);
         if (status === "error") throw new Error(motivo);
       }
     });

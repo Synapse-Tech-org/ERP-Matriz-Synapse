@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { causaOpenAI, diagnosticarHttp, diagnosticoHttpConversa } from "../src/conversa/diagnostico-http.js";
+import { causaOpenAI, diagnosticarHttp, diagnosticoEnvioConversa, diagnosticoHttpConversa } from "../src/conversa/diagnostico-http.js";
 import { HttpJson, FalhaIntegracao } from "../src/followup/http.js";
 import { ModeloDeAtendimento } from "../src/conversa/agente/modelo.js";
 import { codigoSeguro } from "../src/conversa/runtime.js";
@@ -36,4 +36,14 @@ test("causa desconhecida nao vaza e o status do CRM continua disponivel para o r
     assert.equal(codigoSeguro(erro),"CRM_BUSCA_ATENDIMENTO_HTTP_404");
     return true;
   });
+});
+test("diagnostico de envio diferencia HTTP, contrato e erros desconhecidos sem dados externos", () => {
+  for (const [erro, codigo] of [
+    [new Error("HTTP_400"), "PROVEDOR_LISTA_HTTP_400"],
+    [new Error("EVOLUTION_SEM_COMPROVANTE"), "PROVEDOR_LISTA_EVOLUTION_SEM_COMPROVANTE"],
+    [new Error("url com dados privados"), "PROVEDOR_LISTA_ENVIO_SEM_COMPROVANTE"],
+  ] as const) {
+    assert.equal(diagnosticoEnvioConversa("LISTA", erro).message, codigo);
+    assert.ok(diagnosticoHttpConversa(codigo));
+  }
 });

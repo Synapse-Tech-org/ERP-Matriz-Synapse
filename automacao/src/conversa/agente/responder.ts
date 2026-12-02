@@ -6,6 +6,7 @@ import type { CatalogoFaq } from "./faq.js";
 import { instrucoesDoTurno } from "./politicas.js";
 import { setTimeout as esperar } from "node:timers/promises";
 import type { TransferirAtendimento } from "./transferencia.js";
+import type { RegistrarDecisaoConversa } from "../decisoes.js";
 
 interface DependenciasResposta {
   distribuicao: Pick<DistribuicaoCrm,"consultar">;
@@ -21,7 +22,8 @@ const MENSAGENS_CONTEXTO_PADRAO = 20;
 export async function responderAoCliente(deps:DependenciasResposta,
   modelos:Pick<ConfiguracaoModelo,"modeloRouter"|"modeloInstitucional"|"modeloTriagem">,
   turno:{telefone:string;mensagem:string;historico:unknown[];primeiraMensagem:boolean;respostasSeguidas:number;
-    contexto:Omit<DadosAtendimento,"faq"|"equipe"|"triagem">; transferir?: TransferirAtendimento }) {
+    contexto:Omit<DadosAtendimento,"faq"|"equipe"|"triagem">; transferir?: TransferirAtendimento;
+    registrar?: RegistrarDecisaoConversa }) {
   const [distribuicao,faq] = await Promise.all([deps.distribuicao.consultar(),deps.faq.listarAtivas()]);
   const p = distribuicao.politicas;
   // A contagem deve vir do atendimento, nao de uma janela truncada de memoria.
@@ -31,13 +33,14 @@ export async function responderAoCliente(deps:DependenciasResposta,
   }
   const historico = turno.historico.slice(-(p.contexto ?? MENSAGENS_CONTEXTO_PADRAO));
   const transferir: TransferirAtendimento | undefined = turno.transferir && (async destino => {
+    turno.registrar?.("FERRAMENTA_TRANSFERENCIA_ACIONADA");
     if (destino !== null && !distribuicao.porLista && !distribuicao.equipe.some(a => a.usuarioId === destino))
       throw new Error("DESTINO_TRANSFERENCIA_NAO_PERMITIDO");
     await turno.transferir!(destino, distribuicao.equipe, distribuicao.porLista);
   });
   const resposta = await deps.modelo.responderComBanco(deps.prompts,modelos,turno.mensagem,historico,{
     ...turno.contexto,faq,equipe:distribuicao.equipe,triagem:{porLista:distribuicao.porLista}
-  },instrucoesDoTurno(p,turno.primeiraMensagem),transferir);
+  },instrucoesDoTurno(p,turno.primeiraMensagem),transferir,turno.registrar);
   if ("transferencia" in resposta) return resposta;
   if (p.atraso) await esperar(p.atraso*1000);
   const comprovante = await deps.canal.enviar(turno.telefone,resposta.texto);

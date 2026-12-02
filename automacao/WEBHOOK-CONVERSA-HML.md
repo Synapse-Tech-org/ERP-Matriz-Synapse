@@ -44,11 +44,43 @@ no CRM e peca um humano em texto. Em rodizio, o CRM escolhe; com triagem por lis
 um humano genericamente, aguarde `LISTA_ATENDENTES_ENVIADA` e clique em uma opcao. Tambem
 e possivel pedir explicitamente um atendente disponivel pelo nome. Confira a atribuicao no CRM e
 `TRANSFERIDO_NO_CRM` ou `TRANSFERIDO_COM_AVISO_REGISTRADO` no painel.
-O aviso e opcional e vem da chave ativa `TRANSFERENCIA_PARA_ATENDENTE`. Para este piloto,
-use `{atendente}` quando o nome vier da lista de disponibilidade e `{nome}` quando o provedor
-enviar o nome de perfil do contato. `TRANSFERIDO_AVISO_NAO_CONFIRMADO` nao cancela a atribuicao.
+O aviso e opcional. No CRM, em **Automacao > Geral > Parametros avancados**, edite
+`automacao.mensagens_sistema`. Acrescente ou atualize este objeto no array existente
+(nao duplique a chave nem apague as outras mensagens):
+
+```json
+[
+  {
+    "chave": "TRANSFERENCIA_PARA_ATENDENTE",
+    "texto": "Voce foi transferido para {atendente}.",
+    "ativo": true
+  }
+]
+```
+
+Salvar o texto no CRM nao exige deploy. `{atendente}` e `{{atendente}}` usam o nome
+da pessoa atribuida pelo CRM; `[atendente]` depende da versao com suporte a colchetes.
+`{nome}` usa o nome de perfil do contato quando o provedor o informa.
+`TRANSFERIDO_AVISO_NAO_CONFIRMADO` nao cancela a atribuicao.
+
+Para repetir o teste, confira o cabecalho da conversa no CRM. A etapa do lead
+na lista nao e a confirmacao do status do atendimento. Se a conversa esta com
+um humano, use **Transferir > Devolver para IA** (se tiver permissao) e envie
+uma nova mensagem comum. O piloto so processa conversas ativas em `EM_IA`;
+`ATENDIMENTO_FORA_DA_IA` indica que essa condicao nao foi atendida.
+
+O seletor **Perguntar por preferencia de atendente** grava
+`ia.distribuicao.perguntar_preferencia`, que o piloto ainda nao le. Para testar a
+lista interativa neste piloto, o parametro que o executor consulta e
+`transferencia.por_lista`. Com ele ligado, um pedido sem destino especifico
+oferece a lista se houver atendentes elegiveis e o atendimento estiver no horario.
 
 Para indisponibilidade, use `SEM_ATENDENTES_DISPONIVEIS` e `FORA_DO_EXPEDIENTE` no CRM.
+Se aparecer `SEM_ATENDENTE_SEM_AVISO_CONFIGURADO`, nao houve atribuicao nem envio.
+Ative e salve **Sem atendente disponivel** em **Automacao > Mensagens do sistema** no CRM
+para testar o aviso. Para testar a atribuicao, configure um atendente elegivel para a IA.
+Nas novas execucoes, o painel exibe a intencao do router, o caminho escolhido, o acionamento
+da ferramenta e o desfecho. Decisoes que nao foram gravadas em execucoes antigas nao sao recuperaveis.
 O lembrete interno usa a FAQ ativa de horario (ex.: "Segunda a sexta das 8h as 18h, sabado das 8h as 12h"),
 o fuso `TZ` e registra no CRM cinco minutos depois da proxima abertura, quando existe responsavel.
 O texto do lembrete interno vem de `AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO`, pois nao e
@@ -58,5 +90,48 @@ Validar no aparelho o envio e o clique pela Evolution. O envio de lista e difere
 rapidos. Nao reproduz a excecao "Outros" de uma pessoa da Estrutural, nem busca atendente
 offline fora da lista de disponibilidade. Comandos como `#reset`, midias e chatbot
 deterministico nao fazem parte deste piloto.
+Para diagnosticar um envio, a aba Etapas diferencia `PROVEDOR_LISTA_HTTP_400`
+(rejeicao da chamada de lista pelo provedor) e
+`PROVEDOR_LISTA_EVOLUTION_SEM_COMPROVANTE` (resposta sem confirmacao do envio).
+Nao reenviar automaticamente se o aceite for incerto. O codigo antigo
+`ENVIO_SEM_COMPROVANTE` nao guarda a causa original; cruzar com os logs do provedor.
+
+Para consultas internas sem prints, o servico oferece
+`GET /internal/v1/operacao/execucoes?fluxoId=conversa-agente` e
+`GET /internal/v1/operacao/execucoes/{id}` autenticados com `AUTOMACAO_TOKEN`
+no cabecalho `X-Automacao-Token`. Essas rotas nao fazem parte do dominio publico
+do painel: execute de dentro da rede da stack. Nao compartilhe o token.
+
+Para consultar de fora da stack, use a API de diagnostico no dominio HTTPS do
+painel: `GET /painel/diagnostico/v1/execucoes` e
+`GET /painel/diagnostico/v1/execucoes/{id}`. Ela retorna so IDs das execucoes,
+status, horarios e codigos de etapa de fluxos TypeScript. Nao inclui conversas,
+prompts, destinatarios ou comprovantes; nao permite alterar nem executar fluxos.
+O filtro padrao e `conversa-agente`; `fluxoId` tambem aceita
+`followup-typescript` e `mensagens-sistematicas`.
+
+Depois de implantar a imagem que inclui a rota, emita a credencial de uma hora
+no terminal do container **automacao**, nao no CRM:
+
+```sh
+node --input-type=module -e 'const {emitirTokenConsulta}=await import("/app/dist/src/operacao/token-consulta.js"); console.log(emitirTokenConsulta(process.env.AUTOMACAO_TOKEN || ""))'
+```
+
+Use somente essa credencial no cabecalho `Authorization: Bearer <token-temporario>`.
+O `AUTOMACAO_TOKEN` permanece no container e nao autentica nessa rota externa.
+Nao envie a credencial por chat, URL ou Git: forneca por um gerenciador de
+segredos ou em arquivo local fora do repositorio. Use um segredo interno forte
+e diferente em cada filho. Quem obtiver o token de leitura pode consulta-lo
+ate expirar: nao ha revogacao individual neste piloto. Rotacionar
+`AUTOMACAO_TOKEN` invalida todos os tokens de leitura emitidos com ele e exige
+coordenacao com os consumidores internos. Emita credenciais so quando precisar.
+
+O painel usa o Redis configurado em `AUTOMACAO_REDIS_URL` para manter a sessao
+entre reinicios. O cookie guarda apenas o identificador opaco; o painel renova
+o token no CRM antes do vencimento, quando ha uma requisicao do painel, e
+revalida as permissoes. A sessao dura ate 12 horas, sujeita a revogacao no CRM.
+Depois da primeira publicacao desta mudanca, entre novamente para criar
+uma sessao no Redis.
+
 Para encerrar o teste, restaurar o destino anterior no CRM, limpar a CA privada e desabilitar
 `AUTOMACAO_CONVERSA_WEBHOOK_HABILITADO`. Nao muda follow-up nem sistematicas.

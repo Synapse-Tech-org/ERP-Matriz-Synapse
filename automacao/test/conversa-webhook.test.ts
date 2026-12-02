@@ -29,6 +29,9 @@ test("vinculo usa o ID exato registrado por cada tradutor do CRM", () => {
 
 function simular(opcao = "") {
   const passos: string[] = [];
+  const semEquipe = opcao.startsWith("transferir sem equipe");
+  const rodizio = opcao.startsWith("transferir rodizio");
+  const aviso = opcao === "transferir com aviso" || opcao === "transferir rodizio com aviso";
   let leituras = 0;
   let transferido = false;
   const listas: ListaConversa[] = [];
@@ -42,18 +45,21 @@ function simular(opcao = "") {
       return { ativo:true, status:transferido || (opcao==="assumido" && leituras>1) ? "EM_ATENDIMENTO" : "EM_IA", atendimentoId:"at1" };
     }
     if (url.endsWith("/faq/ativas")) return [];
-    if (url.endsWith("/mensagens-sistema")) return opcao === "transferir com aviso"
-      ? [{chave:"TRANSFERENCIA_PARA_ATENDENTE",texto:"Transferido para {atendente}."}] : [];
-    if (url.endsWith("/atendentes/disponiveis")) return [{usuarioId:atendente,nome:"Ana"}];
-    if (url.endsWith("/automation-config")) return {parametros:[{chave:"transferencia.por_lista",valor:String(opcao!=="transferir rodizio")}]};
+    if (url.endsWith("/mensagens-sistema")) return aviso
+      ? [{chave:"TRANSFERENCIA_PARA_ATENDENTE",texto:"Transferido para [atendente]."}]
+      : opcao === "transferir sem equipe com aviso"
+        ? [{chave:"SEM_ATENDENTES_DISPONIVEIS",texto:"Equipe indisponivel."}] : [];
+    if (url.endsWith("/atendentes/disponiveis")) return semEquipe ? [] : [{usuarioId:atendente,nome:"Ana"}];
+    if (url.endsWith("/automation-config")) return {parametros:[{chave:"transferencia.por_lista",valor:String(!rodizio)}]};
     if (url.includes("/at1/transferir")) {
       assert.equal(cabecalhos["Idempotency-Key"],opcao==="transferir lista sem escolha"
         ? "conversa:clique:transferencia" : "conversa:job:transferencia");
-      assert.deepEqual(corpo,opcao==="transferir rodizio" ? {} : {atendenteId:atendente});
+      assert.deepEqual(corpo,rodizio ? {} : {atendenteId:atendente});
       passos.push("transferencia");
       if (opcao==="transferir sem confirmacao") return {};
       transferido = true;
-      return {atendimentoId:"at1",atendenteId:atendente,status:"EM_ATENDIMENTO"};
+      return {atendimentoId:"at1",atendenteId:atendente,status:"EM_ATENDIMENTO",
+        ...(rodizio && aviso ? {atendenteNome:"Ana Souza"} : {})};
     }
     if (url.endsWith("/at1/envios-automacao/reservas")) {
       passos.push("reserva");
@@ -68,7 +74,8 @@ function simular(opcao = "") {
         return {};
       }
       assert.deepEqual(corpo,{wamid:"aceite",tipo:"TEXTO",
-        conteudo:opcao==="transferir com aviso" ? "Transferido para Ana." : "resposta fixture",chaveDeEnvio:"conversa:job",
+        conteudo:aviso ? (rodizio ? "Transferido para Ana Souza." : "Transferido para Ana.") :
+          semEquipe ? "Equipe indisponivel." : "resposta fixture",chaveDeEnvio:"conversa:job",
         origemTipo:"RESPOSTA_IA",origemExecucaoId:"ia_job"});
       if (opcao==="registro indisponivel") throw new Error();
       return {};
@@ -86,7 +93,7 @@ function simular(opcao = "") {
       opcao==="fallback" ? "OUTRO" : "DUVIDA_INSTITUCIONAL";
     passos.push("modelo");
     if (triagem && resposta) {
-      const atendenteId = opcao==="transferir rodizio" || opcao==="transferir lista sem escolha" ? null : atendente;
+      const atendenteId = rodizio || opcao==="transferir lista sem escolha" ? null : atendente;
       return {choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",
         function:{name:"transferir_atendimento",arguments:JSON.stringify({atendenteId})}}]}}]};
     }
@@ -128,7 +135,9 @@ test("repasse autenticado e repetido: um turno por identidade, reserva antes do 
 
 test("saida Outros responde pela triagem sem expor a ferramenta de transferencia", async () => {
   const {passos,processar} = simular("fallback");
-  assert.equal(await processar("job",mensagem!),"ENVIADO_E_REGISTRADO");
+  const decisoes: string[] = [];
+  assert.equal(await processar("job",mensagem!,d=>decisoes.push(d)),"ENVIADO_E_REGISTRADO");
+  assert.deepEqual(decisoes,["ROUTER_OUTRO","CAMINHO_TRIAGEM_SEM_FERRAMENTA"]);
   assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
 });
 
@@ -154,6 +163,19 @@ test("triagem transfere por escolha ou rodizio; nao confirma sem retorno do CRM 
   assert.equal(lista.passos.filter(p=>p==="modelo").length,2,"o clique nao chama a IA");
 });
 
+test("lista sem atendente so envia aviso quando configurado no CRM", async () => {
+  for (const comAviso of [false,true]) {
+    const {passos,processar} = simular(comAviso ? "transferir sem equipe com aviso" : "transferir sem equipe");
+    const decisoes: string[] = [];
+    assert.equal(await processar("job",mensagem!,d=>decisoes.push(d)),
+      comAviso ? "SEM_ATENDENTE_COM_AVISO" : "SEM_ATENDENTE_SEM_AVISO_CONFIGURADO");
+    assert.deepEqual(decisoes,["ROUTER_TRIAGEM_OU_TRANSFERENCIA","CAMINHO_TRIAGEM",
+      "FERRAMENTA_TRANSFERENCIA_ACIONADA","TRANSFERENCIA_POR_LISTA","LISTA_SEM_ATENDENTES_ELEGIVEIS"]);
+    assert.equal(passos.includes("canal"),comAviso);
+    assert.equal(passos.includes("registro"),comAviso);
+  }
+});
+
 test("lembrete retorna cinco minutos depois da proxima abertura no fuso do filho", () => {
   const periodos = lerExpedienteFaq([{pergunta:"Qual o horario?",resposta:"Segunda a sexta das 8h as 18h, sabado das 8h as 12h. Domingo fechado."}]);
   assert.equal(periodos.length,6);
@@ -163,9 +185,11 @@ test("lembrete retorna cinco minutos depois da proxima abertura no fuso do filho
 });
 
 test("aviso configurado e enviado e registrado so depois da transferencia confirmada", async () => {
-  const {passos,processar} = simular("transferir com aviso");
-  assert.equal(await processar("job",mensagem!),"TRANSFERIDO_COM_AVISO_REGISTRADO");
-  assert.deepEqual(passos,["modelo","modelo","transferencia","reserva","canal","registro"]);
+  for (const opcao of ["transferir com aviso","transferir rodizio com aviso"]) {
+    const {passos,processar} = simular(opcao);
+    assert.equal(await processar("job",mensagem!),"TRANSFERIDO_COM_AVISO_REGISTRADO");
+    assert.deepEqual(passos,["modelo","modelo","transferencia","reserva","canal","registro"]);
+  }
 });
 
 test("nao envia se a equipe assumiu ou a reserva existe; aceite com CRM indisponivel nao repete o envio", async () => {

@@ -4,9 +4,12 @@ import { FalhaIntegracao } from "../followup/http.js";
 const etapas = [
   "OPENAI_ROUTER", "OPENAI_INSTITUCIONAL", "OPENAI_TRIAGEM", "CRM_BUSCA_ATENDIMENTO",
   "CRM_FAQ", "CRM_MENSAGENS_SISTEMA", "CRM_EQUIPE", "CRM_CONFIGURACAO", "CRM_RESERVA_ENVIO",
+  "PROVEDOR_LISTA", "PROVEDOR_TEXTO",
 ] as const;
 type Etapa = typeof etapas[number];
-const codigosLocais = new Set(["CIRCUITO_ABERTO", "CONEXAO_OU_RESPOSTA_INVALIDA", "RESPOSTA_VAZIA", "RESPOSTA_EXCEDE_LIMITE"]);
+const codigosLocais = new Set(["CIRCUITO_ABERTO", "CONEXAO_OU_RESPOSTA_INVALIDA", "RESPOSTA_VAZIA", "RESPOSTA_EXCEDE_LIMITE",
+  "LISTA_INVALIDA", "CANAL_LISTA_INDISPONIVEL", "NUMERO_NAO_PERMITIDO", "EVOLUTION_SEM_COMPROVANTE",
+  "CONTRATO_INVALIDO", "CONTRATO_TEXTO_INVALIDO", "ENVIO_SEM_COMPROVANTE"]);
 const causasOpenAI: Readonly<Record<string,string>> = {
   model_not_found:"MODELO_INDISPONIVEL", unsupported_parameter:"PARAMETRO_NAO_SUPORTADO",
   unsupported_value:"VALOR_NAO_SUPORTADO", context_length_exceeded:"CONTEXTO_EXCEDIDO",
@@ -27,6 +30,11 @@ function codigoSeguro(codigo: string) {
 
 export function diagnosticoHttpConversa(codigo: string): boolean {
   return etapas.some(etapa=>codigo.startsWith(etapa+"_") && codigoSeguro(codigo.slice(etapa.length+1)));
+}
+
+export function diagnosticoEnvioConversa(tipo: "LISTA" | "TEXTO", erro: unknown): Error {
+  const codigo = erro instanceof Error && codigoSeguro(erro.message) ? erro.message : "ENVIO_SEM_COMPROVANTE";
+  return new Error("PROVEDOR_" + tipo + "_" + codigo);
 }
 
 export async function diagnosticarHttp<T>(etapa: Etapa, chamada: () => Promise<T>): Promise<T> {
