@@ -1080,6 +1080,32 @@ describe("Composer — anexo", () => {
     expect(mutateMidia).toHaveBeenCalledTimes(1);
   });
 
+  it("preserva a captura e o texto durante a revalidação de acesso, sem publicar áudio", async () => {
+    const pararTrilha = vi.fn();
+    habilitarGravacao(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: pararTrilha }] }));
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tela = (suspenso: boolean) => <TooltipProvider><QueryClientProvider client={cliente}>
+      <Composer conversa={conversa} suspenso={suspenso} podeEnviar={!suspenso} />
+    </QueryClientProvider></TooltipProvider>;
+    const { rerender } = render(tela(false));
+    fireEvent.change(screen.getByPlaceholderText("Digite uma mensagem..."), { target: { value: "rascunho durante a gravação" } });
+    fireEvent.click(await screen.findByLabelText("Gravar áudio"));
+    await screen.findByLabelText("Parar gravação");
+
+    rerender(tela(true));
+    expect(screen.queryByLabelText("Parar gravação")).not.toBeInTheDocument();
+    expect(pararTrilha).not.toHaveBeenCalled();
+
+    rerender(tela(false));
+    fireEvent.click(await screen.findByLabelText("Parar gravação"));
+    expect(await screen.findByLabelText("Pré-visualização da gravação")).toBeInTheDocument();
+    expect(pararTrilha).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByLabelText("Descartar gravação"));
+    expect(screen.getByPlaceholderText("Digite uma mensagem...")).toHaveValue("rascunho durante a gravação");
+    expect(mutateTexto).not.toHaveBeenCalled();
+    expect(mutateMidia).not.toHaveBeenCalled();
+  });
+
   it("descarta a pre-visualizacao sem upload nem residuo remoto", async () => {
     habilitarGravacao();
     renderizar();
