@@ -9,6 +9,7 @@ import { PainelOperacionalTextosSchema } from "./schema-painel-operacional";
 import { RelatoriosTextosSchema } from "./schema-relatorios";
 import { CancelamentosTextosSchema, TEXTOS_CANCELAMENTOS } from "./schema-cancelamentos";
 import { AgendaConsultasTextosSchema } from "./schema-agenda-consultas";
+import { TelefoniaTextosSchema, TEXTOS_TELEFONIA } from "./schema-telefonia";
 
 /**
  * Espelha tema.json (backend/crm-app/src/main/resources/tema.json), gerado a partir de
@@ -169,7 +170,11 @@ export const TextosSchema = z.object({
     mais: z.string(),
     maisTitulo: z.string(),
     fecharMais: z.string(),
-    itens: z.record(z.string(), z.string()).transform((v): Record<string, string> => ({ cancelamentos: TEXTOS_CANCELAMENTOS.titulo, ...v })),
+    itens: z.record(z.string(), z.string()).transform((v): Record<string, string> => ({
+      cancelamentos: TEXTOS_CANCELAMENTOS.titulo,
+      telefonia: TEXTOS_TELEFONIA.titulo,
+      ...v,
+    })),
   }),
   rodape: z.object({
     trocarConta: z.string(),
@@ -1933,6 +1938,7 @@ export const TextosSchema = z.object({
   }),
   gestao: GestaoTextosSchema,
   cancelamentos: CancelamentosTextosSchema,
+  telefonia: TelefoniaTextosSchema,
   relatorios: RelatoriosTextosSchema,
   campanhas: CampanhasTextosSchema,
   setores: SetoresTextosSchema,

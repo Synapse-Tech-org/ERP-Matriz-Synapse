@@ -11,6 +11,8 @@ export const ITENS_MENU: readonly ItemDeMenuBase[] = [
   { chave: "atendimentos", rota: "/atendimentos" },
   { chave: "agendaConsultas", rota: "/agenda-consultas", flag: "variante_clinica" },
   { chave: "dashboard", rota: "/dashboard", flag: "dashboard" },
+  // E236: grupo Principal, logo abaixo de Dashboard (a task manda; o breadcrumb do mockup diz Gestão).
+  { chave: "telefonia", rota: "/telefonia", flag: "telefonia" },
   { chave: "agenda", rota: "/agenda" },
   { chave: "cancelamentos", rota: "/cancelamentos", flag: "cancelamentos" },
   { chave: "tags", rota: "/tags" },

@@ -167,6 +167,33 @@
   --chart-4: var(--cor-destaque-3, #2F8F86);
   --chart-5: var(--cor-atencao, #E0A61C);
 
+  /* E236 Telefonia: cores de canal e de resultado da ligação. Cada uma aceita sobrescrita pelo tema
+     da instância (`--cor-canal-*`); o fallback é o do mockup, ajustado onde o par texto/fundo
+     não passava no contraste AA (contas no relatório do PR). */
+  --canal-fixo: var(--cor-canal-fixo, #1F5FD6);
+  --canal-fixo-suave: #EDF2FD;
+  --canal-fixo-texto: #1F5FD6;
+  --canal-whatsapp: var(--cor-canal-whatsapp, #3DB37B);
+  --canal-whatsapp-suave: #E4F5EC;
+  --canal-whatsapp-texto: #0B6B46;
+  --canal-interno: var(--cor-canal-interno, #6847C2);
+  --canal-interno-suave: #F0EDFB;
+  --canal-interno-texto: #5B3DB0;
+  --chamada-perdida: var(--cor-chamada-perdida, #E5484D);
+  --chamada-perdida-suave: #FDECEA;
+  --chamada-perdida-texto: #B42318;
+  --chamada-atendida: #22A35A;
+  --chamada-atendida-suave: #E7F6EE;
+  --chamada-atendida-texto: #0B6B46;
+  --chamada-caixa-suave: #FDF3E2;
+  --chamada-caixa-texto: #9A5A0C;
+  --chamada-neutra-suave: #F1F2F4;
+  --chamada-neutra-texto: #5B6274;
+  --chamada-quase-cheia: #F5B544;
+  --telefonia-faixa: #0E1220;
+  --telefonia-faixa-texto: #FFFFFF;
+  --telefonia-cronometro: #9FE3BF;
+
   --radius: var(--raio-md, 11px);
 
   /* E171: o raio dos botões acompanha o tema, mas fica 15% acima dos raios
@@ -327,6 +354,23 @@ html.dark {
   --chart-3: var(--cor-destaque-2);
   --chart-4: var(--cor-destaque-3);
   --chart-5: var(--cor-atencao);
+
+  /* E236 Telefonia no escuro: fundo suave = 18–24% da cor sobre o cartão; texto clareado para AA. */
+  --canal-fixo-suave: color-mix(in srgb, var(--canal-fixo) 22%, var(--crm-v2-cartao));
+  --canal-fixo-texto: #8FB2F5;
+  --canal-whatsapp-suave: color-mix(in srgb, var(--canal-whatsapp) 20%, var(--crm-v2-cartao));
+  --canal-whatsapp-texto: #6FD3A0;
+  --canal-interno-suave: color-mix(in srgb, var(--canal-interno) 24%, var(--crm-v2-cartao));
+  --canal-interno-texto: #B9A6F0;
+  --chamada-perdida-suave: color-mix(in srgb, var(--chamada-perdida) 20%, var(--crm-v2-cartao));
+  --chamada-perdida-texto: #FF9B94;
+  --chamada-atendida-suave: color-mix(in srgb, var(--chamada-atendida) 20%, var(--crm-v2-cartao));
+  --chamada-atendida-texto: #6FD3A0;
+  --chamada-caixa-suave: color-mix(in srgb, var(--chamada-quase-cheia) 18%, var(--crm-v2-cartao));
+  --chamada-caixa-texto: #F2C27A;
+  --chamada-neutra-suave: var(--crm-v2-suave);
+  --chamada-neutra-texto: #C3C9D6;
+  --telefonia-faixa: var(--crm-v2-suave);
 }
 
 .previa-de-tema {
