@@ -1455,6 +1455,7 @@ export function PaginaAtendimentosCliente({
       )}
 
       <DialogoNovoContato
+        layoutV2={layoutV2}
         aberto={novoContatoAberto && podeIniciarConversa}
         onFechar={() => setNovoContatoAberto(false)}
         onConfirmar={(pedido) => iniciarContato.mutate(pedido)}

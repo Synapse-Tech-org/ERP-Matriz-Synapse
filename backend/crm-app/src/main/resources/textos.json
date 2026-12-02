@@ -553,6 +553,12 @@
       "busca": "Buscar cliente ou protocolo...",
       "filtros": "Filtros da lista",
       "adicionarFiltro": "Adicionar filtro",
+      "maisOpcoes": "Mais opções",
+      "menuTitulo": "Atendimentos",
+      "configuracoes": "Configurações de atendimento",
+      "gruposInternos": "Grupos internos",
+      "novoGrupoInterno": "Novo grupo interno",
+      "painel": "Painel de atendimentos",
       "carregarMais": "Carregar mais conversas",
       "carregandoMais": "Carregando conversas...",
       "desatualizada": "Não foi possível atualizar a lista. Mostrando a última versão disponível.",
@@ -575,7 +581,24 @@
       "avisoTemplate": "A mensagem será enviada após a abertura do atendimento. Dependendo do canal, pode ser necessário utilizar um template aprovado.",
       "cancelar": "Cancelar",
       "confirmar": "Iniciar atendimento",
-      "erro": "Não foi possível iniciar o atendimento."
+      "erro": "Não foi possível iniciar o atendimento.",
+      "whatsapp": "WhatsApp",
+      "fechar": "Fechar"
+    },
+    "janelaFiltros": {
+      "titulo": "Filtros",
+      "situacao": "Situação",
+      "atendente": "Atendente",
+      "etapa": "Etapa",
+      "emIa": "Em IA",
+      "humano": "Em atendimento humano",
+      "esquecidos": "Esquecidos +1 hora",
+      "novosHoje": "Leads novos hoje",
+      "semSuporte": "Ainda não disponível: o servidor não filtra por este critério.",
+      "semPainel": "Disponível para quem acessa o painel de atendimentos.",
+      "semPerfil": "Indisponível para o seu perfil.",
+      "semRespostaGenerico": "Sem resposta acima do limite",
+      "vazio": "Nenhum atendente para filtrar."
     },
     "abertura": {
       "erroAcesso": "Você não tem permissão para abrir este atendimento.",

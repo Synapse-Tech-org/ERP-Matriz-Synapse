@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MessageSquare } from "lucide-react";
 
+import { IconeFrontendV2 } from "@/components/shell/icone-frontend-v2";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -22,6 +24,7 @@ import { interpolarCorpoDoTemplate } from "@/lib/atendimento/variaveis-do-templa
 import type { PedidoDeNovoContato } from "@/lib/atendimento/types";
 import { useTextos } from "@/lib/config/textos-provider";
 
+import estilosV2 from "./dialogo-novo-contato-v2.module.css";
 import { chaveDoTemplate, ModalDeTemplates } from "./modal-de-templates";
 
 type Props = {
@@ -32,6 +35,8 @@ type Props = {
   erro?: string | null;
   /** E211: nome e telefone vindos de um contato compartilhado; o usuário revisa e confirma. */
   valoresIniciais?: { nome: string; telefone: string } | null;
+  /** E236 §6: só a apresentação muda no V2; validações, máscara, template e pedido são os mesmos. */
+  layoutV2?: boolean;
 };
 
 export function mascararTelefoneBr(valor: string): string {
@@ -54,10 +59,11 @@ export function DialogoNovoContato({
   pendente = false,
   erro = null,
   valoresIniciais = null,
+  layoutV2 = false,
 }: Props) {
   return (
     <Dialog open={aberto} onOpenChange={(valor) => !valor && onFechar()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className={layoutV2 ? estilosV2.janela : "sm:max-w-md"} showCloseButton={!layoutV2}>
         {aberto ? (
           <FormularioNovoContato
             onFechar={onFechar}
@@ -65,6 +71,7 @@ export function DialogoNovoContato({
             pendente={pendente}
             erro={erro}
             valoresIniciais={valoresIniciais}
+            layoutV2={layoutV2}
           />
         ) : null}
       </DialogContent>
@@ -78,6 +85,7 @@ function FormularioNovoContato({
   pendente,
   erro,
   valoresIniciais,
+  layoutV2: v2 = false,
 }: Omit<Props, "aberto">) {
   const catalogo = useTextos();
   const textos = catalogo.atendimentos.novoContato;
@@ -139,20 +147,28 @@ function FormularioNovoContato({
 
   return (
     <>
-      <DialogHeader>
-        <div className="flex items-start gap-3 pr-6">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <MessageSquare className="size-[calc(var(--tamanho-icone-interface)*1.25)]" aria-hidden />
+      <DialogHeader className={v2 ? estilosV2.cabecalho : undefined}>
+        <div className={v2 ? "contents" : "flex items-start gap-3 pr-6"}>
+          <div className={v2 ? estilosV2.icone : "flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"}>
+            {v2
+              ? <IconeFrontendV2 nome="chat-new-line" />
+              : <MessageSquare className="size-[calc(var(--tamanho-icone-interface)*1.25)]" aria-hidden />}
           </div>
-          <div className="space-y-1">
+          <div className={v2 ? estilosV2.titulos : "space-y-1"}>
             <DialogTitle>{textos.titulo}</DialogTitle>
             <DialogDescription>{textos.descricao}</DialogDescription>
           </div>
+          {v2 && (
+            <DialogClose className={estilosV2.fechar} aria-label={textos.fechar} title={textos.fechar}>
+              <IconeFrontendV2 nome="close-line" />
+            </DialogClose>
+          )}
         </div>
       </DialogHeader>
 
-      <div className="space-y-3">
-        <div className="space-y-1.5">
+      <div className={v2 ? estilosV2.corpo : "space-y-3"}>
+        <CamposLadoALado v2={v2}>
+        <div className={v2 ? estilosV2.campo : "space-y-1.5"}>
           <Label htmlFor="novo-contato-nome">{textos.nome}</Label>
           <Input
             id="novo-contato-nome"
@@ -170,8 +186,8 @@ function FormularioNovoContato({
             </p>
           )}
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="novo-contato-telefone">{textos.telefone}</Label>
+        <div className={v2 ? `${estilosV2.campo} ${estilosV2.campoTelefone}` : "space-y-1.5"}>
+          <Label htmlFor="novo-contato-telefone">{v2 ? textos.whatsapp : textos.telefone}</Label>
           <Input
             id="novo-contato-telefone"
             value={telefone}
@@ -189,7 +205,8 @@ function FormularioNovoContato({
             </p>
           )}
         </div>
-        <div className="space-y-1.5">
+        </CamposLadoALado>
+        <div className={v2 ? estilosV2.campo : "space-y-1.5"}>
           {exigeTemplate ? (
             <Label>{textos.primeiraMensagem}</Label>
           ) : (
@@ -264,9 +281,16 @@ function FormularioNovoContato({
                 onChange={(evento) => setPrimeiraMensagem(evento.target.value)}
                 placeholder={textos.primeiraMensagemPlaceholder}
               />
-              <div className="rounded-xl border border-primary/20 bg-primary/10 p-3">
-                <p className="text-sm text-foreground">{textos.avisoTemplate}</p>
-              </div>
+              {v2 ? (
+                <div className={estilosV2.aviso}>
+                  <IconeFrontendV2 nome="information-line" />
+                  <p>{textos.avisoTemplate}</p>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-primary/20 bg-primary/10 p-3">
+                  <p className="text-sm text-foreground">{textos.avisoTemplate}</p>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -277,15 +301,22 @@ function FormularioNovoContato({
         )}
       </div>
 
-      <DialogFooter>
+      <DialogFooter className={v2 ? estilosV2.rodape : undefined}>
         <Button type="button" variant="outline" onClick={onFechar} disabled={pendente}>
           {textos.cancelar}
         </Button>
         <Button type="button" onClick={confirmar} disabled={pendente}>
-          <MessageSquare className="size-(--tamanho-icone-interface)" aria-hidden />
+          {v2
+            ? <IconeFrontendV2 nome="send-plane-2-fill" />
+            : <MessageSquare className="size-(--tamanho-icone-interface)" aria-hidden />}
           {textos.confirmar}
         </Button>
       </DialogFooter>
     </>
   );
+}
+
+/** No V2 nome e WhatsApp ficam na mesma linha; no V1 a pilha continua a mesma, sem elemento extra. */
+function CamposLadoALado({ v2, children }: { v2: boolean; children: ReactNode }) {
+  return v2 ? <div className={estilosV2.campos}>{children}</div> : <>{children}</>;
 }

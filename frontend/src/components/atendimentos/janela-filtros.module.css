@@ -1,0 +1,141 @@
+/* Janela Filtros (E236 §6): medidas do mockup AtendimentosV2, cores só por token. */
+.posicionador {
+  z-index: 50;
+}
+
+.janela {
+  width: 276px;
+  max-width: calc(100vw - 24px);
+  max-height: min(520px, calc(100dvh - 96px));
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--popover, var(--card));
+  color: var(--popover-foreground, var(--foreground));
+  box-shadow: var(--sombra-sm), var(--sombra-xl);
+  outline: none;
+  font-family: var(--fonte-base-carregada, var(--fonte-base)), sans-serif;
+}
+
+.secao {
+  padding: 8px 10px 4px;
+  color: var(--muted-foreground);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.rolagem {
+  max-height: 180px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.divisor {
+  height: 1px;
+  margin: 5px 8px;
+  border: 0;
+  background: var(--border);
+}
+
+.linha,
+.limpar {
+  display: flex;
+  width: 100%;
+  min-height: 38px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.linha[data-pessoa] {
+  padding-block: 7px;
+}
+
+.linha :global([data-slot="icone-frontend-v2"]),
+.limpar :global([data-slot="icone-frontend-v2"]) {
+  font-size: 16.5px;
+  color: var(--muted-foreground);
+}
+
+.linha:hover:not(:disabled),
+.limpar:hover {
+  background: var(--muted);
+}
+
+.linha:focus-visible,
+.limpar:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* Ativo: fundo do mockup (10% de --primary). O texto puxa --primary para --foreground (escurece no
+   claro, clareia no escuro): --primary puro dava 3,98:1 (claro) e 3,39:1 (escuro), abaixo do AA. */
+.linha[aria-pressed="true"] {
+  --texto-ativo: color-mix(in srgb, var(--primary) 65%, var(--foreground));
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--texto-ativo);
+}
+
+.linha[aria-pressed="true"] :global([data-slot="icone-frontend-v2"]) {
+  color: var(--texto-ativo);
+}
+
+.linha:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.rotulo {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contagem {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.avatar {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--raio-pill);
+  color: var(--primary-foreground);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.limpar,
+.limpar :global([data-slot="icone-frontend-v2"]) {
+  color: var(--destructive);
+}
+
+.etapa {
+  padding: 2px 6px 6px;
+}
+
+.vazio {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}

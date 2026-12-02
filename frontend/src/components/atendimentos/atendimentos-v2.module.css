@@ -112,21 +112,22 @@
   font-size: 13.5px;
 }
 
+/* Header da lista (E236 §6): botões de 41px, raio 13 e 5px entre eles, como no mockup. */
 .pagina :global([data-slot="lista-conversas-acoes"]) {
-  gap: 8px;
+  gap: 5px;
 }
 
 .pagina :global([data-slot="lista-conversas-acoes"]) > button {
   display: grid;
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
+  width: 41px;
+  height: 41px;
+  min-width: 41px;
+  min-height: 41px;
   flex: none;
   place-items: center;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: 13px;
   background: var(--card);
   color: var(--foreground);
   box-shadow: var(--sombra-sm);
@@ -134,6 +135,10 @@
 
 .pagina :global([data-slot="lista-conversas-acoes"]) > button:hover {
   background: var(--muted);
+}
+
+.pagina :global([data-slot="lista-conversas-acoes"]) > button :global([data-slot="icone-frontend-v2"]) {
+  font-size: 19.5px;
 }
 
 .pagina :global([data-slot="lista-conversas-acoes"]) > :global([data-slot="dashboard-sino"]) {
@@ -157,14 +162,15 @@
   font-weight: 600;
 }
 
-.pagina :global([data-slot="lista-conversas-acoes"]) > :is(:global([data-slot="novo-atendimento"]), :global([data-slot="lista-visao-geral"]), :global([data-slot="nova-ligacao"])) {
+/* Azuis: só Nova ligação e Novo atendimento. O Painel de atendimentos segue o botão neutro. */
+.pagina :global([data-slot="lista-conversas-acoes"]) > :is(:global([data-slot="novo-atendimento"]), :global([data-slot="nova-ligacao"])) {
   border-color: var(--primary);
   background: var(--primary);
   color: var(--primary-foreground);
   box-shadow: var(--sombra-primaria);
 }
 
-.pagina :global([data-slot="lista-conversas-acoes"]) > :is(:global([data-slot="novo-atendimento"]), :global([data-slot="lista-visao-geral"]), :global([data-slot="nova-ligacao"])):hover {
+.pagina :global([data-slot="lista-conversas-acoes"]) > :is(:global([data-slot="novo-atendimento"]), :global([data-slot="nova-ligacao"])):hover {
   background: var(--cor-primaria-hover);
 }
 
@@ -546,7 +552,7 @@
 }
 
 .pagina :global([data-slot="lista-conversas-titulo"]) {
-  min-height: 36px;
+  min-height: 41px;
   flex-wrap: nowrap;
   justify-content: flex-start;
   gap: 6px;
@@ -557,7 +563,7 @@
   white-space: nowrap;
 }
 
-/* "⋮" da lista: mesmo botão dos demais (borda, fundo, 36px), ícone na cor de texto forte. */
+/* "⋯" da lista: mesmo botão dos demais (borda, fundo, 41px), ícone na cor de texto forte. */
 .pagina :global([data-slot="lista-conversas-acoes"]) > :global([data-slot="lista-conversas-menu"]) {
   color: var(--chat-texto-forte);
 }

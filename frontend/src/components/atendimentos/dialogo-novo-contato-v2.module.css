@@ -1,0 +1,167 @@
+/* Janela Novo atendimento no V2 (E236 §6): medidas do mockup AtendimentosV2, cores só por token. */
+[data-slot="dialog-content"].janela {
+  width: 520px;
+  max-width: calc(100% - 2rem);
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--sombra-xl);
+}
+
+/* data-slot no seletor: o DialogHeader base traz `flex-col` (ui/dialog.tsx), que precisa perder aqui. */
+[data-slot="dialog-header"].cabecalho {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 20px 22px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.icone {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+
+.icone :global([data-slot="icone-frontend-v2"]) {
+  font-size: 20px;
+}
+
+.titulos {
+  min-width: 0;
+  flex: 1;
+}
+
+.titulos :global([data-slot="dialog-title"]) {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.titulos :global([data-slot="dialog-description"]) {
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+
+.fechar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.fechar:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.fechar:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px;
+}
+
+.campos {
+  display: flex;
+  gap: 12px;
+}
+
+.campo {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.campoTelefone {
+  width: 190px;
+  flex: none;
+}
+
+.corpo :global([data-slot="label"]) {
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.corpo :global([data-slot="input"]) {
+  height: 42px;
+  border-radius: 12px;
+  padding-inline: 13px;
+  font-size: 13.5px;
+}
+
+.corpo :global([data-slot="textarea"]) {
+  border-radius: 12px;
+  padding: 11px 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.aviso :global([data-slot="icone-frontend-v2"]) {
+  margin-top: 1px;
+  font-size: 15px;
+}
+
+[data-slot="dialog-footer"].rodape {
+  margin: 0;
+  padding: 16px 22px;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--muted) 50%, var(--card));
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.rodape :global([data-slot="button"]) {
+  height: 40px;
+  border-radius: 12px;
+  padding-inline: 16px;
+}
+
+@media (max-width: 639px) {
+  .campos {
+    flex-direction: column;
+  }
+
+  .campoTelefone {
+    width: auto;
+  }
+}
