@@ -143,6 +143,21 @@ const glifos = {
   "sticky-note-line": "\uf19b",
   "arrow-left-line": "\uea60",
   "checkbox-circle-fill": "\ueb80",
+  // E236 PR 3 \u2014 header de Atendimentos V2, janela Filtros e Novo atendimento.
+  "more-fill": "\uef78",
+  "filter-3-line": "\ued25",
+  "line-chart-line": "\ueeab",
+  "message-3-line": "\uef46",
+  "alarm-line": "\uea1b",
+  "user-voice-line": "\uf27a",
+  "alarm-warning-line": "\uea1d",
+  "user-add-line": "\uf25e",
+  "filter-off-line": "\ued29",
+  "archive-line": "\uea48",
+  "checkbox-multiple-line": "\ueb89",
+  "settings-3-line": "\uf0e6",
+  "chat-new-line": "\ueb63",
+  "send-plane-2-fill": "\uf0d7",
 } as const;
 
 export type NomeIconeFrontendV2 = keyof typeof glifos;
