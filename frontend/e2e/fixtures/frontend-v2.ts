@@ -14,6 +14,8 @@ interface OpcoesFrontendV2 {
   contatosChat?: ChatContato[];
   acessaEquipe?: boolean;
   acessaClientes?: boolean;
+  /** Telefone sintético dos leads (janela de ligação, E236). Ausente = lead sem telefone, como antes. */
+  telefoneDoLead?: string;
 }
 
 export const temaFixture = JSON.parse(readFileSync(resolve("../backend/crm-app/src/main/resources/tema.json"), "utf8"));
@@ -34,7 +36,7 @@ export const cartoesFixture = Array.from({ length: 15 }, (_, indice) => ({
 }));
 
 export async function prepararFrontendV2(page: Page, opcoes: OpcoesFrontendV2 = {}) {
-  const { features = [], quantidade = 15, tema: temaDaFixture = temaFixture, dashboard, painelOperacional, contatosChat, acessaEquipe = false, acessaClientes = true } = opcoes;
+  const { features = [], quantidade = 15, tema: temaDaFixture = temaFixture, dashboard, painelOperacional, contatosChat, acessaEquipe = false, acessaClientes = true, telefoneDoLead } = opcoes;
   const cartoes = cartoesFixture;
   await page.request.post("http://127.0.0.1:38981/__fixture/tema", { data: temaDaFixture });
   const chamadas: string[] = [];
@@ -115,8 +117,16 @@ export async function prepararFrontendV2(page: Page, opcoes: OpcoesFrontendV2 = 
     else if (caminho.endsWith("/informacoes-do-chatbot")) corpo = { habilitado: false, cards: [], proximoCursor: null };
     else if (caminho.endsWith("/resumo-ia") || caminho.endsWith("/pedido-entrada/meu") || caminho.endsWith("/avaliacao")) corpo = null;
     else if (caminho === "/usuarios/me/presenca") corpo = { status: "ONLINE" };
+    else if (caminho === "/leads/filtrar" && telefoneDoLead) corpo = {
+      leads: cartoes.slice(0, 6).map((item, indice) => ({
+        id: item.leadId, nome: item.leadNome, fotoUrl: null, telefone: `${telefoneDoLead}${indice}`, empresa: null, localizacao: null,
+        status: "EM_ATENDIMENTO", etapaAtendimentoId: null, atendenteResponsavelId: usuarioId, numAtendimentos: 1, numMensagens: 1,
+        criadoEm: instante, ultimaInteracaoEm: instante, tags: [],
+      })),
+      pagina: 0, temMais: false,
+    };
     else if (/^\/leads\/[^/]+(?:\/agenda)?$/.test(caminho)) corpo = {
-      id: cartao.leadId, nome: cartao.leadNome, fotoUrl: null, telefone: null,
+      id: cartao.leadId, nome: cartao.leadNome, fotoUrl: null, telefone: telefoneDoLead ? `${telefoneDoLead}0` : null,
       email: null, cpf: null, empresa: null, codigo: null, localizacao: null,
       canalOrigemId: null, status: "EM_ATENDIMENTO", etapaAtendimentoId: null,
       atendenteResponsavelId: usuarioId, notas: null, resumoIa: null, resumoIaAtualizadoEm: null,

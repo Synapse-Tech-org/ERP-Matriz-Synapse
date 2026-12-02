@@ -50,6 +50,7 @@ import { envioRecusadoNaTransicao } from "@/lib/atendimento/recusa-de-transicao"
 import { useEnviarMidia, type VariaveisEnvioMidia } from "@/lib/atendimento/use-enviar-midia";
 import type { CartaoAtendimento, MensagemResposta } from "@/lib/atendimento/types";
 import { useTextos } from "@/lib/config/textos-provider";
+import { useReservarEspacoDaLigacao } from "@/lib/telefonia/reservar-espaco";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 import { listarMensagensRapidas } from "@/lib/suporte/api";
 import { useLead } from "@/lib/lead/use-painel-lead";
@@ -175,6 +176,8 @@ export function Composer({
   const lotesEmEnvio = useRef(new Set<string>());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const composerContainerRef = useRef<HTMLDivElement>(null);
+  // A janela de ligação sobe acima do composer em vez de cobri-lo (só registra; o DOM não muda).
+  useReservarEspacoDaLigacao(composerContainerRef, "abaixo");
   const enviar = useEnviarMensagem(onMensagemEnviada);
   const enviarMidia = useEnviarMidia();
   const configuracaoComposer = useConfiguracaoComposer();

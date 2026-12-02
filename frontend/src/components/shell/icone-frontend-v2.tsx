@@ -125,6 +125,24 @@ const glifos = {
   "error-warning-line": "\ueca1",
   "alert-line": "\uea21",
   "checkbox-circle-line": "\ueb81",
+  // E236 PR 2 \u2014 janela de liga\u00e7\u00e3o.
+  "team-line": "\uf1ee",
+  "team-fill": "\uf1ed",
+  "contacts-book-line": "\uebce",
+  "history-line": "\uee17",
+  "keyboard-line": "\uee75",
+  "expand-diagonal-line": "\uf4d2",
+  "close-circle-fill": "\ueb96",
+  "information-line": "\uee59",
+  "delete-back-2-line": "\uec1a",
+  "mic-line": "\uef50",
+  "mic-off-fill": "\uef51",
+  "pause-line": "\uefd8",
+  "record-circle-fill": "\uf059",
+  "record-circle-line": "\uf05a",
+  "sticky-note-line": "\uf19b",
+  "arrow-left-line": "\uea60",
+  "checkbox-circle-fill": "\ueb80",
 } as const;
 
 export type NomeIconeFrontendV2 = keyof typeof glifos;

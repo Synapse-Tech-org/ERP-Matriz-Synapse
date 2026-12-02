@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { CabecalhoListaV2 } from "@/components/shell/cabecalho-lista-v2";
@@ -13,7 +13,14 @@ import { useTextos } from "@/lib/config/textos-provider";
 import { FILTROS_DE_CANAL, FILTROS_DE_STATUS, type FiltroDeCanal, type FiltroDeStatus } from "@/lib/telefonia/calculos";
 import { formatarNumero } from "@/lib/telefonia/formatacao";
 import { periodoDaUrl, periodoParaUrl, type Periodo } from "@/lib/telefonia/periodo";
-import { useChamadasDaTelefonia, useFonteDeTelefonia, useRamaisDaTelefonia } from "@/lib/telefonia/use-telefonia";
+import type { EstadoDaConexao } from "@/lib/telefonia/tipos";
+import {
+  useChamadasDaTelefonia,
+  useConexaoDaTelefonia,
+  useFonteDeTelefonia,
+  useHoje,
+  useRamaisDaTelefonia,
+} from "@/lib/telefonia/use-telefonia";
 import { cn } from "@/lib/utils";
 
 import { AbaChamadas } from "./aba-chamadas";
@@ -61,7 +68,7 @@ function useEstadoNaUrl() {
 export function PaginaTelefonia() {
   const textos = useTextos();
   const t = textos.telefonia;
-  const [hoje] = useState(() => new Date());
+  const hoje = useHoje();
   const estado = useEstadoNaUrl();
   const titulo = t.abas[estado.aba];
 
@@ -90,15 +97,44 @@ function textoDoPeriodoAnterior(periodo: Periodo, hoje: Date, t: ReturnType<type
   }
 }
 
+export function SeloDeConexao({ estado }: { estado: EstadoDaConexao }) {
+  const t = useTextosTelefonia().conexao;
+  const fixo = estado.fixo === "conectado";
+  const whatsapp = estado.whatsapp === "conectado";
+  const texto = fixo && whatsapp ? t.ambos : fixo ? t.soFixo : whatsapp ? t.soWhatsapp : t.nenhum;
+  return (
+    <span className={estilos.pilulaConectado} data-completo={fixo && whatsapp}>
+      <span className={estilos.pontoConectado} aria-hidden />
+      {texto}
+    </span>
+  );
+}
+
 function ConteudoDaTelefonia({ estado, hoje }: { estado: ReturnType<typeof useEstadoNaUrl>; hoje: Date }) {
   const t = useTextosTelefonia();
   const papel = useAuthStore((auth) => auth.papel);
   const fonte = useFonteDeTelefonia();
+  const conexao = useConexaoDaTelefonia(fonte.data);
+  const abasRef = useRef<HTMLDivElement>(null);
   const chamadas = useChamadasDaTelefonia(fonte.data, estado.periodo, hoje);
   const ramais = useRamaisDaTelefonia(fonte.data, estado.periodo, hoje);
   const { aba, periodo, canal, status, atualizar } = estado;
   const anterior = textoDoPeriodoAnterior(periodo, hoje, t.comparacao);
   const subtitulo = aba === "geral" ? preencher(t.subtitulos.geral, { anterior }) : t.subtitulos[aba];
+  // Em tela estreita as abas rolam na horizontal: a ativa sempre volta para a área visível,
+  // inclusive quando a página abre direto numa aba pela URL. A aba cresce depois do primeiro
+  // desenho (o contador chega com os dados e a fonte de ícones carrega depois), então ela volta
+  // para a vista a cada mudança de tamanho, não só na troca de aba.
+  useEffect(() => {
+    const ativa = abasRef.current?.querySelector<HTMLElement>("[aria-selected='true']");
+    if (!ativa) return;
+    const mostrar = () => ativa.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    mostrar();
+    if (typeof ResizeObserver === "undefined") return;
+    const observador = new ResizeObserver(mostrar);
+    observador.observe(ativa);
+    return () => observador.disconnect();
+  }, [aba]);
   const contadores: Record<AbaDaTelefonia, number | undefined> = {
     geral: undefined,
     chamadas: chamadas.data?.total,
@@ -111,15 +147,12 @@ function ConteudoDaTelefonia({ estado, hoje }: { estado: ReturnType<typeof useEs
         <div className={estilos.cabecalhoTexto}>
           <h1 className={estilos.titulo}>
             {t.titulo}
-            <span className={estilos.pilulaConectado}>
-              <span className={estilos.pontoConectado} aria-hidden />
-              {t.conectados}
-            </span>
+            {conexao.data && <SeloDeConexao estado={conexao.data} />}
           </h1>
           <p className={estilos.subtitulo}>{subtitulo}</p>
         </div>
         <div className={estilos.controles}>
-          <div className={estilos.segmentado} role="tablist" aria-label={t.abas.rotulo}>
+          <div ref={abasRef} className={estilos.segmentado} role="tablist" aria-label={t.abas.rotulo}>
             {ABAS.map((opcao) => (
               <button
                 key={opcao}

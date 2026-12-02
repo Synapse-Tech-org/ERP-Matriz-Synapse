@@ -11,7 +11,9 @@ import type {
   Canal,
   Chamada,
   Direcao,
+  LigacaoRecente,
   ListaDeChamadas,
+  MembroDaEquipe,
   PainelDaTelefonia,
   PainelDeRamais,
   PassoDoCaminho,
@@ -98,6 +100,106 @@ const RECADOS = [
   { de: "(61) 3397-0021", ramal: "23", minutos: 120, duracao: 18 },
   { de: "Fornecedor Temperados BSB", ramal: "23", minutos: 180, duracao: 57 },
 ];
+/** Janela de ligação (LigacaoV2.dc.html): o softphone da demonstração é o ramal 10. */
+const MEU_RAMAL = "10";
+const MEU_NOME = "Jardel Souza";
+export const EQUIPE_DA_DEMONSTRACAO: readonly MembroDaEquipe[] = [
+  { ramal: "20", nome: "Rafael Alves", funcao: "Recepção", situacao: "disponivel" },
+  { ramal: "21", nome: "Daiane Rocha", funcao: "Comercial", situacao: "disponivel" },
+  { ramal: "22", nome: "Eduarda Nunes", funcao: "Comercial", situacao: "em_ligacao" },
+  { ramal: "24", nome: "Clayton Dias", funcao: "Comercial", situacao: "disponivel" },
+  { ramal: "30", nome: "Ana Beatriz", funcao: "Coordenação", situacao: "disponivel" },
+  { ramal: "40", nome: "Expedição", funcao: "Fábrica · compartilhado", situacao: "disponivel" },
+  { ramal: "23", nome: "Nayara Melo", funcao: "Comercial", situacao: "offline" },
+  { ramal: "9000", nome: "Grupo Comercial", funcao: "toca em todos", situacao: "grupo" },
+];
+// [canal, resultado, nome, número, ramal, descrição, minutos atrás, duração]
+const RECENTES: ReadonlyArray<[Canal, LigacaoRecente["resultado"], string, string | null, string | null, string | null, number, number | null]> = [
+  ["whatsapp", "feita", "Marcos Vinícius", "(61) 99812-3345", null, "Vidraçaria Cristal Clara", 38, 192],
+  ["fixo", "perdida", "Camila Nunes", "(61) 99740-1188", null, "Construtora Horizonte", 74, null],
+  ["interno", "recebida", "Daiane Rocha", null, "21", "Comercial", 109, 64],
+  ["fixo", "recebida", "Construtora Brasília", "(61) 3221-9080", null, "Setor de compras", 1_500, 400],
+  ["whatsapp", "feita", "Diego · V. Reflexo", "(61) 99655-2299", null, "Vidraçaria Reflexo", 1_640, null],
+  ["fixo", "feita", "Cond. Parque Sul", "(61) 99877-0043", null, "Síndico Paulo", 4_400, 138],
+];
+
+/**
+ * Ligações feitas pela janela nesta aba do navegador. Ficam só na memória: aparecem em "Chamadas
+ * e gravações" e em Recentes na mesma sessão e somem ao recarregar. Nada vai para o banco.
+ */
+const ligacoesDaSessao: Chamada[] = [];
+
+export interface LigacaoDaJanela {
+  destino: { tipo: "cliente"; nome: string; numero: string; leadId: string | null } | { tipo: "ramal"; nome: string; ramal: string };
+  inicio: Date;
+  esperaSegundos: number;
+  duracaoSegundos: number;
+  atendida: boolean;
+  gravada: boolean;
+  transferidaPara: { ramal: string; nome: string } | null;
+}
+
+export function registrarLigacaoDaSessao(ligacao: LigacaoDaJanela): Chamada {
+  const { destino, inicio, esperaSegundos, duracaoSegundos, atendida, gravada, transferidaPara } = ligacao;
+  const em = (segundos: number) => new Date(inicio.getTime() + segundos * 1000).toISOString();
+  const tempos = { espera: emSegundos(esperaSegundos), duracao: emSegundos(duracaoSegundos) };
+  const id = `sessao-${ligacoesDaSessao.length + 1}`;
+  const interna = destino.tipo === "ramal";
+  const abertura: PassoDoCaminho = interna
+    ? { evento: "ramal_discou", tom: "violeta", momento: em(0), valores: { origem: MEU_RAMAL, destino: destino.ramal, pessoas: `${MEU_NOME} → ${destino.nome}` } }
+    : { evento: "discado_do_ramal", tom: "azul", momento: em(0), valores: { ramal: MEU_RAMAL, atendente: MEU_NOME } };
+  const naoAtendida: PassoDoCaminho = interna
+    ? { evento: "interna_nao_atendida", tom: "cinza", momento: em(esperaSegundos), valores: { ramal: destino.ramal } }
+    : { evento: "cliente_nao_atendeu", tom: "cinza", momento: em(esperaSegundos), valores: tempos };
+  const atendimento: PassoDoCaminho = interna
+    ? { evento: "atendida_no_ramal", tom: "verde", momento: em(esperaSegundos), valores: { ramal: destino.ramal, ...tempos } }
+    : { evento: "cliente_atendeu", tom: "verde", momento: em(esperaSegundos), valores: tempos };
+  const encerramento: PassoDoCaminho = transferidaPara
+    ? { evento: "transferida_pela_janela", tom: "violeta", momento: em(esperaSegundos + duracaoSegundos), valores: { ramal: transferidaPara.ramal, atendente: transferidaPara.nome, ...tempos } }
+    : { evento: gravada ? "encerrada_gravada" : "encerrada_sem_gravacao", tom: "cinza", momento: em(esperaSegundos + duracaoSegundos), valores: tempos };
+  const caminho = !atendida ? [abertura, naoAtendida] : interna ? [abertura, atendimento] : [abertura, atendimento, encerramento];
+  const chamada: Chamada = {
+    id,
+    // A demonstração usa sempre a linha fixa: quem escolhe a linha de verdade é o backend do CRM.
+    canal: interna ? "interno" : "fixo",
+    direcao: interna ? "interna" : "feita",
+    contato: interna
+      ? { nome: `Ramal ${MEU_RAMAL} → Ramal ${destino.ramal}`, numero: `${MEU_NOME} → ${destino.nome}`, ehLead: false, atendimentoId: null }
+      : { nome: destino.nome, numero: destino.numero, ehLead: destino.leadId !== null, atendimentoId: null },
+    atendente: atendida ? (interna ? destino.nome : MEU_NOME) : null,
+    ramal: interna ? destino.ramal : MEU_RAMAL,
+    grupoDeToque: null,
+    inicio: inicio.toISOString(),
+    esperaSegundos,
+    duracaoSegundos: atendida ? duracaoSegundos : 0,
+    status: interna ? (atendida ? "interna" : "interna_nao_atendida") : atendida ? "atendida" : "sem_resposta",
+    temGravacao: atendida && gravada && !interna,
+    video: false,
+    caminho,
+    identificacao: { origem: "fspbx", idDaChamada: `demonstracao-${id}`, detalhe: atendida ? "NORMAL_CLEARING · Q.850 16" : "NO_ANSWER · Q.850 19" },
+  };
+  ligacoesDaSessao.unshift(chamada);
+  return chamada;
+}
+
+function recenteDaSessao(chamada: Chamada): LigacaoRecente {
+  const interna = chamada.canal === "interno";
+  const atendida = chamada.status === "atendida" || chamada.status === "interna";
+  const [, destino] = (chamada.contato.numero ?? "").split("→");
+  return {
+    id: chamada.id,
+    canal: chamada.canal,
+    resultado: "feita",
+    nome: interna ? destino?.trim() || chamada.contato.nome : chamada.contato.nome,
+    numero: interna ? null : chamada.contato.numero,
+    ramal: interna ? chamada.ramal : null,
+    leadId: null,
+    descricao: null,
+    inicio: chamada.inicio,
+    duracaoSegundos: atendida ? chamada.duracaoSegundos : null,
+  };
+}
+
 /** Ligação mais recente do mockup (16:44) aconteceu 6 minutos antes de "agora". */
 const MINUTO_DA_MAIS_RECENTE = 16 * 60 + 44;
 const ATRASO_DA_MAIS_RECENTE = 6;
@@ -286,6 +388,9 @@ export function criarFonteDeDemonstracao(relogio: () => Date = () => new Date())
         recadosNovos: RECADOS.length,
       };
     },
+    async obterConexao() {
+      return { fixo: "conectado", whatsapp: "conectado" };
+    },
     async obterPainel(periodo, hoje): Promise<PainelDaTelefonia> {
       const agora = relogio();
       const serie = serieDoPeriodo(periodo, hoje);
@@ -329,7 +434,15 @@ export function criarFonteDeDemonstracao(relogio: () => Date = () => new Date())
     async listarChamadas(periodo, hoje): Promise<ListaDeChamadas> {
       const referencia = referenciaDaJanela(periodo, relogio());
       const escala = escalaDaSerie(serieDoPeriodo(periodo, hoje));
-      return { itens: CHAMADAS.map((linha) => chamadaDa(linha, referencia)), total: Math.max(CHAMADAS.length, Math.round(248 * escala)) };
+      const { de, ate } = janelaDoPeriodo(periodo, hoje);
+      const daSessao = ligacoesDaSessao.filter((chamada) => {
+        const dia = isoLocal(new Date(chamada.inicio));
+        return dia >= de && dia <= ate;
+      });
+      return {
+        itens: [...daSessao, ...CHAMADAS.map((linha) => chamadaDa(linha, referencia))],
+        total: daSessao.length + Math.max(CHAMADAS.length, Math.round(248 * escala)),
+      };
     },
     async obterRamais(periodo, hoje): Promise<PainelDeRamais> {
       const agora = relogio();
@@ -361,6 +474,28 @@ export function criarFonteDeDemonstracao(relogio: () => Date = () => new Date())
           novo: true,
         })),
       };
+    },
+    async obterSoftphone() {
+      return { ramal: MEU_RAMAL, modoDeGravacao: "livre" };
+    },
+    async listarEquipe() {
+      return [...EQUIPE_DA_DEMONSTRACAO];
+    },
+    async listarRecentes() {
+      const agora = relogio().getTime();
+      const fixas = RECENTES.map(([canal, resultado, nome, numero, ramal, descricao, minutos, duracao], i): LigacaoRecente => ({
+        id: `recente-${i}`,
+        canal,
+        resultado,
+        nome,
+        numero,
+        ramal,
+        leadId: null,
+        descricao,
+        inicio: new Date(agora - minutos * 60_000).toISOString(),
+        duracaoSegundos: duracao,
+      }));
+      return [...ligacoesDaSessao.map(recenteDaSessao), ...fixas];
     },
     async obterUrlDaGravacao(gravacaoId) {
       emissoes += 1;

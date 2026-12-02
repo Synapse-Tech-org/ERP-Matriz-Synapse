@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MessageSquare } from "lucide-react";
 
 import { mascararTelefoneBr } from "@/components/atendimentos/dialogo-novo-contato";
+import { BotaoLigarContato } from "@/components/telefonia/janela/botao-ligar-contato";
 import { AvatarIniciais } from "@/components/ui/avatar-iniciais";
 import { Button } from "@/components/ui/button";
 import type { EtapaAtendimento } from "@/lib/lead/types";
@@ -219,6 +220,7 @@ export function TabelaDeLeads({
                     : "—"}
                 </td>
                 <td className="px-5 py-3 text-right">
+                  <BotaoLigarContato contato={lead} className="mr-1.5 rounded-lg align-middle" />
                   {onAbrirAtendimento && (
                     <Button
                       type="button"
