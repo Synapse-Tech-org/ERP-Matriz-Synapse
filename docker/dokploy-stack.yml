@@ -608,6 +608,8 @@ services:
         target: /opt/automacao/migrations/V12__prompts_conversa.sql
       - source: automacao-migracao-v13
         target: /opt/automacao/migrations/V13__campos_iniciais_agente.sql
+      - source: automacao-migracao-v14
+        target: /opt/automacao/migrations/V14__pendencia_escolha_atendente.sql
     networks:
       - synapse-internal
     deploy:
@@ -815,3 +817,5 @@ configs:
     file: ../automacao/banco/migrations/V12__prompts_conversa.sql
   automacao-migracao-v13:
     file: ../automacao/banco/migrations/V13__campos_iniciais_agente.sql
+  automacao-migracao-v14:
+    file: ../automacao/banco/migrations/V14__pendencia_escolha_atendente.sql

@@ -4,14 +4,18 @@ export interface Atendente { usuarioId:string; nome:string }
 export const prefixoOpcaoAtendente = "ia-atendente:";
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 
+export function atendentesListaveis(equipe: ReadonlyArray<Atendente>) {
+  const unicos = new Map(equipe.filter(a=>uuid.test(a.usuarioId) && a.nome.trim()).map(a=>[a.usuarioId,a]));
+  return [...unicos.values()].slice(0,10);
+}
+
 export function opcoesTransferencia(segredo:string, escopo:readonly string[], agora = Date.now()) {
   const assinar = (valor:string) => createHmac("sha256",segredo)
     .update(JSON.stringify([...escopo,valor])).digest("base64url");
   return {
     listar(equipe:ReadonlyArray<Atendente>) {
       const validade = agora+30*60_000;
-      const unicos = new Map(equipe.filter(a=>uuid.test(a.usuarioId) && a.nome.trim()).map(a=>[a.usuarioId,a]));
-      return [...unicos.values()].slice(0,10).map(a=>{
+      return atendentesListaveis(equipe).map(a=>{
         const valor = prefixoOpcaoAtendente+a.usuarioId+":"+validade;
         return {id:valor+":"+assinar(valor),titulo:[...a.nome.trim()].slice(0,24).join("")};
       });

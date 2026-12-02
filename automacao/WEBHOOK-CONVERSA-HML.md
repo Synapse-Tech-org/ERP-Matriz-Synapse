@@ -88,8 +88,17 @@ uma mensagem enviada ao cliente. Sem FAQ interpretavel nao se inventa um horario
 
 Validar no aparelho o envio e o clique pela Evolution. O envio de lista e diferente de botoes
 rapidos. Nao reproduz a excecao "Outros" de uma pessoa da Estrutural, nem busca atendente
-offline fora da lista de disponibilidade. Comandos como `#reset`, midias e chatbot
+offline fora da lista de disponibilidade. `#reset`, midias e chatbot
 deterministico nao fazem parte deste piloto.
+
+Para testar `#sair`, use um atendimento humano aberto e deixe alguem disponivel.
+Envie `#sair` pelo WhatsApp de teste. O painel deve mostrar
+`SAIR_AGUARDANDO_ESCOLHA_ATENDENTE`. O CRM finaliza o atendimento anterior e
+mantem o historico; a espera fica no PostgreSQL da automacao, sem TTL.
+Ao escolher um nome da lista, confira a atribuicao no novo atendimento,
+o anterior finalizado e `SAIR_PENDENCIA_CONCLUIDA` nas etapas da execucao do clique.
+Se a lista falhar, o atendimento nao e finalizado; confira o codigo do provedor.
+Se a escolha chegar sem novo atendimento elegivel, ela nao altera o antigo.
 Para diagnosticar um envio, a aba Etapas diferencia `PROVEDOR_LISTA_HTTP_400`
 (rejeicao da chamada de lista pelo provedor) e
 `PROVEDOR_LISTA_EVOLUTION_SEM_COMPROVANTE` (resposta sem confirmacao do envio).

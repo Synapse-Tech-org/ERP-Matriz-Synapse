@@ -14,7 +14,7 @@ autoriza troca de destino em producao. Inventario: [auditoria](AUDITORIA-PARIDAD
 - [ ] Distinguir router, triagem, ferramenta, envio e registro no painel da imagem implantada.
 - [ ] EV-03: enviar lista, receber clique, confirmar atribuicao certa e validar precedencia das configuracoes do CRM.
 - [ ] `#reset`: ler `automacao.comando_reset`, limpar memoria e confirmar; nao repetir a devolucao ja feita pelo CRM.
-- [ ] `#sair`: definir contrato de desvinculo e continuidade da lista, limpar memoria, cancelar apenas follow-ups nao enviados, finalizar o antigo e testar nova escolha sem duplicar.
+- [ ] `#sair`: testar em HML a espera PostgreSQL, limpeza, finalizacao do antigo e atribuicao do novo ao escolher na lista. Codigo e testes locais prontos.
 
 ## P1: entrada e funcoes da Estrutural
 

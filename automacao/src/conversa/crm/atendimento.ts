@@ -51,6 +51,13 @@ export class ConsultaAtendimento {
 
 export class TransferenciaCrm {
   constructor(private readonly base: string, private readonly token: string, private readonly http: TransporteJson) {}
+  async finalizar(atendimentoId: string, leadId: string, chave: string) {
+    const url = this.base + "/internal/v1/atendimentos/" + encodeURIComponent(atendimentoId) + "/finalizar";
+    const resultado = objeto(await this.http.chamar(url,
+      {"X-Synapse-Token":this.token,"Idempotency-Key":chave}, {}));
+    if (resultado.atendimentoId !== atendimentoId || resultado.leadId !== leadId || resultado.status !== "FINALIZADO")
+      throw new Error("SAIR_FINALIZACAO_NAO_CONFIRMADA");
+  }
   async transferir(atendimentoId: string, atendenteId: string | null, chave: string) {
     const url = this.base + '/internal/v1/atendimentos/' + encodeURIComponent(textoObrigatorio(atendimentoId));
     const resultado = objeto(await this.http.chamar(url + (atendenteId ? '/transferir' : '/transferir-proximo-humano'),

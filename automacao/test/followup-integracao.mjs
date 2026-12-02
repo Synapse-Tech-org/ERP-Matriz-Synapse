@@ -10,6 +10,7 @@ import { RepositorioExecucoesPostgres } from "../dist/src/operacao/postgres.js";
 import { lerRegrasCrm } from "../dist/src/followup/configuracao-crm.js";
 import { iniciarConversa } from "../dist/src/conversa/runtime.js";
 import { chavesPrompt } from "../dist/src/conversa/agente/prompts.js";
+import { PendenciasAtendentePostgres } from "../dist/src/conversa/agente/pendencia-atendente.js";
 import { idConversa } from "../dist/src/conversa/webhook.js";
 
 // Nao aceita URL externa nem le .env. banco-integracao.sh cria e destroi este fixture.
@@ -256,6 +257,17 @@ try {
     await rodada.executar(randomUUID());
     assert.equal(enviados, 2, "candidato excedente fica para a proxima rodada");
     await painel.preparar();
+    const pendencias = new PendenciasAtendentePostgres(pool);
+    const contato = {leadId:randomUUID(),provedor:"meta",instancia:"fixture"};
+    const pendencia = {id:randomUUID(),atendimentoAnterior:randomUUID(),opcoes:{"ia-sair:fixture":randomUUID()}};
+    await pendencias.abrir(contato,pendencia);
+    assert.deepEqual(await pendencias.aberta(contato),pendencia);
+    assert.equal(await pendencias.aberta({...contato,instancia:"outra"}),null);
+    const escolhas = await Promise.all([pendencias.reivindicar(pendencia.id),pendencias.reivindicar(pendencia.id)]);
+    assert.equal(escolhas.filter(Boolean).length,1);
+    await pendencias.resolver(pendencia.id,true);
+    assert.equal(await pendencias.aberta(contato),null);
+    assert.equal(await pendencias.reivindicar(pendencia.id),false);
     const pagina = await painel.listar({ pagina: 0, tamanho: 20 });
     assert.ok(pagina.itens.some((e) => e.id === "fu_" + nova));
     assert.ok(pagina.itens.some((e) => e.id === "ms_" + sistematica && e.status === "running"));

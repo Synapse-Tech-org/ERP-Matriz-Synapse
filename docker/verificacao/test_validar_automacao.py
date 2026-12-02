@@ -59,6 +59,7 @@ def compose_base():
                     ("migracao-v11", "migrations/V11__mensagens_sistematicas.sql"),
                     ("migracao-v12", "migrations/V12__prompts_conversa.sql"),
                     ("migracao-v13", "migrations/V13__campos_iniciais_agente.sql"),
+                    ("migracao-v14", "migrations/V14__pendencia_escolha_atendente.sql"),
                 )],
                 "deploy": {"replicas": 0, "restart_policy": {"condition": "none"}, "labels": {"traefik.enable": "false"}},
             },

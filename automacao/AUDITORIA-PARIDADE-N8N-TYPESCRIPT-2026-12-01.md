@@ -126,12 +126,11 @@ idempotente da nota e os modelos de mensagem configurados.
   distinguir maiusculas, limpa a memoria da sessao, cancela follow-ups ainda
   nao enviados, desvincula o responsavel do lead, pede ao EV-03 outra lista e
   finaliza o atendimento anterior. Nao ha resposta extra do modelo.
-- Para portar `#sair`, usar operacoes do CRM em vez dos UPDATEs diretos do
-  legado. Existe a rota de finalizacao; por si so ela nao prova que o vinculo
-  sera removido nem resolve o clique da lista depois de finalizar. Confirmar um
-  contrato idempotente para o desvinculo e definir como correlacionar a escolha
-  ao novo atendimento. Testar repeticao do evento, envio incerto, equipe vazia,
-  e o clique sem reabrir ou atribuir o atendimento antigo.
+- A versao TS usa a finalizacao idempotente do CRM, que libera o responsavel
+  atual do lead sem apagar o dono do historico. A lista de `#sair` abre uma
+  pendencia no PostgreSQL da automacao, sem Redis ou TTL; a escolha so altera
+  um atendimento novo e elegivel do mesmo lead. A lista normal nao muda.
+  Validar envio, finalizacao, limpeza e clique ponta a ponta na HML.
 
 ## Ordem recomendada
 

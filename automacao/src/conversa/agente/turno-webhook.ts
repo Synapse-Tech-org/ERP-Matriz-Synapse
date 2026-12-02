@@ -13,6 +13,8 @@ import { opcoesTransferencia, type Atendente } from "./opcoes-transferencia.js";
 import { lerExpedienteFaq, retornoExpediente } from "./expediente-transferencia.js";
 import { diagnosticarHttp, diagnosticoEnvioConversa } from "../diagnostico-http.js";
 import type { RegistrarDecisaoConversa } from "../decisoes.js";
+import type { PendenciasAtendente } from "./pendencia-atendente.js";
+import { listaAtendentes, prepararListaSaida, PREFIXO_ESCOLHA_SAIDA } from "./lista-saida.js";
 
 type DepsAgente = Parameters<typeof criarAtendimentoCrm>[2];
 interface Recursos {
@@ -21,6 +23,7 @@ interface Recursos {
   memoria: Pick<MemoriaAgente, "historico" | "registrarTurno">;
   modelos: Pick<ConfiguracaoModelo, "modeloRouter" | "modeloInstitucional" | "modeloTriagem">;
   listas?: CanalLista;
+  pendencias?: PendenciasAtendente;
 }
 
 // Mesmo contrato de IdentidadeDeMensagemDoCanal.chaveInterna() do CRM.
@@ -40,8 +43,9 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
   const distribuicao = new DistribuicaoCrm(http,base,headers["X-Synapse-Token"]);
   return async (id: string, m: MensagemRecebida, registrar?: RegistrarDecisaoConversa) => {
     const entrada = m.conteudo;
+    const sair = entrada.tipo === "texto" && entrada.texto.trim().toLowerCase() === "#sair";
     if (entrada.tipo === "midia" || (entrada.tipo==="clique" && entrada.origem!=="lista")) return "CONTEUDO_NAO_SUPORTADO";
-    if (entrada.tipo==="texto" && entrada.texto.trim().startsWith("#")) return "COMANDO_FORA_DO_PILOTO";
+    if (!sair && entrada.tipo==="texto" && entrada.texto.trim().startsWith("#")) return "COMANDO_FORA_DO_PILOTO";
     const rota = base + "/internal/v1/mensagens-recebidas/atendimento?idExterno=" + encodeURIComponent(idEntradaCrm(m));
     const resolver = async () => objeto(await diagnosticarHttp("CRM_BUSCA_ATENDIMENTO",()=>http.chamar(rota, headers)));
     // O repasse pode chegar antes de o CRM terminar de registrar a entrada.
@@ -53,21 +57,25 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         await esperar(2000);
       }
     }
-    if (vinculo.ativo !== true || vinculo.status !== "EM_IA") return "ATENDIMENTO_FORA_DA_IA";
+    const statusInicial = vinculo.status;
+    if (vinculo.ativo !== true || (statusInicial !== "EM_IA" && !(sair && statusInicial === "EM_ATENDIMENTO")))
+      return "ATENDIMENTO_FORA_DA_IA";
     const atendimento = textoObrigatorio(vinculo.atendimentoId);
     const prefixo = base + "/internal/v1/atendimentos/" + encodeURIComponent(atendimento);
     const chave = "conversa:" + id;
+    const chaveListaSaida = "conversa:sair:" + atendimento + ":lista";
     const opcoes = opcoesTransferencia(headers["X-Synapse-Token"], [m.provedor,m.instancia,m.telefone,atendimento]);
     let transferidoPara: { nome: string } | undefined;
-    const enviar = async (telefone:string, texto:string, lista?:ListaConversa) => {
+    const enviar = async (telefone:string, texto:string, lista?:ListaConversa, aposAceite?: () => Promise<void>) => {
+      const chaveEnvio = sair && lista ? chaveListaSaida : chave;
       // A equipe pode assumir a conversa enquanto o modelo responde.
       const atual = await resolver();
       if (atual.atendimentoId !== atendimento ||
-          atual.status !== (transferidoPara ? "EM_ATENDIMENTO" : "EM_IA") || atual.ativo !== true)
+          atual.status !== (transferidoPara ? "EM_ATENDIMENTO" : statusInicial) || atual.ativo !== true)
         throw new Error("ATENDIMENTO_MUDOU");
       const reserva = objeto(await diagnosticarHttp("CRM_RESERVA_ENVIO",
-        ()=>http.chamar(prefixo + "/envios-automacao/reservas", headers, { chave })));
-      if (reserva.novaReserva !== true || reserva.atendimentoId !== atendimento || reserva.chave !== chave)
+        ()=>http.chamar(prefixo + "/envios-automacao/reservas", headers, { chave:chaveEnvio })));
+      if (reserva.novaReserva !== true || reserva.atendimentoId !== atendimento || reserva.chave !== chaveEnvio)
         throw new Error("RESERVA_NAO_CONCEDIDA");
       let wamid;
       try {
@@ -75,9 +83,10 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         wamid = lista ? await recursos.listas!.enviar(telefone,lista) : await agente.canal.enviar(telefone, texto);
       }
       catch (erro) { throw diagnosticoEnvioConversa(lista ? "LISTA" : "TEXTO", erro); }
+      await aposAceite?.();
       try {
         await http.chamar(prefixo + "/mensagens-enviadas", headers, {
-          wamid, tipo: lista ? "LISTA" : "TEXTO", conteudo: texto, chaveDeEnvio: chave,
+          wamid, tipo: lista ? "LISTA" : "TEXTO", conteudo: texto, chaveDeEnvio: chaveEnvio,
           ...(lista ? {opcoes:JSON.stringify(lista.opcoes)} : {}),
           origemTipo: "RESPOSTA_IA", origemExecucaoId: "ia_" + id,
         });
@@ -87,7 +96,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     const canal: CanalTexto = { enviar };
     const executor = criarAtendimentoCrm(env, http, { ...agente, canal });
     const variaveisContato = {nome:m.nomeContato ?? ""};
-    const historico = entrada.tipo==="texto" ? await memoria.historico(atendimento,100) : [];
+    const historico = entrada.tipo==="texto" && !sair ? await memoria.historico(atendimento,100) : [];
     let resultadoTransferencia:string | undefined;
     let retorno:Date|null = null;
     let lembreteCriado = false;
@@ -119,7 +128,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
             return;
           }
           if (!recursos.listas) throw new Error("CANAL_LISTA_INDISPONIVEL");
-          const lista = {texto:"Escolha um atendente.",titulo:"Atendentes",botao:"Ver atendentes",opcoes:itens};
+          const lista = listaAtendentes(itens);
           await enviar(m.telefone,lista.texto,lista);
           resultadoTransferencia = "LISTA_ATENDENTES_ENVIADA";
           return;
@@ -155,6 +164,49 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         throw new Error("TRANSFERIDO_AVISO_NAO_CONFIRMADO");
       }
     };
+    const pendencias = recursos.pendencias;
+    const contato = () => ({leadId:textoObrigatorio(vinculo.leadId),provedor:m.provedor,instancia:m.instancia});
+    if (sair) {
+      if (!pendencias) throw new Error("PENDENCIAS_ATENDENTE_INDISPONIVEIS");
+      const c = contato();
+      const { equipe } = await distribuicao.consultar();
+      const { id:pendenciaId, lista, destinos } = prepararListaSaida(equipe);
+      if (!lista.opcoes.length) return indisponivel();
+      const pendencia = {id:pendenciaId,atendimentoAnterior:atendimento,opcoes:destinos};
+      let registroPendente = false;
+      try {
+        await enviar(m.telefone,lista.texto,lista,async () => {
+          await pendencias.abrir(c,pendencia);
+          registrar?.("SAIR_PENDENCIA_ABERTA");
+        });
+      } catch (erro) {
+        if (!(erro instanceof Error) || erro.message !== "ENVIADO_REGISTRO_CRM_PENDENTE") throw erro;
+        registroPendente = true;
+      }
+      // A lista foi aceita. Encerrar pelo CRM libera o lead sem editar seu historico.
+      try { await transferencias.finalizar(atendimento,c.leadId,chaveListaSaida+":finalizar"); }
+      catch { throw new Error("SAIR_FINALIZACAO_NAO_CONFIRMADA"); }
+      registrar?.("SAIR_ATENDIMENTO_FINALIZADO");
+      try { await pendencias.limparCiclo(atendimento); }
+      catch { throw new Error("SAIR_LIMPEZA_PENDENTE"); }
+      if (registroPendente) throw new Error("ENVIADO_REGISTRO_CRM_PENDENTE");
+      return "SAIR_AGUARDANDO_ESCOLHA_ATENDENTE";
+    }
+    if (entrada.tipo === "clique" && entrada.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA)) {
+      if (!pendencias) throw new Error("PENDENCIAS_ATENDENTE_INDISPONIVEIS");
+      const pendencia = await pendencias.aberta(contato());
+      if (!pendencia || !Object.hasOwn(pendencia.opcoes,entrada.opcaoId)) return "SAIR_ESCOLHA_SEM_PENDENCIA";
+      if (pendencia.atendimentoAnterior === atendimento) return "SAIR_AGUARDANDO_NOVO_ATENDIMENTO";
+      const destino = pendencia.opcoes[entrada.opcaoId]!;
+      const { equipe } = await distribuicao.consultar();
+      if (!equipe.some(a => a.usuarioId === destino)) return indisponivel();
+      if (!await pendencias.reivindicar(pendencia.id)) return "SAIR_ESCOLHA_JA_EM_PROCESSAMENTO";
+      // A reserva e fechada so depois de uma mudanca confirmada no CRM.
+      await transferir(destino,equipe);
+      await pendencias.resolver(pendencia.id,Boolean(transferidoPara));
+      if (transferidoPara) registrar?.("SAIR_PENDENCIA_CONCLUIDA");
+      return finalizarTransferencia();
+    }
     if (entrada.tipo==="clique") {
       registrar?.("CLIQUE_LISTA_ATENDENTES");
       const destino = opcoes.resolver(entrada.opcaoId);

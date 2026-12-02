@@ -15,6 +15,7 @@ import type { MensagemRecebida } from "./entrada.js";
 import type { EntradaConversa } from "./webhook.js";
 import { diagnosticoHttpConversa } from "./diagnostico-http.js";
 import type { DecisaoConversa } from "./decisoes.js";
+import { PendenciasAtendentePostgres } from "./agente/pendencia-atendente.js";
 
 const fila = "conversa-agente-texto";
 
@@ -46,6 +47,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   boss.on("error", () => avisar("FILA_CONVERSA_INDISPONIVEL"));
   const numeros = new Set(publico.numeros);
   const processar = criarTurnoWebhook(env, { agente, modelos, http, memoria: new MemoriaAgente(pool),
+    pendencias:new PendenciasAtendentePostgres(pool),
     listas:canalLista(canal,new HttpJson(10000),numeros) });
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
   async function fechar() {
