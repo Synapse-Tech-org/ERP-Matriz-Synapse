@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TextosSchema } from "@/lib/config/schema";
 import type { FiltroOperacional, SnapshotOperacional } from "@/lib/atendimento/painel-operacional";
 import { AberturaDeLigacaoContext } from "@/lib/telefonia/use-telefonia";
+import { definirCapacidadesDeTeste } from "@/test/capacidades-de-teste";
 
 import { ListaConversas } from "./lista-conversas";
 
@@ -134,10 +135,20 @@ describe("header de Atendimentos V2 (E236 §6)", () => {
     expect(aoFiltrar).toHaveBeenLastCalledWith(null);
   });
 
-  it("o ⋯ mantém Ver finalizados e leva às configurações de atendimento", async () => {
+  it("com o painel e Finalizados na faixa de abas, o ⋯ não repete Ver finalizados e leva às configurações", async () => {
+    definirCapacidadesDeTeste({ negadas: ["atendimentos.finalizar_lote"] });
     renderizar(lista());
     fireEvent.click(within(acoes()).getByRole("button", { name: textos.atendimentos.finalizar.todosMenu }));
+    expect(await screen.findByRole("menuitem", { name: new RegExp(textos.atendimentos.lista.configuracoes) })).toHaveAttribute("href", "/configuracoes");
+    expect(screen.queryByRole("menuitem", { name: textos.atendimentos.lista.finalizados })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("menu")).queryByText(textos.atendimentos.lista.menuTitulo)).not.toBeInTheDocument();
+  });
+
+  it("com Finalizados só no menu, o ⋯ oferece Ver finalizados", async () => {
+    definirCapacidadesDeTeste({ negadas: ["atendimentos.finalizar_lote"] });
+    renderizar(<ListaConversas selecionadoId={null} visaoAtual="TODOS" painelOperacionalPermitido finalizadosSoNoMenu layoutV2
+      onAbrirAtendimento={vi.fn()} onFiltroOperacionalAlterado={vi.fn()} onVoltarPainel={vi.fn()} />);
+    fireEvent.click(within(acoes()).getByRole("button", { name: textos.atendimentos.finalizar.todosMenu }));
     expect(await screen.findByRole("menuitem", { name: textos.atendimentos.lista.finalizados })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: new RegExp(textos.atendimentos.lista.configuracoes) })).toHaveAttribute("href", "/configuracoes");
   });
 });
