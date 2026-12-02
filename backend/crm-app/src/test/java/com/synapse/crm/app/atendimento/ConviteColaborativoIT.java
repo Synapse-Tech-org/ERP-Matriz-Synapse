@@ -9,6 +9,7 @@ import static org.awaitility.Awaitility.await;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -281,6 +282,60 @@ class ConviteColaborativoIT extends PostgresIT {
     }
 
     @Test
+    @DisplayName("pedido de entrada anterior vira convite pessoal e exige aceite do destinatario")
+    void solicitacaoPendenteViraConviteComAvisoEPermissaoSomenteAposAceite() throws Exception {
+        Captura avisosDeBruno = assinar(conectar(EMAIL_BRUNO), "/user/queue/notificacoes");
+        ResponseEntity<String> solicitacao = chamar(EMAIL_BRUNO, HttpMethod.POST,
+                "/api/v1/atendimentos/" + atendimento + "/pedir-entrada", null);
+        assertThat(solicitacao.getStatusCode()).isEqualTo(HttpStatus.OK);
+        UUID pedido = extrairUuid(solicitacao.getBody(), "pedidoId");
+        assertThat(historico(EMAIL_BRUNO).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(inboxDe(EMAIL_BRUNO, "PENDENTES")).doesNotContain(atendimento.toString());
+
+        // Como o prazo foi iniciado na solicitação, ele não pode continuar preso ao horário antigo.
+        jdbc.update("UPDATE pedido_entrada_atendimento SET solicitado_em = now() - interval '5 minutes' WHERE id = ?", pedido);
+        var solicitadoEm = instanteDoPedido(pedido);
+        long versaoAntes = versaoDoAtendimento();
+        var respostas = disputar(this::postConvidarBruno, this::postConvidarBruno);
+
+        assertThat(respostas).allSatisfy(resposta -> {
+            assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(extrairUuid(resposta.getBody(), "pedidoId")).isEqualTo(pedido);
+        });
+        assertThat(respostas.stream().map(ResponseEntity::getBody).toList())
+                .satisfiesOnlyOnce(corpo -> assertThat(corpo).contains("\"jaExistia\":false"))
+                .satisfiesOnlyOnce(corpo -> assertThat(corpo).contains("\"jaExistia\":true"));
+        var convidadoEm = instanteDoPedido(pedido);
+        assertThat(convidadoEm).isAfter(solicitadoEm);
+        assertThat(postConvidarBruno().getBody()).contains("\"jaExistia\":true", pedido.toString());
+        assertThat(instanteDoPedido(pedido)).isEqualTo(convidadoEm);
+        assertThat(versaoDoAtendimento()).isEqualTo(versaoAntes + 1);
+        assertThat(jdbc.queryForList(
+                        "SELECT tipo || ':' || status FROM pedido_entrada_atendimento WHERE atendimento_id = ? AND solicitante_id = ?",
+                        String.class, atendimento, idBruno))
+                .containsExactly("CONVITE:PENDENTE");
+        assertThat(avisosDeBruno.aguardarContendo("\"tipo\":\"CONVITE_ATENDIMENTO\""))
+                .contains(atendimento.toString());
+
+        assertThat(inboxDe(EMAIL_BRUNO, "PENDENTES")).contains(atendimento.toString(), "\"convitePendente\":true");
+        assertThat(inboxDe(EMAIL_BRUNO, "ATIVOS")).doesNotContain(atendimento.toString());
+        assertThat(historico(EMAIL_BRUNO).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(enviar(EMAIL_BRUNO, "sem consentimento de Bruno").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(historico(emailCaio).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        String aprovar = "/api/v1/atendimentos/pedidos-entrada/" + pedido + "/aprovar";
+        assertThat(chamar(EMAIL_ANA, HttpMethod.POST, aprovar, null).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(chamar(EMAIL_BRUNO, HttpMethod.POST, aprovar, null).getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(inboxDe(EMAIL_BRUNO, "ATIVOS")).contains(atendimento.toString());
+        assertThat(origemDaParticipacao(idBruno)).isEqualTo("CONVITE");
+        var envio = enviar(EMAIL_BRUNO, "colaboracao apos o convite");
+        assertThat(envio.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(envio.getBody()).contains("\"transferiuOLead\":false");
+        assertThat(historico(emailCaio).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertResponsavelAna();
+    }
+
+    @Test
     @DisplayName("saida de B retira o acesso dele sem afetar A")
     void saidaDoConvidado_retiraAcessoSemAfetarResponsavel() {
         aceitarConviteDoBruno();
@@ -436,10 +491,29 @@ class ConviteColaborativoIT extends PostgresIT {
     }
 
     private UUID convidarBruno() {
-        ResponseEntity<String> resposta = chamar(EMAIL_ANA, HttpMethod.POST,
-                "/api/v1/atendimentos/" + atendimento + "/convidar", Map.of("atendenteId", idBruno.toString()));
+        ResponseEntity<String> resposta = postConvidarBruno();
         assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
         return extrairUuid(resposta.getBody(), "pedidoId");
+    }
+
+    private ResponseEntity<String> postConvidarBruno() {
+        return chamar(EMAIL_ANA, HttpMethod.POST, "/api/v1/atendimentos/" + atendimento + "/convidar",
+                Map.of("atendenteId", idBruno.toString()));
+    }
+
+    private Instant instanteDoPedido(UUID pedido) {
+        return jdbc.queryForObject("SELECT solicitado_em FROM pedido_entrada_atendimento WHERE id = ?",
+                (linha, indice) -> linha.getTimestamp(1).toInstant(), pedido);
+    }
+
+    private long versaoDoAtendimento() {
+        return jdbc.queryForObject("SELECT versao_evento FROM atendimento WHERE id = ?", Long.class, atendimento);
+    }
+
+    private String inboxDe(String usuario, String visao) {
+        var resposta = chamar(usuario, HttpMethod.GET, "/api/v1/atendimentos/inbox?visao=" + visao, null);
+        assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return resposta.getBody();
     }
 
     private void aceitarConviteDoBruno() {

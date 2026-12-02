@@ -575,6 +575,11 @@ export const TextosSchema = z.object({
       convidarVazio: z.string(),
       convidarSucesso: z.string(),
       convidarErro: z.string(),
+      convidarJaExistente: z.string().default("Já existe um convite válido. O atendente pode aceitá-lo em Pendentes."),
+      convidarErroPermissao: z.string().default("Você não tem permissão para convidar neste atendimento."),
+      convidarErroAtendimento: z.string().default("Este atendimento não está mais disponível para você."),
+      convidarErroConflito: z.string().default("Verifique se o atendimento ainda está aberto e se o atendente já participa."),
+      convidarErroDestino: z.string().default("Este atendente não pode receber o convite. Escolha outra pessoa."),
       // Convite com seleção e confirmação: opcionais com default para catálogos já publicados.
       convidarResponsavel: z.string().default("Responsável"),
       convidarParticipantesAtuais: z.string().default("Já participam"),

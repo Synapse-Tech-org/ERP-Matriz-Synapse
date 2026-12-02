@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ErroDeApi } from "@/lib/api/errors";
 
 type Destino = { id: string; nome: string; papel?: "ATENDENTE" | "SUBGESTOR" };
 
@@ -21,7 +22,9 @@ vi.mock("@/lib/api/http-client", () => ({
       return estado.falharLista ? Promise.reject(new Error("falha")) : Promise.resolve(estado.destinos);
     }
     if (url.endsWith("/convidar")) {
-      return estado.respostaConvite ? estado.respostaConvite() : Promise.resolve({ jaExistia: false });
+      return estado.respostaConvite ? estado.respostaConvite() : Promise.resolve({
+        atendimentoId: "atendimento-1", atendenteId: "bruno-1", pedidoId: "pedido-novo", jaExistia: false,
+      });
     }
     return Promise.reject(new Error(`chamada inesperada ${url}`));
   }),
@@ -40,6 +43,10 @@ vi.mock("@/lib/config/textos-provider", () => ({
         convidarCarregando: "Carregando",
         convidarVazio: "Nenhum atendente",
         convidarErro: "Erro ao convidar",
+        convidarErroPermissao: "Sem permissão para convidar",
+        convidarErroAtendimento: "Atendimento indisponível",
+        convidarErroConflito: "Confira o estado do atendimento",
+        convidarErroDestino: "Escolha outro atendente",
         convidarResponsavel: "Responsável",
         convidarParticipantesAtuais: "Já participam",
         convidarSemParticipantes: "Ninguém participa",
@@ -126,11 +133,42 @@ describe("DialogoConvidar", () => {
 
     await waitFor(() => expect(onFechar).toHaveBeenCalledTimes(1));
     expect(onSucesso).toHaveBeenCalledTimes(1);
+    expect(onSucesso).toHaveBeenCalledWith(expect.objectContaining({ jaExistia: false, pedidoId: "pedido-novo" }));
     const posts = estado.chamadas.filter((chamada) => chamada.metodo === "POST");
     expect(posts).toEqual([
       { url: "/api/v1/atendimentos/atendimento-1/convidar", metodo: "POST", corpo: JSON.stringify({ atendenteId: "bruno-1" }) },
     ]);
     expect(urlsChamadas().some((url) => url.includes("/transferir"))).toBe(false);
+  });
+
+  it("repassa o pedido existente para que o cabeçalho indique onde aceitá-lo", async () => {
+    const resposta = { atendimentoId: "atendimento-1", atendenteId: "bruno-1", pedidoId: "pedido-reaproveitado", jaExistia: true };
+    estado.respostaConvite = () => Promise.resolve(resposta);
+    const { onFechar, onSucesso } = renderizar();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Bruno Atendente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar convite" }));
+
+    await waitFor(() => expect(onSucesso).toHaveBeenCalledWith(resposta));
+    expect(onFechar).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [403, "Sem permissão para convidar"], [404, "Atendimento indisponível"],
+    [409, "Confira o estado do atendimento"], [422, "Escolha outro atendente"],
+    [500, "Erro ao convidar"],
+  ])("explica a recusa HTTP %i sem repetir o detalhe técnico", async (status, mensagem) => {
+    estado.respostaConvite = () => Promise.reject(new ErroDeApi(status, { detail: "Detalhe interno" }, "Erro HTTP"));
+    const { onFechar, onSucesso } = renderizar();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Bruno Atendente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar convite" }));
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(mensagem);
+    expect(alerta).not.toHaveTextContent("Detalhe interno");
+    expect(onFechar).not.toHaveBeenCalled();
+    expect(onSucesso).not.toHaveBeenCalled();
   });
 
   it("não declara sucesso antes da resposta e mantém o modal aberto quando a API recusa", async () => {

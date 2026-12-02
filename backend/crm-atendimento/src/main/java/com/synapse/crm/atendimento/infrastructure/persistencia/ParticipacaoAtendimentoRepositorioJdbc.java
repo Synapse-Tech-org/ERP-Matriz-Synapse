@@ -37,17 +37,49 @@ class ParticipacaoAtendimentoRepositorioJdbc implements ParticipacaoAtendimentoR
     }
     public List<PedidoEntradaAtendimento> pendentes(UUID a, Instant limite) { return jdbc.query("SELECT p.*, u.nome FROM pedido_entrada_atendimento p JOIN usuario u ON u.id=p.solicitante_id WHERE p.atendimento_id=? AND p.status='PENDENTE' AND p.tipo='SOLICITACAO' AND p.solicitado_em > ?", (r,i)->new PedidoEntradaAtendimento(r.getObject("id",UUID.class),r.getObject("atendimento_id",UUID.class),r.getObject("solicitante_id",UUID.class),r.getString("nome"),StatusPedidoEntrada.PENDENTE,TipoPedidoEntrada.valueOf(r.getString("tipo")),r.getTimestamp("solicitado_em").toInstant()), a, Timestamp.from(limite)); }
     public ConviteResultado convidar(UUID atendimentoId, UUID convidadoId, Instant agora) {
+        return gravarConvite(atendimentoId, convidadoId, agora, false);
+    }
+    public ConviteResultado convidarExplicitamente(UUID atendimentoId, UUID convidadoId, Instant agora) {
+        return gravarConvite(atendimentoId, convidadoId, agora, true);
+    }
+    private ConviteResultado gravarConvite(UUID atendimentoId, UUID convidadoId, Instant agora, boolean conviteExplicito) {
         TransacaoObrigatoria.exigir("convidarParaAtendimento");
-        int inserido = jdbc.update("""
+        // O índice de pendentes cobre os dois tipos. Somente o convite explícito pode
+        // trocar o tipo e iniciar a validade, sem aprovar nem criar um participante.
+        // DO UPDATE bloqueia a linha em conflito mesmo se o WHERE for falso. Mantenha
+        // o DO NOTHING do encaminhamento, que já grava a versão do atendimento antes.
+        String aoColidir = conviteExplicito ? """
+                ON CONFLICT (atendimento_id, solicitante_id) WHERE status = 'PENDENTE'
+                DO UPDATE SET tipo = EXCLUDED.tipo, solicitado_em = EXCLUDED.solicitado_em
+                 WHERE pedido_entrada_atendimento.tipo = 'SOLICITACAO'
+                """ : "ON CONFLICT DO NOTHING";
+        List<UUID> novos = jdbc.query("""
                 INSERT INTO pedido_entrada_atendimento (atendimento_id, solicitante_id, tipo, solicitado_em)
                 SELECT ?, ?, 'CONVITE', ?
                  WHERE EXISTS (SELECT 1 FROM atendimento WHERE id=? AND status <> 'FINALIZADO')
                    AND NOT EXISTS (SELECT 1 FROM atendimento_participante
                                     WHERE atendimento_id=? AND usuario_id=? AND saiu_em IS NULL)
-                ON CONFLICT DO NOTHING
-                """, atendimentoId, convidadoId, Timestamp.from(agora), atendimentoId, atendimentoId, convidadoId);
-        UUID id = jdbc.query("SELECT id FROM pedido_entrada_atendimento WHERE atendimento_id=? AND solicitante_id=? AND status='PENDENTE'", (r,i)->r.getObject(1, UUID.class), atendimentoId, convidadoId).stream().findFirst().orElse(null);
-        return id == null ? new ConviteResultado(null, false) : new ConviteResultado(id, inserido > 0);
+                %s
+                RETURNING id
+                """.formatted(aoColidir), (linha, indice) -> linha.getObject(1, UUID.class),
+                atendimentoId, convidadoId, Timestamp.from(agora), atendimentoId, atendimentoId, convidadoId);
+        if (!novos.isEmpty()) return new ConviteResultado(novos.getFirst(), true);
+
+        // Outra transação pode ter acabado de convidar. Somente um convite de fato
+        // pendente, no atendimento aberto e sem participação, é uma repetição válida.
+        UUID existente = jdbc.query("""
+                SELECT pedido.id
+                  FROM pedido_entrada_atendimento pedido
+                  JOIN atendimento a ON a.id = pedido.atendimento_id
+                 WHERE pedido.atendimento_id = ? AND pedido.solicitante_id = ?
+                   AND pedido.tipo = 'CONVITE' AND pedido.status = 'PENDENTE'
+                   AND a.status <> 'FINALIZADO'
+                   AND NOT EXISTS (SELECT 1 FROM atendimento_participante
+                                    WHERE atendimento_id = pedido.atendimento_id
+                                      AND usuario_id = pedido.solicitante_id AND saiu_em IS NULL)
+                """, (linha, indice) -> linha.getObject(1, UUID.class), atendimentoId, convidadoId)
+                .stream().findFirst().orElse(null);
+        return new ConviteResultado(existente, false);
     }
     public void expirarConvitesVencidos(UUID atendimentoId, UUID convidadoId, Instant limite) {
         TransacaoObrigatoria.exigir("expirarConvitesVencidos");

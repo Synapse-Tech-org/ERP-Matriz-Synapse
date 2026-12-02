@@ -118,7 +118,7 @@ public class GerenciarParticipacaoAtendimentoUseCase {
         Instant agora = agora();
         // Convite vencido não pode bloquear um convite novo para a mesma pessoa.
         participacoes.expirarConvitesVencidos(atendimentoId, convidadoId, agora.minus(participacoes.validadeConfigurada()));
-        ConviteResultado resultado = participacoes.convidar(atendimentoId, convidadoId, agora);
+        ConviteResultado resultado = participacoes.convidarExplicitamente(atendimentoId, convidadoId, agora);
         if (resultado.pedidoId() == null) {
             throw new ConviteAtendimentoInvalidoException("o atendimento nao esta aberto para convites");
         }

@@ -14,6 +14,8 @@ public interface ParticipacaoAtendimentoRepositorio {
     Optional<PedidoEntradaAtendimento> pedido(UUID pedidoId);
     Optional<PedidoEntradaAtendimento> pedidoDoSolicitante(UUID atendimentoId, UUID solicitanteId, Instant limite);
     ConviteResultado convidar(UUID atendimentoId, UUID convidadoId, Instant agora);
+    /** Ação explícita do convidador: pode substituir uma solicitação pendente pelo convite. */
+    ConviteResultado convidarExplicitamente(UUID atendimentoId, UUID convidadoId, Instant agora);
     /** Grava EXPIRADO no convite pendente solicitado até {@code limite}, liberando um convite novo. */
     void expirarConvitesVencidos(UUID atendimentoId, UUID convidadoId, Instant limite);
     List<PedidoEntradaAtendimento> pendentes(UUID atendimentoId, Instant limite);
