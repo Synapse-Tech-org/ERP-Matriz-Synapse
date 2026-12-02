@@ -286,6 +286,9 @@ export function criarFonteDeDemonstracao(relogio: () => Date = () => new Date())
         recadosNovos: RECADOS.length,
       };
     },
+    async obterConexao() {
+      return { fixo: "conectado", whatsapp: "conectado" };
+    },
     async obterPainel(periodo, hoje): Promise<PainelDaTelefonia> {
       const agora = relogio();
       const serie = serieDoPeriodo(periodo, hoje);

@@ -166,6 +166,10 @@ export interface Agora {
   recadosNovos: number;
 }
 
+export type SituacaoDaConexao = "conectado" | "desconectado";
+/** Estado da integração por canal de cliente: central FS PBX (fixo) e instância Z-API (WhatsApp). */
+export type EstadoDaConexao = Record<CanalDeCliente, SituacaoDaConexao>;
+
 export interface MetricasDoCanal {
   /** Ligações de clientes (recebidas + feitas). */
   total: number;

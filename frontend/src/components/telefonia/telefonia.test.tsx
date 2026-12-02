@@ -15,6 +15,7 @@ import { qualidadeDaVariacao } from "./cartoes-metricas";
 import { textoDoPasso } from "./drawer-chamada";
 import { ExigeTelefonia } from "./exige-telefonia";
 import { marcasDoEixo } from "./grafico-ligacoes";
+import { SeloDeConexao } from "./pagina-telefonia";
 import { PlayerDeGravacao, ProvedorDeReproducao } from "./player-gravacao";
 import { PorAtendente } from "./por-atendente";
 
@@ -135,6 +136,19 @@ describe("PorAtendente", () => {
     await waitFor(() => expect(nomesNaOrdem()[0]).toContain("Bruno Costa"));
     expect(screen.getByRole("button", { name: t.atendentes.perdidas }).closest("[role=columnheader]"))
       .toHaveAttribute("aria-sort", "descending");
+  });
+});
+
+describe("SeloDeConexao", () => {
+  it("o texto segue o estado que a porta devolve, canal por canal", () => {
+    const { rerender } = comTextos(<SeloDeConexao estado={{ fixo: "conectado", whatsapp: "conectado" }} />);
+    expect(screen.getByText(t.conexao.ambos)).toHaveAttribute("data-completo", "true");
+    rerender(<TextosProvider textos={textos}><SeloDeConexao estado={{ fixo: "conectado", whatsapp: "desconectado" }} /></TextosProvider>);
+    expect(screen.getByText(t.conexao.soFixo)).toHaveAttribute("data-completo", "false");
+    rerender(<TextosProvider textos={textos}><SeloDeConexao estado={{ fixo: "desconectado", whatsapp: "conectado" }} /></TextosProvider>);
+    expect(screen.getByText(t.conexao.soWhatsapp)).toBeInTheDocument();
+    rerender(<TextosProvider textos={textos}><SeloDeConexao estado={{ fixo: "desconectado", whatsapp: "desconectado" }} /></TextosProvider>);
+    expect(screen.getByText(t.conexao.nenhum)).toBeInTheDocument();
   });
 });
 

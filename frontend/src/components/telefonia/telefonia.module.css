@@ -30,6 +30,8 @@
   font-size: 12px; font-weight: 500; letter-spacing: 0;
 }
 .pontoConectado { width: 7px; height: 7px; border-radius: 50%; background: var(--chamada-atendida); }
+.pilulaConectado[data-completo="false"] { background: var(--chamada-perdida-suave); color: var(--chamada-perdida-texto); }
+.pilulaConectado[data-completo="false"] .pontoConectado { background: var(--chamada-perdida); }
 .subtitulo { margin-top: 6px; color: var(--muted-foreground); font-size: 14px; }
 .controles { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 100%; }
 

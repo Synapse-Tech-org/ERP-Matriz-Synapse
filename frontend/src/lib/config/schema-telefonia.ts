@@ -7,7 +7,12 @@ import { z } from "zod";
  */
 export const TEXTOS_TELEFONIA = {
   titulo: "Telefonia",
-  conectados: "Fixo e WhatsApp conectados",
+  conexao: {
+    ambos: "Fixo e WhatsApp conectados",
+    soFixo: "Só o fixo conectado · WhatsApp fora do ar",
+    soWhatsapp: "Só o WhatsApp conectado · fixo fora do ar",
+    nenhum: "Fixo e WhatsApp desconectados",
+  },
   buscaGlobal: "Buscar leads, atendentes, relatórios…",
   verificando: "Verificando acesso…",
   erroFlag: "Não foi possível verificar se a Telefonia está ativa.",

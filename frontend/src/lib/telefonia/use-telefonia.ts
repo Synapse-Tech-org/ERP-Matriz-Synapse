@@ -1,11 +1,11 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { useFuncionalidadesHabilitadas } from "@/lib/config/use-funcionalidades";
 
-import { chaveDoPeriodo, type Periodo } from "./periodo";
+import { chaveDoPeriodo, isoLocal, type Periodo } from "./periodo";
 import { carregarFonteDeTelefonia, type FonteDeTelefonia } from "./porta";
 import type { AlvoDaLigacao } from "./tipos";
 
@@ -28,10 +28,27 @@ export function useEstadoDaTelefonia(): EstadoDaTelefonia {
 export const CHAVES_TELEFONIA = {
   fonte: ["telefonia", "fonte"] as const,
   agora: ["telefonia", "agora"] as const,
-  painel: (periodo: Periodo) => ["telefonia", "painel", chaveDoPeriodo(periodo)] as const,
-  chamadas: (periodo: Periodo) => ["telefonia", "chamadas", chaveDoPeriodo(periodo)] as const,
-  ramais: (periodo: Periodo) => ["telefonia", "ramais", chaveDoPeriodo(periodo)] as const,
+  conexao: ["telefonia", "conexao"] as const,
+  // O dia entra na chave: com a página aberta depois da meia-noite, "hoje" vira outro dia e o
+  // cache do dia anterior não pode ser reaproveitado.
+  painel: (periodo: Periodo, hoje: Date) => ["telefonia", "painel", chaveDoPeriodo(periodo), isoLocal(hoje)] as const,
+  chamadas: (periodo: Periodo, hoje: Date) => ["telefonia", "chamadas", chaveDoPeriodo(periodo), isoLocal(hoje)] as const,
+  ramais: (periodo: Periodo, hoje: Date) => ["telefonia", "ramais", chaveDoPeriodo(periodo), isoLocal(hoje)] as const,
 };
+
+/**
+ * Data local de hoje, que vira à meia-noite. Um único temporizador até o próximo dia — não é
+ * consulta periódica: nenhuma requisição sai daqui, só muda a chave das consultas.
+ */
+export function useHoje(): Date {
+  const [hoje, setHoje] = useState(() => new Date());
+  useEffect(() => {
+    const amanha = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1);
+    const id = setTimeout(() => setHoje(new Date()), Math.max(1_000, amanha.getTime() - Date.now() + 1_000));
+    return () => clearTimeout(id);
+  }, [hoje]);
+  return hoje;
+}
 
 /** A fonte (hoje, a de demonstração) só é baixada com a flag ligada. */
 export function useFonteDeTelefonia() {
@@ -56,9 +73,19 @@ export function useAgoraDaTelefonia(fonte: FonteDeTelefonia | undefined) {
   });
 }
 
+/** Selo de conexão do cabeçalho: vem da porta, nunca de texto fixo. Pronto para push, sem polling. */
+export function useConexaoDaTelefonia(fonte: FonteDeTelefonia | undefined) {
+  return useQuery({
+    queryKey: CHAVES_TELEFONIA.conexao,
+    queryFn: () => (fonte as FonteDeTelefonia).obterConexao(),
+    enabled: Boolean(fonte),
+    ...SEM_REVALIDACAO,
+  });
+}
+
 export function usePainelDaTelefonia(fonte: FonteDeTelefonia | undefined, periodo: Periodo, hoje: Date) {
   return useQuery({
-    queryKey: CHAVES_TELEFONIA.painel(periodo),
+    queryKey: CHAVES_TELEFONIA.painel(periodo, hoje),
     queryFn: () => (fonte as FonteDeTelefonia).obterPainel(periodo, hoje),
     enabled: Boolean(fonte),
     ...SEM_REVALIDACAO,
@@ -67,7 +94,7 @@ export function usePainelDaTelefonia(fonte: FonteDeTelefonia | undefined, period
 
 export function useChamadasDaTelefonia(fonte: FonteDeTelefonia | undefined, periodo: Periodo, hoje: Date) {
   return useQuery({
-    queryKey: CHAVES_TELEFONIA.chamadas(periodo),
+    queryKey: CHAVES_TELEFONIA.chamadas(periodo, hoje),
     queryFn: () => (fonte as FonteDeTelefonia).listarChamadas(periodo, hoje),
     enabled: Boolean(fonte),
     ...SEM_REVALIDACAO,
@@ -76,7 +103,7 @@ export function useChamadasDaTelefonia(fonte: FonteDeTelefonia | undefined, peri
 
 export function useRamaisDaTelefonia(fonte: FonteDeTelefonia | undefined, periodo: Periodo, hoje: Date) {
   return useQuery({
-    queryKey: CHAVES_TELEFONIA.ramais(periodo),
+    queryKey: CHAVES_TELEFONIA.ramais(periodo, hoje),
     queryFn: () => (fonte as FonteDeTelefonia).obterRamais(periodo, hoje),
     enabled: Boolean(fonte),
     ...SEM_REVALIDACAO,

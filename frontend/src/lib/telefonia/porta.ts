@@ -1,5 +1,5 @@
 import type { Periodo } from "./periodo";
-import type { Agora, ListaDeChamadas, PainelDaTelefonia, PainelDeRamais } from "./tipos";
+import type { Agora, EstadoDaConexao, ListaDeChamadas, PainelDaTelefonia, PainelDeRamais } from "./tipos";
 
 /**
  * Porta da Telefonia: a tela inteira consome só esta interface, nunca fixtures. Hoje a única
@@ -15,6 +15,8 @@ export interface FonteDeTelefonia {
   readonly simulaReproducao: boolean;
   /** Ligações em curso. Sem polling: a fonte real deve atualizar o cache por push (STOMP). */
   obterAgora(): Promise<Agora>;
+  /** Se a central (fixo) e o WhatsApp estão ligados ao CRM agora. Atualização por push, como o "Agora". */
+  obterConexao(): Promise<EstadoDaConexao>;
   obterPainel(periodo: Periodo, hoje: Date): Promise<PainelDaTelefonia>;
   listarChamadas(periodo: Periodo, hoje: Date): Promise<ListaDeChamadas>;
   obterRamais(periodo: Periodo, hoje: Date): Promise<PainelDeRamais>;
