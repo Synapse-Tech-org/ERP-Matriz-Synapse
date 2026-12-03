@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { Pool } from "pg";
 import { PgBoss } from "pg-boss";
 import { ControlePostgres } from "../dist/src/followup/controle-postgres.js";
@@ -285,31 +287,66 @@ try {
     assert.ok(detalhe.etapas.some((e) => e.nome.includes("RECUSA_REGISTRADA")));
     assert.ok((await painel.resumo()).total >= 3);
 
-    // O comando de fixture verifica fila e painel sem chamar CRM, modelo ou WhatsApp.
+    // Fila e memoria reais, com CRM e provedor simulados na rede local do teste.
     const telefoneTeste = "5511999990001";
-    const conversa = await iniciarConversa({
-        AUTOMACAO_CONVERSA_MODO:"AGENTE_IA", AUTOMACAO_NUMEROS_TESTE:telefoneTeste,
-        WHATSAPP_PROVEDOR:"evolution", EVOLUTION_HABILITADO:"true", EVOLUTION_INSTANCIA:"hml",
-        EVOLUTION_URL_BASE:"http://127.0.0.1:1", EVOLUTION_API_KEY:"fixture",
-        AUTOMACAO_WEBHOOK_REPASSE_TOKEN:"fixture", SYNAPSE_TOKEN_INTERNO:"fixture",
-        OPENAI_API_KEY:"fixture",
-    }, banco, {listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"fixture"}))}, () => {});
+    const sessaoReset = randomUUID(), outraSessao = randomUUID();
+    await pool.query("INSERT INTO public.n8n_chat_histories(session_id,message) VALUES ($1,'{}'),($2,'{}')",
+        [sessaoReset,outraSessao]);
+    const entrada = {provedor:"evolution",instancia:"hml",mensagemId:"reset-fixture",telefone:telefoneTeste,
+        mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:"#reset"}};
+    const id = idConversa(entrada);
+    const rotas = [];
+    const servidor = createServer((req,res) => {
+        req.resume();
+        const rota = new URL(req.url,"http://127.0.0.1").pathname;
+        rotas.push(rota);
+        const respostas = {
+            "/internal/v1/automation-config":{parametros:[{chave:"automacao.comando_reset",valor:"#reset"}]},
+            "/internal/v1/mensagens-recebidas/atendimento":{atendimentoId:sessaoReset,ativo:true,status:"EM_IA"},
+            ["/internal/v1/atendimentos/"+sessaoReset+"/envios-automacao/reservas"]:
+                {atendimentoId:sessaoReset,chave:"conversa:"+id,novaReserva:true},
+            "/message/sendText/hml":{key:{id:"wamid.fixture",fromMe:true}},
+            ["/internal/v1/atendimentos/"+sessaoReset+"/mensagens-enviadas"]:{},
+        };
+        res.writeHead(Object.hasOwn(respostas,rota)?200:404,{"Content-Type":"application/json"});
+        res.end(JSON.stringify(respostas[rota] ?? {}));
+    });
+    servidor.listen(0,"127.0.0.1");
+    let conversa;
     try {
-        const entrada = {provedor:"evolution",instancia:"hml",mensagemId:"m1",telefone:telefoneTeste,
-            mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:"#reset"}};
-        const id = idConversa(entrada);
-        await conversa.entrada.enfileirar(id,entrada);
-        await conversa.entrada.enfileirar(id,entrada);
+        await once(servidor,"listening");
+        const base = "http://127.0.0.1:"+servidor.address().port;
+        conversa = await iniciarConversa({
+            AUTOMACAO_CONVERSA_MODO:"AGENTE_IA", AUTOMACAO_NUMEROS_TESTE:telefoneTeste, AUTOMACAO_CRM_URL:base,
+            WHATSAPP_PROVEDOR:"evolution", EVOLUTION_HABILITADO:"true", EVOLUTION_INSTANCIA:"hml",
+            EVOLUTION_URL_BASE:base, EVOLUTION_API_KEY:"fixture",
+            AUTOMACAO_WEBHOOK_REPASSE_TOKEN:"fixture", SYNAPSE_TOKEN_INTERNO:"fixture",
+            OPENAI_API_KEY:"fixture",
+        }, banco, {listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"fixture"}))}, () => {});
+        assert.equal(await conversa.entrada.enfileirar(id,entrada),true);
+        assert.equal(await conversa.entrada.enfileirar(id,entrada),false);
+        await conversa.entrada.registrarDescartes({DUPLICADO:1,FORA_DO_PUBLICO:2,TIPO_IGNORADO:1});
         let detalhe;
         for (let i=0;i<60;i++) {
             detalhe = await painel.detalhar("ia_"+id);
             if (detalhe?.finalizadoEm) break;
             await new Promise(r=>setTimeout(r,250));
         }
-        assert.equal(detalhe?.etapas[0]?.nome,"COMANDO_FORA_DO_PILOTO");
-        assert.equal((await painel.listar({fluxoId:"conversa-agente",pagina:0,tamanho:10})).total,1);
+        assert.deepEqual(detalhe?.etapas.map(e=>e.nome),
+            ["RESET_MEMORIA_LIMPA","ENVIO_ACEITO_PELO_PROVEDOR","REGISTRO_CONCLUIDO_NO_CRM","RESET_CONFIRMADO"]);
+        const {rows:memoria} = await pool.query("SELECT session_id FROM public.n8n_chat_histories WHERE session_id=ANY($1)",
+            [[sessaoReset,outraSessao]]);
+        assert.deepEqual(memoria,[{session_id:outraSessao}]);
+        assert.equal(rotas.filter(rota=>rota==="/message/sendText/hml").length,1);
+        assert.equal(rotas.length,6,"nao ha chamada para devolver ou alterar o atendimento");
+        assert.equal((await painel.listar({fluxoId:"conversa-agente",status:"success",pagina:0,tamanho:10})).total,1);
+        const descartadas = await painel.listar({fluxoId:"conversa-agente",status:"discarded",pagina:0,tamanho:10});
+        assert.equal(descartadas.total,1);
+        assert.deepEqual((await painel.detalhar(descartadas.itens[0].id)).etapas.map(e=>e.nome),
+            ["TIPO_IGNORADO (1)","FORA_DO_PUBLICO (2)","DUPLICADO (1)"]);
     } finally {
-        await conversa.fechar();
+        try { await conversa?.fechar(); }
+        finally { await new Promise((resolve,reject)=>servidor.close(erro=>erro?reject(erro):resolve())); }
     }
     // O ponto de entrada real de pg-boss executa o handler. Nenhum cron de negocio e ativado aqui.
     await boss.start();

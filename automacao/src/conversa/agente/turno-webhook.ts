@@ -15,12 +15,13 @@ import { diagnosticarHttp, diagnosticoEnvioConversa } from "../diagnostico-http.
 import type { RegistrarDecisaoConversa } from "../decisoes.js";
 import type { PendenciasAtendente } from "./pendencia-atendente.js";
 import { listaAtendentes, prepararListaSaida, PREFIXO_ESCOLHA_SAIDA } from "./lista-saida.js";
+import { identificarComando } from "./comandos.js";
 
 type DepsAgente = Parameters<typeof criarAtendimentoCrm>[2];
 interface Recursos {
   http: TransporteJson;
   agente: DepsAgente;
-  memoria: Pick<MemoriaAgente, "historico" | "registrarTurno">;
+  memoria: Pick<MemoriaAgente, "historico" | "registrarTurno" | "resetar">;
   modelos: Pick<ConfiguracaoModelo, "modeloRouter" | "modeloInstitucional" | "modeloTriagem">;
   listas?: CanalLista;
   pendencias?: PendenciasAtendente;
@@ -43,9 +44,11 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
   const distribuicao = new DistribuicaoCrm(http,base,headers["X-Synapse-Token"]);
   return async (id: string, m: MensagemRecebida, registrar?: RegistrarDecisaoConversa) => {
     const entrada = m.conteudo;
-    const sair = entrada.tipo === "texto" && entrada.texto.trim().toLowerCase() === "#sair";
     if (entrada.tipo === "midia" || (entrada.tipo==="clique" && entrada.origem!=="lista")) return "CONTEUDO_NAO_SUPORTADO";
-    if (!sair && entrada.tipo==="texto" && entrada.texto.trim().startsWith("#")) return "COMANDO_FORA_DO_PILOTO";
+    const parametros = entrada.tipo==="texto" ? await distribuicao.listarParametros() : undefined;
+    const comando = entrada.tipo==="texto" ? identificarComando(entrada.texto,parametros ?? []) : undefined;
+    if (comando?.tipo==="ignorado") return "COMANDO_FORA_DO_PILOTO";
+    const sair = comando?.tipo==="sair";
     const rota = base + "/internal/v1/mensagens-recebidas/atendimento?idExterno=" + encodeURIComponent(idEntradaCrm(m));
     const resolver = async () => objeto(await diagnosticarHttp("CRM_BUSCA_ATENDIMENTO",()=>http.chamar(rota, headers)));
     // O repasse pode chegar antes de o CRM terminar de registrar a entrada.
@@ -83,6 +86,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         wamid = lista ? await recursos.listas!.enviar(telefone,lista) : await agente.canal.enviar(telefone, texto);
       }
       catch (erro) { throw diagnosticoEnvioConversa(lista ? "LISTA" : "TEXTO", erro); }
+      registrar?.("ENVIO_ACEITO_PELO_PROVEDOR");
       await aposAceite?.();
       try {
         await http.chamar(prefixo + "/mensagens-enviadas", headers, {
@@ -91,8 +95,17 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           origemTipo: "RESPOSTA_IA", origemExecucaoId: "ia_" + id,
         });
       } catch { throw new Error("ENVIADO_REGISTRO_CRM_PENDENTE"); }
+      registrar?.("REGISTRO_CONCLUIDO_NO_CRM");
       return wamid;
     };
+    if (comando?.tipo==="reset") {
+      // A guarda acima exige que o CRM ja tenha devolvido este atendimento a IA.
+      try { await memoria.resetar(atendimento); }
+      catch { throw new Error("RESET_MEMORIA_NAO_LIMPA"); }
+      registrar?.("RESET_MEMORIA_LIMPA");
+      await enviar(m.telefone,comando.confirmacao);
+      return "RESET_CONFIRMADO";
+    }
     const canal: CanalTexto = { enviar };
     const executor = criarAtendimentoCrm(env, http, { ...agente, canal });
     const variaveisContato = {nome:m.nomeContato ?? ""};
@@ -137,6 +150,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           const confirmado = await transferencias.transferir(atendimento, destino, chave + ":transferencia");
           // Em rodizio, o CRM decide. Nunca use o nome sugerido pelo modelo.
           transferidoPara = { nome: confirmado.nome ?? equipe.find(a => a.usuarioId === confirmado.id)?.nome ?? "" };
+          registrar?.("TRANSFERENCIA_CONFIRMADA_NO_CRM");
         } catch (e) {
           if (!(e instanceof FalhaIntegracao && e.status===409 && e.codigo.startsWith("HTTP_409_SEM_ATENDENTE_"))) throw e;
           registrar?.("CRM_RECUSOU_TRANSFERENCIA_SEM_ATENDENTE");
@@ -153,23 +167,20 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           lembreteCriado = true;
         } catch { throw new Error("TRANSFERIDO_LEMBRETE_NAO_CONFIRMADO"); }
       }
-      try {
-        const aviso = await executor.prepararMensagem("TRANSFERENCIA_PARA_ATENDENTE", {
-          ...variaveisContato, atendente: transferidoPara?.nome ?? "",
-        });
-        if (!aviso) return lembreteCriado ? "TRANSFERIDO_COM_LEMBRETE" : "TRANSFERIDO_NO_CRM";
-        await canal.enviar(m.telefone, aviso.texto);
-        return lembreteCriado ? "TRANSFERIDO_COM_LEMBRETE_E_AVISO" : "TRANSFERIDO_COM_AVISO_REGISTRADO";
-      } catch {
-        throw new Error("TRANSFERIDO_AVISO_NAO_CONFIRMADO");
-      }
+      const aviso = await executor.prepararMensagem("TRANSFERENCIA_PARA_ATENDENTE", {
+        ...variaveisContato, atendente: transferidoPara?.nome ?? "",
+      });
+      if (!aviso) return lembreteCriado ? "TRANSFERIDO_COM_LEMBRETE" : "TRANSFERIDO_NO_CRM";
+      // Preserva a fase do erro sem apagar a confirmacao da transferencia.
+      await canal.enviar(m.telefone, aviso.texto);
+      return lembreteCriado ? "TRANSFERIDO_COM_LEMBRETE_E_AVISO" : "TRANSFERIDO_COM_AVISO_REGISTRADO";
     };
     const pendencias = recursos.pendencias;
     const contato = () => ({leadId:textoObrigatorio(vinculo.leadId),provedor:m.provedor,instancia:m.instancia});
     if (sair) {
       if (!pendencias) throw new Error("PENDENCIAS_ATENDENTE_INDISPONIVEIS");
       const c = contato();
-      const { equipe } = await distribuicao.consultar();
+      const { equipe } = await distribuicao.consultar(parametros);
       const { id:pendenciaId, lista, destinos } = prepararListaSaida(equipe);
       if (!lista.opcoes.length) return indisponivel();
       const pendencia = {id:pendenciaId,atendimentoAnterior:atendimento,opcoes:destinos};
@@ -223,7 +234,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       primeiraMensagem: historico.length === 0, respostasSeguidas: 0,
       contexto: { data_hora_atual: new Date().toISOString(), atendente_escolhido: null,
         faq_horario: null, instrucao_operacional_transferencia: "" },
-    });
+    }, parametros);
     if ("transferencia" in resposta && resposta.transferencia) return finalizarTransferencia();
     if ("motivo" in resposta && resposta.motivo) return resposta.motivo;
     if (!("texto" in resposta)) throw new Error("RESPOSTA_AUSENTE");

@@ -24,7 +24,7 @@ function lerConteudo(m: Record<string, unknown>): ConteudoRecebido | null {
 export class EntradaMeta implements AdaptadorEntrada {
   constructor(private readonly numeroId: string) {}
 
-  normalizar(payload: unknown): MensagemRecebida[] {
+  normalizar(payload: unknown, registrarIgnorado?: () => void): MensagemRecebida[] {
     const raiz = objeto(payload);
     if (!this.numeroId || raiz.object !== 'whatsapp_business_account') return [];
     const saida: MensagemRecebida[] = [];
@@ -33,15 +33,26 @@ export class EntradaMeta implements AdaptadorEntrada {
         const { field, value } = objeto(change);
         const valor = objeto(value);
         // Um lote pode trazer status ou mensagens de outro numero da conta.
-        if (field !== 'messages' || objeto(valor.metadata).phone_number_id !== this.numeroId) continue;
-        for (const item of lista(valor.messages)) {
+        const mensagens = lista(valor.messages);
+        if (field !== 'messages' || objeto(valor.metadata).phone_number_id !== this.numeroId || !mensagens.length) {
+          registrarIgnorado?.();
+          continue;
+        }
+        for (const item of mensagens) {
           const m = objeto(item);
           const id = texto(m.id);
-          if (!id || !telefone(m.from) || m.group_id != null) continue;
+          if (!id || !telefone(m.from) || m.group_id != null) {
+            registrarIgnorado?.();
+            continue;
+          }
           const conteudo = lerConteudo(m);
+          if (!conteudo) {
+            registrarIgnorado?.();
+            continue;
+          }
           const contato = lista(valor.contacts).map(objeto).find(c=>c.wa_id===m.from);
           const nomeContato = texto(objeto(contato?.profile).name);
-          if (conteudo) saida.push({ provedor: 'meta', instancia: this.numeroId, telefone: m.from,
+          saida.push({ provedor: 'meta', instancia: this.numeroId, telefone: m.from,
             ...(nomeContato ? {nomeContato} : {}),
             mensagemId: id, mensagemRespondidaId: texto(objeto(m.context).id), conteudo });
         }

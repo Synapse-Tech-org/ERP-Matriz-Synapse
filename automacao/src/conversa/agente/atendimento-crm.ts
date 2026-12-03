@@ -3,6 +3,7 @@ import { ConteudoAgenteCrm } from "../crm/conteudo-agente.js";
 import { DistribuicaoCrm } from "../crm/distribuicao.js";
 import { prepararMensagemSistema } from "../mensagens-sistema.js";
 import { responderAoCliente } from "./responder.js";
+import type { ParametrosConversa } from "./comandos.js";
 
 type Resposta = Parameters<typeof responderAoCliente>;
 
@@ -19,8 +20,8 @@ export function criarAtendimentoCrm(
   const distribuicao = new DistribuicaoCrm(http, base, token);
   return {
     listarFaq: () => conteudo.listarAtivas(),
-    responder: (modelos: Resposta[1], turno: Resposta[2]) =>
-      responderAoCliente({ ...deps, faq: conteudo, distribuicao }, modelos, turno),
+    responder: (modelos: Resposta[1], turno: Resposta[2], parametros?: ParametrosConversa) =>
+      responderAoCliente({ ...deps, faq: conteudo, distribuicao:{consultar:()=>distribuicao.consultar(parametros)} }, modelos, turno),
     prepararMensagem: (evento: string, variaveis: Readonly<Record<string, string>>) =>
       prepararMensagemSistema(conteudo, evento, variaveis),
   };

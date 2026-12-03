@@ -32,7 +32,7 @@ export function registrarConsultaExterna(app: FastifyInstance, segredo: string, 
       schema:{querystring:{type:"object",additionalProperties:false,properties:{
         pagina:{type:"integer",minimum:0,maximum:1000,default:0},
         tamanho:{type:"integer",minimum:1,maximum:50,default:20},
-        status:{type:"string",enum:["success","error","crashed","running","waiting"]},
+        status:{type:"string",enum:["success","error","crashed","running","waiting","discarded"]},
         fluxoId:{type:"string",enum:fluxos,default:"conversa-agente"},
       }}},
     }, async (req, reply) => {

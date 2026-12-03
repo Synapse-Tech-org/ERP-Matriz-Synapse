@@ -1,6 +1,13 @@
 export function explicarResultado(resultado: string): string {
   const textos: Record<string, string> = {
     ENVIADO_E_REGISTRADO: "Aceito pelo provedor e registrado no CRM. Entrega e leitura ainda nao comprovadas.",
+    ENVIO_ACEITO_PELO_PROVEDOR: "O provedor confirmou o aceite. Isso nao comprova entrega ou leitura no aparelho.",
+    REGISTRO_CONCLUIDO_NO_CRM: "O CRM confirmou o registro da mensagem no atendimento.",
+    RESET_MEMORIA_LIMPA: "A memoria da IA foi apagada apenas para este atendimento.",
+    RESET_MEMORIA_NAO_LIMPA: "Nao foi possivel limpar a memoria. A confirmacao nao foi enviada.",
+    TIPO_IGNORADO: "O repasse nao trouxe uma mensagem ou interacao suportada pelo fluxo.",
+    FORA_DO_PUBLICO: "O remetente nao pertence ao publico autorizado para esta automacao.",
+    DUPLICADO: "A mensagem ja havia sido enfileirada ou processada. Ela nao sera executada novamente.",
     ENVIADO_REGISTRO_CRM_PENDENTE: "O provedor aceitou o envio, mas o registro no CRM falhou. Recuperar apenas o registro; nao reenviar a mensagem.",
     ENVIO_INCERTO: "Nao foi possivel comprovar o resultado do envio. Conferir o provedor antes de qualquer nova tentativa.",
     ENVIO_SEM_COMPROVANTE: "O codigo antigo nao diferencia rejeicao, falha de conexao e resposta sem ID. Confira o provedor antes de repetir.",
@@ -17,7 +24,8 @@ export function explicarResultado(resultado: string): string {
     DESTINATARIO_FORA_DA_LISTA_PERMITIDA: "Sem envio: destinatario fora da lista permitida. Bloqueio esperado do teste, nao falha do WhatsApp.",
     ENCERRADO_SEM_RESPOSTA: "O atendimento foi finalizado pela regra de prazo sem resposta.",
   };
-  if (Object.hasOwn(textos,resultado)) return textos[resultado]!;
+  const codigo = resultado.replace(/ \(\d+\)$/, "");
+  if (Object.hasOwn(textos,codigo)) return textos[codigo]!;
   const envio = /^PROVEDOR_(LISTA|TEXTO)_(.+)$/.exec(resultado);
   if (envio) {
     const tipo = envio[1] === "LISTA" ? "lista" : "mensagem de texto";

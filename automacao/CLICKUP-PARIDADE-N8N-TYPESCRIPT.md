@@ -10,11 +10,11 @@ autoriza troca de destino em producao. Inventario: [auditoria](AUDITORIA-PARIDAD
 - [x] Confirmar transferencia direta no CRM e aviso com o nome atribuido no WhatsApp.
 - [ ] Validar persistencia do login apos expirar o token curto, recarregar e reiniciar.
 - [ ] Validar API externa: 401 sem credencial, consulta de etapas com token temporario e nenhuma exposicao de conteudo.
-- [ ] Registrar os descartes antes da fila: tipo ignorado, fora do publico e duplicado.
-- [ ] Distinguir router, triagem, ferramenta, envio e registro no painel da imagem implantada.
+- [ ] Registrar os descartes antes da fila: tipo ignorado, fora do publico e duplicado. Implementado localmente; validar o filtro Descartada em HML.
+- [ ] Distinguir router, triagem, ferramenta, envio e registro no painel da imagem implantada. Aceite e registro ja separados localmente; validar em HML.
 - [ ] EV-03: enviar lista, receber clique, confirmar atribuicao certa e validar precedencia das configuracoes do CRM.
-- [ ] `#reset`: ler `automacao.comando_reset`, limpar memoria e confirmar; nao repetir a devolucao ja feita pelo CRM.
-- [ ] `#sair`: testar em HML a espera PostgreSQL, limpeza, finalizacao do antigo e atribuicao do novo ao escolher na lista. Codigo e testes locais prontos.
+- [ ] `#reset`: ler `automacao.comando_reset`, limpar memoria e confirmar; nao repetir a devolucao ja feita pelo CRM. Implementado; validar em HML.
+- [ ] `#sair`: lista e finalizacao do antigo confirmadas em HML. Correcao local do repasse do clique; falta confirmar a atribuicao do novo atendimento apos publicar.
 
 ## P1: entrada e funcoes da Estrutural
 

@@ -80,7 +80,11 @@ Se aparecer `SEM_ATENDENTE_SEM_AVISO_CONFIGURADO`, nao houve atribuicao nem envi
 Ative e salve **Sem atendente disponivel** em **Automacao > Mensagens do sistema** no CRM
 para testar o aviso. Para testar a atribuicao, configure um atendente elegivel para a IA.
 Nas novas execucoes, o painel exibe a intencao do router, o caminho escolhido, o acionamento
-da ferramenta e o desfecho. Decisoes que nao foram gravadas em execucoes antigas nao sao recuperaveis.
+da ferramenta e o desfecho. `ENVIO_ACEITO_PELO_PROVEDOR` nao comprova entrega no aparelho.
+`REGISTRO_CONCLUIDO_NO_CRM` confirma a gravacao no CRM separadamente.
+Em **Situacao > Descartada**, consulte os motivos e quantidades por repasse autenticado:
+`TIPO_IGNORADO`, `FORA_DO_PUBLICO` e `DUPLICADO`. Esses registros nao executam
+o fluxo e nao guardam telefone nem conteudo. Execucoes antigas nao ganham etapas retroativas.
 O lembrete interno usa a FAQ ativa de horario (ex.: "Segunda a sexta das 8h as 18h, sabado das 8h as 12h"),
 o fuso `TZ` e registra no CRM cinco minutos depois da proxima abertura, quando existe responsavel.
 O texto do lembrete interno vem de `AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO`, pois nao e
@@ -88,8 +92,15 @@ uma mensagem enviada ao cliente. Sem FAQ interpretavel nao se inventa um horario
 
 Validar no aparelho o envio e o clique pela Evolution. O envio de lista e diferente de botoes
 rapidos. Nao reproduz a excecao "Outros" de uma pessoa da Estrutural, nem busca atendente
-offline fora da lista de disponibilidade. `#reset`, midias e chatbot
+offline fora da lista de disponibilidade. `#resetgeral`, midias e chatbot
 deterministico nao fazem parte deste piloto.
+
+Para testar o reset, envie o texto exato configurado no CRM em
+`automacao.comando_reset` (normalmente `#reset`). O CRM devolve o atendimento
+para a IA; a automacao apaga apenas a memoria da conversa ativa, sem tocar no
+historico do CRM. A confirmacao usa `automacao.comando_reset_texto_confirmacao`
+quando a chave estiver disponivel no CRM; caso contrario usa o texto legado.
+Confira `RESET_MEMORIA_LIMPA`, `REGISTRO_CONCLUIDO_NO_CRM` e `RESET_CONFIRMADO`.
 
 Para testar `#sair`, use um atendimento humano aberto e deixe alguem disponivel.
 Envie `#sair` pelo WhatsApp de teste. O painel deve mostrar

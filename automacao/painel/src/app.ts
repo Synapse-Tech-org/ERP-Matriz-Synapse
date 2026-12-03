@@ -197,6 +197,7 @@ function painel(usuario: Usuario): void {
     "waiting",
     "canceled",
     "crashed",
+    "discarded",
   ]) {
     const o = document.createElement("option");
     o.value = value;
@@ -434,7 +435,8 @@ function mostrarDetalhe(body: HTMLElement, data: DetalheExecucao): void {
     icon(mark, etapa.status === "erro" ? AlertCircle : CheckCircle2);
     const name = document.createElement("span");
     name.textContent = etapa.nome;
-    if (data.fluxoId === "conversa-agente" && (etapa.status === "erro" || ["LISTA_ATENDENTES_ENVIADA",
+    if (data.fluxoId === "conversa-agente" && (data.status === "discarded" || etapa.status === "erro" ||
+      ["ENVIO_ACEITO_PELO_PROVEDOR", "REGISTRO_CONCLUIDO_NO_CRM", "RESET_MEMORIA_LIMPA", "LISTA_ATENDENTES_ENVIADA",
       "TRANSFERIDO_COM_AVISO_REGISTRADO", "TRANSFERENCIA_POR_LISTA"].includes(etapa.nome))) {
       const detalhe = document.createElement("p");
       detalhe.className = "muted";

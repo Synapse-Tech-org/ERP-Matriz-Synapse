@@ -1,5 +1,5 @@
 type Parametro = {chave?:unknown;valor?:unknown};
-export function politicasConversa(parametros:Parametro[]) {
+export function politicasConversa(parametros:readonly Parametro[]) {
   function valor(chave:string) {
     const linhas = parametros.filter(p=>p.chave === chave);
     if (linhas.length > 1) throw new Error("PARAMETRO_DUPLICADO:"+chave);

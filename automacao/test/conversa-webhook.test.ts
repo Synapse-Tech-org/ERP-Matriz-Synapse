@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import Fastify from "fastify";
 import { EntradaEvolution } from "../src/conversa/evolution.js";
+import { EntradaMeta } from "../src/conversa/meta.js";
 import type { MensagemRecebida } from "../src/conversa/entrada.js";
 import type { ListaConversa } from "../src/conversa/envio-lista.js";
+import type { Descartes } from "../src/conversa/descartes.js";
+import { prepararListaSaida } from "../src/conversa/agente/lista-saida.js";
 import { lerExpedienteFaq, retornoExpediente } from "../src/conversa/agente/expediente-transferencia.js";
 import { registrarWebhookConversa, rotaConversa } from "../src/conversa/webhook.js";
 import { criarTurnoWebhook, idEntradaCrm } from "../src/conversa/agente/turno-webhook.js";
@@ -102,9 +105,15 @@ function simular(opcao = "") {
   const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"interno"}, {
     http, modelos:{modeloRouter:"router",modeloInstitucional:"gpt-6-luna",modeloTriagem:"gpt-6-luna"},
     listas:{enviar:async (n,lista) => { assert.equal(n,telefone); listas.push(lista); passos.push("lista"); return "lista-aceite"; }},
-    memoria:{historico:async () => [],registrarTurno:async () => { passos.push("memoria"); }},
+    memoria:{historico:async () => [],registrarTurno:async () => { passos.push("memoria"); },
+      resetar:async () => { throw new Error("Nao deve resetar em turnos comuns"); }},
     agente:{ modelo, prompts:{listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"prompt fixture"}))},
-      canal:{enviar:async n => { assert.equal(n, telefone); passos.push("canal"); return "aceite"; }} },
+      canal:{enviar:async n => {
+        assert.equal(n, telefone);
+        passos.push("canal");
+        if (opcao==="provedor indisponivel") throw new Error("HTTP_400");
+        return "aceite";
+      }} },
   });
   return {passos,processar,listas};
 }
@@ -113,9 +122,16 @@ test("repasse autenticado e repetido: um turno por identidade, reserva antes do 
   const app = Fastify();
   t.after(() => app.close());
   const pendentes = new Map<string, MensagemRecebida>();
+  const descartes: Descartes[] = [];
   let disponivel = true;
   registrarWebhookConversa(app, () => ({ numeros:new Set([telefone]), token:"fixture", adaptador,
-    enfileirar:async (id,m) => { if (!disponivel) throw new Error(); pendentes.set(id,m); } }));
+    registrarDescartes:async d => { descartes.push(d); },
+    enfileirar:async (id,m) => {
+      if (!disponivel) throw new Error();
+      if (pendentes.has(id)) return false;
+      pendentes.set(id,m);
+      return true;
+    } }));
   const enviar = (dados:object, h = headers) => app.inject({method:"POST",url:rotaConversa,headers:h,payload:dados});
   assert.equal((await enviar(payload,{...headers,"x-synapse-webhook-token":"errado"})).statusCode,401);
   assert.equal((await enviar(payload,{...headers,"x-synapse-evento-id":"invalido"})).statusCode,400);
@@ -128,17 +144,67 @@ test("repasse autenticado e repetido: um turno por identidade, reserva antes do 
   assert.equal((await enviar(payload)).statusCode,202);
   assert.equal((await enviar(payload,{...headers,"x-synapse-evento-id":"22222222-2222-4222-8222-222222222222"})).statusCode,202);
   assert.equal(pendentes.size,1);
+  assert.deepEqual(descartes,[{TIPO_IGNORADO:1},{FORA_DO_PUBLICO:1},{DUPLICADO:1}]);
   const {passos,processar} = simular();
   for (const m of pendentes.values()) assert.equal(await processar("job",m),"ENVIADO_E_REGISTRADO");
   assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
+});
+
+test("repasse Evolution enfileira escolha do #sair e mantem o filtro do piloto", async t => {
+  const app = Fastify();
+  t.after(() => app.close());
+  const encaminhadas: MensagemRecebida[] = [];
+  const atendente = { usuarioId:"11111111-1111-4111-8111-111111111111", nome:"Ana" };
+  const opcaoId = prepararListaSaida([atendente]).lista.opcoes[0]!.id;
+  registrarWebhookConversa(app, () => ({ numeros:new Set([telefone]), token:"fixture", adaptador,
+    registrarDescartes:async () => {},
+    enfileirar:async (_id,m) => { encaminhadas.push(m); return true; } }));
+
+  const enviar = (id: string, destino = telefone) => app.inject({
+    method:"POST",url:rotaConversa,headers,payload:{...payload,data:{...payload.data,
+      key:{...payload.data.key,id:"clique",remoteJid:destino + "@s.whatsapp.net"},
+      message:{listResponseMessage:{title:"Ana",singleSelectReply:{selectedRowId:id}}},
+    }},
+  });
+  assert.equal((await enviar("outra-lista:1")).statusCode,202);
+  assert.equal((await enviar(opcaoId,"5511999990002")).statusCode,202);
+  assert.equal(encaminhadas.length,0);
+  assert.equal((await enviar(opcaoId)).statusCode,202);
+  assert.deepEqual(encaminhadas.map(m=>m.conteudo),[
+    {tipo:"clique",origem:"lista",opcaoId,rotulo:"Ana"},
+  ]);
 });
 
 test("saida Outros responde pela triagem sem expor a ferramenta de transferencia", async () => {
   const {passos,processar} = simular("fallback");
   const decisoes: string[] = [];
   assert.equal(await processar("job",mensagem!,d=>decisoes.push(d)),"ENVIADO_E_REGISTRADO");
-  assert.deepEqual(decisoes,["ROUTER_OUTRO","CAMINHO_TRIAGEM_SEM_FERRAMENTA"]);
+  assert.deepEqual(decisoes,["ROUTER_OUTRO","CAMINHO_TRIAGEM_SEM_FERRAMENTA",
+    "ENVIO_ACEITO_PELO_PROVEDOR","REGISTRO_CONCLUIDO_NO_CRM"]);
   assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
+});
+
+test("lote Meta contabiliza itens ignorados mesmo quando tem texto elegivel", async t => {
+  const app = Fastify();
+  t.after(() => app.close());
+  const descartes: Descartes[] = [];
+  const recebidas: string[] = [];
+  registrarWebhookConversa(app,()=>({numeros:new Set([telefone]),token:"fixture",adaptador:new EntradaMeta("canal"),
+    registrarDescartes:async d=>{descartes.push(d);},
+    enfileirar:async (_id,m)=>{recebidas.push(m.mensagemId);return true;},
+  }));
+  const r = await app.inject({method:"POST",url:rotaConversa,headers,payload:{
+    object:"whatsapp_business_account",entry:[{changes:[{field:"messages",value:{
+      metadata:{phone_number_id:"canal"},messages:[
+        {id:"m1",from:telefone,type:"text",text:{body:"oi"}},
+        {id:"m2",from:telefone,type:"unsupported"},
+        {id:"m3",from:telefone,type:"unsupported"},
+      ],
+    }}]}],
+  }});
+  assert.equal(r.statusCode,202);
+  assert.deepEqual(recebidas,["m1"]);
+  assert.deepEqual(descartes,[{TIPO_IGNORADO:2}]);
 });
 
 test("triagem transfere por escolha ou rodizio; nao confirma sem retorno do CRM nem troca lista por rodizio", async () => {
@@ -170,7 +236,8 @@ test("lista sem atendente so envia aviso quando configurado no CRM", async () =>
     assert.equal(await processar("job",mensagem!,d=>decisoes.push(d)),
       comAviso ? "SEM_ATENDENTE_COM_AVISO" : "SEM_ATENDENTE_SEM_AVISO_CONFIGURADO");
     assert.deepEqual(decisoes,["ROUTER_TRIAGEM_OU_TRANSFERENCIA","CAMINHO_TRIAGEM",
-      "FERRAMENTA_TRANSFERENCIA_ACIONADA","TRANSFERENCIA_POR_LISTA","LISTA_SEM_ATENDENTES_ELEGIVEIS"]);
+      "FERRAMENTA_TRANSFERENCIA_ACIONADA","TRANSFERENCIA_POR_LISTA","LISTA_SEM_ATENDENTES_ELEGIVEIS",
+      ...(comAviso ? ["ENVIO_ACEITO_PELO_PROVEDOR","REGISTRO_CONCLUIDO_NO_CRM"] : [])]);
     assert.equal(passos.includes("canal"),comAviso);
     assert.equal(passos.includes("registro"),comAviso);
   }
@@ -200,5 +267,19 @@ test("nao envia se a equipe assumiu ou a reserva existe; aceite com CRM indispon
     const {passos,processar} = simular(opcao);
     await assert.rejects(processar("job",mensagem!),new RegExp(codigo));
     assert.equal(passos.filter(p=>p==="canal").length,envios);
+  }
+});
+
+test("o painel diferencia falha do provedor de falha no registro depois do aceite", async () => {
+  for (const [opcao,codigo,aceite] of [
+    ["provedor indisponivel","PROVEDOR_TEXTO_HTTP_400",false],
+    ["registro indisponivel","ENVIADO_REGISTRO_CRM_PENDENTE",true],
+  ] as const) {
+    const {passos,processar} = simular(opcao);
+    const decisoes: string[] = [];
+    await assert.rejects(processar("job",mensagem!,d=>decisoes.push(d)),new RegExp(codigo));
+    assert.equal(decisoes.includes("ENVIO_ACEITO_PELO_PROVEDOR"),aceite);
+    assert.equal(passos.includes("registro"),aceite);
+    assert.ok(!decisoes.includes("REGISTRO_CONCLUIDO_NO_CRM"));
   }
 });

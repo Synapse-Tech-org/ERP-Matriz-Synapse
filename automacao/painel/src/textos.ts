@@ -54,6 +54,7 @@ export const t = {
     new: "Na fila",
     waiting: "Aguardando",
     canceled: "Cancelada",
+    discarded: "Descartada",
     unknown: "Desconhecida",
   } as Record<string, string>,
   erros: {

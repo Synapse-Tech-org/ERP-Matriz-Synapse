@@ -2,13 +2,16 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { AdaptadorEntrada, MensagemRecebida } from "./entrada.js";
 import { prefixoOpcaoAtendente } from "./agente/opcoes-transferencia.js";
+import { PREFIXO_ESCOLHA_SAIDA } from "./agente/lista-saida.js";
+import type { Descartes, MotivoDescarte } from "./descartes.js";
 
 export const rotaConversa = "/internal/v1/conversa/eventos";
 export interface EntradaConversa {
   token: string;
   adaptador: AdaptadorEntrada;
   numeros: ReadonlySet<string>;
-  enfileirar(id: string, mensagem: MensagemRecebida): Promise<unknown>;
+  enfileirar(id: string, mensagem: MensagemRecebida): Promise<boolean>;
+  registrarDescartes(descartes: Descartes): Promise<void>;
 }
 
 // O CRM pode reenviar o lote ou reagrupar mensagens. A identidade e por mensagem,
@@ -32,12 +35,27 @@ export function registrarWebhookConversa(app: FastifyInstance, obter: () => Entr
     const evento = req.headers["x-synapse-evento-id"];
     if (typeof evento !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(evento))
       return reply.code(400).send({ codigo: "EVENTO_ID_INVALIDO" });
-    for (const m of entrada.adaptador.normalizar(req.body)) {
-      const cliqueAtendente = m.conteudo.tipo==="clique" && m.conteudo.origem==="lista" &&
-        m.conteudo.opcaoId.startsWith(prefixoOpcaoAtendente);
-      if (!entrada.numeros.has(m.telefone) || (m.conteudo.tipo!=="texto" && !cliqueAtendente)) continue;
-      try { await entrada.enfileirar(idConversa(m), m); }
-      catch { return reply.code(503).send({ codigo: "FILA_CONVERSA_INDISPONIVEL" }); }
+    const descartes: Descartes = {};
+    const descartar = (motivo: MotivoDescarte) => { descartes[motivo] = (descartes[motivo] ?? 0) + 1; };
+    try {
+      const mensagens = entrada.adaptador.normalizar(req.body, () => descartar("TIPO_IGNORADO"));
+      if (!mensagens.length && !descartes.TIPO_IGNORADO) descartar("TIPO_IGNORADO");
+      for (const m of mensagens) {
+        const conteudo = m.conteudo;
+        // O executor valida a assinatura da escolha normal ou a pendencia do #sair.
+        const cliqueAtendente = conteudo.tipo==="clique" && conteudo.origem==="lista" &&
+          (conteudo.opcaoId.startsWith(prefixoOpcaoAtendente) || conteudo.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA));
+        if (!entrada.numeros.has(m.telefone)) descartar("FORA_DO_PUBLICO");
+        else if (conteudo.tipo!=="texto" && !cliqueAtendente) descartar("TIPO_IGNORADO");
+        else if (!await entrada.enfileirar(idConversa(m), m)) descartar("DUPLICADO");
+      }
+    } catch {
+      return reply.code(503).send({ codigo: "FILA_CONVERSA_INDISPONIVEL" });
+    } finally {
+      if (Object.keys(descartes).length) {
+        try { await entrada.registrarDescartes(descartes); }
+        catch { req.log.warn({ codigo:"DESCARTES_NAO_PERSISTIDOS", descartes }); }
+      }
     }
     return reply.code(202).send();
   });

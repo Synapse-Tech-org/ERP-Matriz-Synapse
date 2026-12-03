@@ -28,7 +28,8 @@ function montar(falharEnvio = false) {
   };
   const turno = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"interno"},{
     pendencias,
-    memoria:{historico:async()=>[],registrarTurno:async()=>{throw new Error("Nao deve usar IA");}},
+    memoria:{historico:async()=>[],registrarTurno:async()=>{throw new Error("Nao deve usar IA");},
+      resetar:async()=>{throw new Error("#sair usa a limpeza do ciclo, nao o reset");}},
     modelos:{modeloRouter:"router",modeloInstitucional:"inst",modeloTriagem:"triagem"},
     agente:{canal:{enviar:async()=>{throw new Error("Nao deve enviar texto sem aviso");}},
       prompts:{listarPrompts:async()=>[]},modelo:{responderComBanco:async()=>{throw new Error("Nao deve usar IA");}}},

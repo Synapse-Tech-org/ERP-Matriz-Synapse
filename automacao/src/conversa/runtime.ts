@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { PgBoss } from "pg-boss";
 import { carregarRestricaoNumeros } from "../compartilhado/restricao-numeros.js";
@@ -16,6 +17,7 @@ import type { EntradaConversa } from "./webhook.js";
 import { diagnosticoHttpConversa } from "./diagnostico-http.js";
 import type { DecisaoConversa } from "./decisoes.js";
 import { PendenciasAtendentePostgres } from "./agente/pendencia-atendente.js";
+import type { Descartes } from "./descartes.js";
 
 const fila = "conversa-agente-texto";
 
@@ -50,6 +52,13 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     pendencias:new PendenciasAtendentePostgres(pool),
     listas:canalLista(canal,new HttpJson(10000),numeros) });
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
+  async function registrarDescartes(descartes: Descartes) {
+    // Um registro por repasse, sem guardar telefone, texto ou identidade da mensagem.
+    await pool.query(`INSERT INTO automacao_infra.followup_rodada
+      (id,fluxo,status,finalizado_em,resultados)
+      VALUES ($1,'conversa-agente','discarded',now(),$2)`,
+      [randomUUID(), JSON.stringify({ descartes })]);
+  }
   async function fechar() {
     try { await boss.stop({ graceful: true, timeout: 85000 }); }
     finally { await pool.end(); }
@@ -61,7 +70,12 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
       for (const { id, data } of jobs) {
         // A chave primaria do painel continua protegendo depois da limpeza dos jobs.
         const nova = await pool.query("INSERT INTO automacao_infra.followup_rodada(id,fluxo) VALUES($1,'conversa-agente') ON CONFLICT DO NOTHING RETURNING id", [id]);
-        if (!nova.rowCount) continue;
+        if (!nova.rowCount) {
+          // Protege tambem quando a primeira execucao termina entre a consulta e o envio a fila.
+          try { await registrarDescartes({ DUPLICADO:1 }); }
+          catch { avisar("DESCARTE_DUPLICADO_NAO_PERSISTIDO"); }
+          continue;
+        }
         let status = "success", motivo: string;
         const decisoes: DecisaoConversa[] = [];
         try {
@@ -74,8 +88,12 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
         if (status === "error") throw new Error(motivo);
       }
     });
-    const entrada: EntradaConversa = { token, numeros, adaptador: criarAdaptadorEntrada(canal),
-      enfileirar: (id, mensagem) => boss.send(fila, mensagem, { id }) };
+    const entrada: EntradaConversa = { token, numeros, adaptador: criarAdaptadorEntrada(canal), registrarDescartes,
+      async enfileirar(id, mensagem) {
+        // O historico tambem reconhece duplicatas depois que o job original sai da fila.
+        const anterior = await pool.query("SELECT 1 FROM automacao_infra.followup_rodada WHERE id=$1", [id]);
+        return !anterior.rowCount && (await boss.send(fila, mensagem, { id })) !== null;
+      } };
     return { entrada, fechar };
   } catch (e) { await fechar(); throw e; }
 }

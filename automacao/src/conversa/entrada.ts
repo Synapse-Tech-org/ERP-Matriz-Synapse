@@ -15,5 +15,5 @@ export interface MensagemRecebida {
 
 export interface AdaptadorEntrada {
   // A Meta pode trazer varias mensagens no mesmo evento.
-  normalizar(payload: unknown): MensagemRecebida[];
+  normalizar(payload: unknown, registrarIgnorado?: () => void): MensagemRecebida[];
 }

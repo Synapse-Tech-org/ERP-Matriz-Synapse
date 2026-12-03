@@ -12,6 +12,7 @@ import { aplicarMigracoes } from "./migracoes.js";
 import { lerEtapas } from "./etapas.js";
 import { motivoSeguro } from "./diagnostico-followup.js";
 import { lerDecisoesConversa } from "../conversa/decisoes.js";
+import { lerDescartes } from "../conversa/descartes.js";
 
 export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
   private readonly pool: Pool;
@@ -182,6 +183,9 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
       return { id, fluxoId:"conversa-agente", fluxoNome:"Conversa IA", status:r.status, modo:"webhook",
         iniciadoEm:r.iniciado_em.toISOString(), finalizadoEm:r.finalizado_em?.toISOString() ?? null, detalhesDisponiveis:true,
         etapas:[
+          ...lerDescartes(r.resultados?.descartes).map(({motivo,quantidade}) => ({
+            nome:motivo+" ("+quantidade+")", status:"sucesso" as const, tentativas:1, duracaoMs:0,
+          })),
           ...lerDecisoesConversa(r.resultados?.decisoes).map(nome => ({
             nome, status:"sucesso" as const, tentativas:1, duracaoMs:0,
           })),
