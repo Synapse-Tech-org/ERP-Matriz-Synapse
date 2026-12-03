@@ -29,7 +29,8 @@ export function canalLista(config:ConfiguracaoProvedor, http:TransporteJson, num
     if (config.tipo==="evolution") {
       const r = objeto(await http.chamar(config.base+"/message/sendList/"+instancia,{apikey:config.token},
         {number:telefone,title:titulo,description:texto,buttonText:botao,footerText:"",
-          sections:[{title:titulo,rows:rows.map(({id,...row})=>({...row,rowId:id}))}]}));
+          // Na Evolution, a descricao da opcao e opcional, mas nao pode ser vazia.
+          sections:[{title:titulo,rows:rows.map(({id,title})=>({title,rowId:id}))}]}));
       const key = objeto(r.key);
       if (key.fromMe!==true) throw new Error("EVOLUTION_SEM_COMPROVANTE");
       return textoObrigatorio(key.id);

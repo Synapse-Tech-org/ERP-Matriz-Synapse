@@ -23,7 +23,10 @@ test("lista usa operacao e ID de opcao de cada provedor, sem enviar fora da list
       }
       if (config.tipo==="evolution") {
         assert.equal(url,base+"/message/sendList/hml");
-        assert.match(JSON.stringify(corpo),/"rowId":"op1"/);
+        assert.deepEqual(corpo,{
+          number:telefone,title:"Atendentes",description:"Escolha",buttonText:"Ver",footerText:"",
+          sections:[{title:"Atendentes",rows:[{title:"Ana",rowId:"op1"}]}],
+        });
         return {key:{fromMe:true,id:"evolution"}};
       }
       assert.ok(url.endsWith("/send-option-list"));
