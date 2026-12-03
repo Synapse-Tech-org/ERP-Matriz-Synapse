@@ -49,6 +49,8 @@ import { cn, iniciaisDoNome } from "@/lib/utils";
 import { GraficoKpi, type CampoSerie } from "./grafico-kpi";
 import { BuscaDoDashboard } from "./busca-do-dashboard";
 import { CentralDeAvisos } from "@/components/notificacoes/central-de-avisos";
+import { KpisDeLigacoesDoDashboard } from "@/components/telefonia/kpis-ligacoes-dashboard";
+import { FLAG_TELEFONIA } from "@/lib/telefonia/use-telefonia";
 import estilosV2 from "./dashboard-v2.module.css";
 import { IconeFrontendV2 } from "@/components/shell/icone-frontend-v2";
 
@@ -167,6 +169,7 @@ export function PaginaDashboard() {
   const textos = catalogo.dashboard;
   const funcionalidades = useFuncionalidadesHabilitadas();
   const layoutV2 = funcionalidades.data?.includes("dashboard_layout_v2") ?? false;
+  const telefoniaLigada = funcionalidades.data?.includes(FLAG_TELEFONIA) === true;
   const telaEstreita = useTelaEstreita();
   const anoAtual = new Date().getFullYear();
   const [ano, setAno] = useState(anoAtual);
@@ -485,6 +488,7 @@ export function PaginaDashboard() {
           telaEstreita={telaEstreita}
           atualizadoEm={consulta.dataUpdatedAt ?? 0}
           layoutV2={layoutV2}
+          telefoniaLigada={telefoniaLigada}
         />
       )}
       </div>
@@ -607,12 +611,14 @@ function ConteudoDashboard({
   telaEstreita,
   atualizadoEm,
   layoutV2,
+  telefoniaLigada,
 }: {
   dados: VisaoGeralDashboard;
   modo: ModoDashboard;
   telaEstreita: boolean;
   atualizadoEm: number;
   layoutV2: boolean;
+  telefoniaLigada: boolean;
 }) {
   const textos = useTextos().dashboard;
   const duracao = dados.tempoMedioAtendimento.segundos;
@@ -678,6 +684,8 @@ function ConteudoDashboard({
           campoSerie="tempoMedioSegundos"
           layoutV2={layoutV2}
         />
+        {/* Mockup (DashboardV2.dc.html:543-548): depois de "Duração média", antes de "Vendas fechadas". */}
+        {layoutV2 && telefoniaLigada && <KpisDeLigacoesDoDashboard filtro={dados.periodo} />}
         <Kpi
           titulo={textos.kpis.vendas}
           valor={numero(dados.vendasFechadas.noPeriodo)}
