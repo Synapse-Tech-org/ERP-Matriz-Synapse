@@ -15,6 +15,7 @@ import {
 } from "@/lib/gestao/configuracoes-gerais";
 
 import { CampoComSalvar, LinhaConfiguracao, LinhaInterruptor, SecaoConfiguracoes } from "./campos-configuracoes-gerais";
+import { SecaoLigacoesEGravacao } from "./secao-ligacoes-gravacao";
 import type { TextosGestao } from "./apoio";
 
 type Textos = TextosGestao["configuracoesGerais"];
@@ -23,7 +24,14 @@ type Textos = TextosGestao["configuracoesGerais"];
  * Gestão › Configurações gerais. Cada linha edita uma chave de `configuracao_automacao` pelo CRUD já
  * existente; a chave que não existe na instância simplesmente não aparece (nada de controle fantasma).
  */
-export function AbaConfiguracoesGerais({ textos, editavel }: { textos: TextosGestao; editavel: boolean }) {
+export function AbaConfiguracoesGerais({ textos, editavel, telefonia }: {
+  textos: TextosGestao; editavel: boolean;
+  /**
+   * Só vem com a flag `telefonia` ligada (decidida pela página, que já lê as funcionalidades).
+   * `onAbrirPerfis`: "Quem pode ouvir e baixar" abre Perfis de acesso no módulo Telefonia.
+   */
+  telefonia?: { onAbrirPerfis: () => void };
+}) {
   const t = textos.configuracoesGerais;
   const parametros = useConfiguracaoAutomacao();
   if (parametros.isLoading) return <p className="text-sm text-muted-foreground">{textos.carregando}</p>;
@@ -51,6 +59,7 @@ export function AbaConfiguracoesGerais({ textos, editavel }: { textos: TextosGes
         <p role="status" className="rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground xl:col-span-2">{t.somenteLeitura}</p>
       )}
 
+      <div className="grid min-w-0 gap-5">
       <SecaoConfiguracoes icone={MessagesSquare} titulo={t.secoes.atendimentos}>
         {fim && (
           <LinhaInterruptor parametro={fim} titulo={t.fimExpediente.titulo} descricao={t.fimExpediente.descricao} editavel={editavel} textos={t}>
@@ -78,6 +87,9 @@ export function AbaConfiguracoesGerais({ textos, editavel }: { textos: TextosGes
           )} />
         )}
       </SecaoConfiguracoes>
+      {/* Atrás da flag `telefonia`: sem ela, a aba fica idêntica à de antes do E236. */}
+      {telefonia && <SecaoLigacoesEGravacao editavel={editavel} onAbrirPerfis={telefonia.onAbrirPerfis} />}
+      </div>
 
       <div className="grid min-w-0 gap-5">
         <Expediente porChave={porChave} editavel={editavel} textos={t} />

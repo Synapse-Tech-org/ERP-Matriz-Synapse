@@ -115,6 +115,8 @@ const glifos = {
   "lock-line": "\ueece",
   "play-fill": "\uf00a",
   "pause-fill": "\uefd7",
+  "pause-circle-line": "\uefd6",
+  "headphone-fill": "\uee04",
   "arrow-right-s-line": "\uea6e",
   "arrow-left-s-line": "\uea64",
   "arrow-up-s-line": "\uea78",

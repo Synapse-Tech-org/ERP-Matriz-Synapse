@@ -14,8 +14,10 @@ import type { TextosGestao } from "./apoio";
 type Textos = TextosGestao["configuracoesGerais"];
 
 /** Cartão de uma seção: cabeçalho com ícone e as linhas de configuração separadas por divisórias. */
-export function SecaoConfiguracoes({ icone: Icone, titulo, descricao, children }: {
-  icone: ComponentType<{ className?: string; "aria-hidden"?: boolean }>; titulo: string; descricao?: string; children: ReactNode;
+export function SecaoConfiguracoes({ icone: Icone, titulo, descricao, selos, children }: {
+  icone: ComponentType<{ className?: string; "aria-hidden"?: boolean }>; titulo: string; descricao?: string;
+  /** Selos ao lado do título (ex.: "Novo", "Não salvo · demonstração"). */
+  selos?: ReactNode; children: ReactNode;
 }) {
   return (
     <section className="min-w-0 rounded-2xl border bg-card shadow-xs" data-slot="configuracoes-gerais-secao">
@@ -24,7 +26,12 @@ export function SecaoConfiguracoes({ icone: Icone, titulo, descricao, children }
           <Icone className="size-4" aria-hidden />
         </span>
         <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold leading-9">{titulo}</h2>
+          {selos ? (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h2 className="text-[15px] font-semibold leading-9">{titulo}</h2>
+              {selos}
+            </div>
+          ) : <h2 className="text-[15px] font-semibold leading-9">{titulo}</h2>}
           {descricao && <p className="-mt-1 text-[13px] leading-relaxed text-muted-foreground">{descricao}</p>}
         </div>
       </header>

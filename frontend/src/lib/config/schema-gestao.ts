@@ -16,6 +16,10 @@ const MODULOS_PADRAO: Record<string, { rotulo: string; descricao: string }> = {
     "rotulo": "Chat interno",
     "descricao": "Conversas internas da equipe"
   },
+  "telefonia": {
+    "rotulo": "Telefonia",
+    "descricao": "Ligações, ramais e gravações"
+  },
   "contatos": {
     "rotulo": "Contatos e leads",
     "descricao": "Ficha e dados dos contatos"
