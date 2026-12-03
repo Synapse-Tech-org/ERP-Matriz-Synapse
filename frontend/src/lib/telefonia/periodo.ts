@@ -5,7 +5,14 @@ import type { UnidadeDaSerie } from "./tipos";
  * corridas terminando hoje, não "semana" e "mês" de calendário (divergência registrada no E236).
  */
 export type PeriodoPredefinido = "hoje" | "7d" | "30d" | "ano";
-export type Periodo = { tipo: PeriodoPredefinido } | { tipo: "intervalo"; de: string; ate: string };
+/** O que o seletor da tela Telefonia e a URL sabem expressar. */
+export type PeriodoDaTela = { tipo: PeriodoPredefinido } | { tipo: "intervalo"; de: string; ate: string };
+/**
+ * O que a porta aceita (contrato provisório). `meses` existe para o Dashboard, cujo filtro permite
+ * meses salteados: cada mês é uma janela e o que não foi marcado fica de fora, como no backend
+ * (FiltroTemporalDashboard.java:101-103 e DashboardVisaoGeralRepositorioJdbc.java:738-747).
+ */
+export type Periodo = PeriodoDaTela | { tipo: "meses"; ano: number; meses: readonly number[] };
 
 export const PERIODOS_PREDEFINIDOS: readonly PeriodoPredefinido[] = ["hoje", "7d", "30d", "ano"];
 
@@ -39,7 +46,7 @@ export interface JanelaDoPeriodo {
   ate: string;
 }
 
-export function janelaDoPeriodo(periodo: Periodo, hoje: Date): JanelaDoPeriodo {
+export function janelaDoPeriodo(periodo: PeriodoDaTela, hoje: Date): JanelaDoPeriodo {
   const fim = isoLocal(hoje);
   switch (periodo.tipo) {
     case "hoje":
@@ -55,22 +62,40 @@ export function janelaDoPeriodo(periodo: Periodo, hoje: Date): JanelaDoPeriodo {
   }
 }
 
+function mesesOrdenados(meses: readonly number[]): number[] {
+  return [...new Set(meses)].sort((a, b) => a - b);
+}
+
+/**
+ * Janelas disjuntas do período, em ordem. Só a lista de meses tem mais de uma; nela o mês corrente
+ * para em hoje e mês futuro não gera janela, então a lista pode vir vazia.
+ */
+export function janelasDoPeriodo(periodo: Periodo, hoje: Date): JanelaDoPeriodo[] {
+  if (periodo.tipo !== "meses") return [janelaDoPeriodo(periodo, hoje)];
+  const limite = isoLocal(hoje);
+  return mesesOrdenados(periodo.meses)
+    .map((mes) => ({ de: isoLocal(new Date(periodo.ano, mes - 1, 1)), ate: isoLocal(new Date(periodo.ano, mes, 0)) }))
+    .filter(({ de }) => de <= limite)
+    .map(({ de, ate }) => ({ de, ate: ate < limite ? ate : limite }));
+}
+
 export function unidadeDoPeriodo(periodo: Periodo, hoje: Date): UnidadeDaSerie {
   if (periodo.tipo === "hoje") return "hora";
   if (periodo.tipo === "ano") return "mes";
-  const { de, ate } = janelaDoPeriodo(periodo, hoje);
-  return diasNoIntervalo(de, ate) > LIMITE_DE_DIAS_POR_DIA ? "mes" : "dia";
+  const dias = janelasDoPeriodo(periodo, hoje).reduce((total, { de, ate }) => total + diasNoIntervalo(de, ate), 0);
+  return dias > LIMITE_DE_DIAS_POR_DIA ? "mes" : "dia";
 }
 
 /** Chave estável para o cache do TanStack Query. */
 export function chaveDoPeriodo(periodo: Periodo): string {
+  if (periodo.tipo === "meses") return `meses:${periodo.ano}:${mesesOrdenados(periodo.meses).join(",")}`;
   return periodo.tipo === "intervalo" ? `intervalo:${periodo.de}:${periodo.ate}` : periodo.tipo;
 }
 
 const INTERVALO_NA_URL = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/;
 
 /** Lê `?periodo=` da URL; qualquer valor inválido cai em "hoje". */
-export function periodoDaUrl(valor: string | null): Periodo {
+export function periodoDaUrl(valor: string | null): PeriodoDaTela {
   if (!valor) return { tipo: "hoje" };
   if ((PERIODOS_PREDEFINIDOS as readonly string[]).includes(valor)) return { tipo: valor as PeriodoPredefinido };
   const intervalo = INTERVALO_NA_URL.exec(valor);
@@ -80,7 +105,7 @@ export function periodoDaUrl(valor: string | null): Periodo {
   return de <= ate ? { tipo: "intervalo", de, ate } : { tipo: "intervalo", de: ate, ate: de };
 }
 
-export function periodoParaUrl(periodo: Periodo): string | null {
+export function periodoParaUrl(periodo: PeriodoDaTela): string | null {
   if (periodo.tipo === "hoje") return null;
   return periodo.tipo === "intervalo" ? `${periodo.de}_${periodo.ate}` : periodo.tipo;
 }

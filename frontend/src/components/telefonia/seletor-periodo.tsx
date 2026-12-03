@@ -8,7 +8,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { IconeFrontendV2 } from "@/components/shell/icone-frontend-v2";
 import { useTelaEstreita } from "@/lib/navegacao/tela-estreita";
-import { isoLocal, paraDataLocal, PERIODOS_PREDEFINIDOS, type Periodo, type PeriodoPredefinido } from "@/lib/telefonia/periodo";
+import { isoLocal, paraDataLocal, PERIODOS_PREDEFINIDOS, type PeriodoDaTela, type PeriodoPredefinido } from "@/lib/telefonia/periodo";
 
 import { estilos, preencher, useTextosTelefonia } from "./apoio";
 
@@ -18,7 +18,7 @@ export function formatarDataCurta(iso: string): string {
   return DATA_CURTA.format(paraDataLocal(iso)).replace(".", "");
 }
 
-type Props = { periodo: Periodo; hoje: Date; onChange: (periodo: Periodo) => void };
+type Props = { periodo: PeriodoDaTela; hoje: Date; onChange: (periodo: PeriodoDaTela) => void };
 
 export function SeletorDePeriodo({ periodo, hoje, onChange }: Props) {
   const textos = useTextosTelefonia().periodo;

@@ -14,7 +14,7 @@ import {
   type FiltroDeStatus,
 } from "@/lib/telefonia/calculos";
 import { formatarDuracao, formatarHora, formatarNumero } from "@/lib/telefonia/formatacao";
-import type { Periodo } from "@/lib/telefonia/periodo";
+import type { PeriodoDaTela } from "@/lib/telefonia/periodo";
 import type { FonteDeTelefonia } from "@/lib/telefonia/porta";
 import type { Chamada } from "@/lib/telefonia/tipos";
 import { useChamadasDaTelefonia } from "@/lib/telefonia/use-telefonia";
@@ -26,7 +26,7 @@ import { PlayerDeGravacao } from "./player-gravacao";
 
 type Props = {
   fonte: FonteDeTelefonia;
-  periodo: Periodo;
+  periodo: PeriodoDaTela;
   hoje: Date;
   canal: FiltroDeCanal;
   status: FiltroDeStatus;

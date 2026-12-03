@@ -4,8 +4,9 @@
  * carregado por `import()` dinâmico (porta.ts) com a flag `telefonia` ligada — fica fora do bundle
  * principal. Nenhuma chamada de rede.
  */
+import { CONFIGURACAO_DE_GRAVACAO_PADRAO, modoNoCanal } from "./gravacao";
 import type { FonteDeTelefonia } from "./porta";
-import { isoLocal, janelaDoPeriodo, paraDataLocal, somarDias, unidadeDoPeriodo, type Periodo } from "./periodo";
+import { isoLocal, janelasDoPeriodo, paraDataLocal, somarDias, unidadeDoPeriodo, type Periodo } from "./periodo";
 import type {
   Agora,
   Canal,
@@ -234,10 +235,11 @@ function serieDoPeriodo(periodo: Periodo, hoje: Date): SerieDeLigacoes {
       })),
     };
   }
-  const { de, ate } = janelaDoPeriodo(periodo, hoje);
   const dias: PontoDaSerie[] = [];
-  for (let data = paraDataLocal(de); isoLocal(data) <= ate; data = somarDias(data, 1)) {
-    dias.push({ inicio: isoLocal(data), ...valoresDoDia(data) });
+  for (const { de, ate } of janelasDoPeriodo(periodo, hoje)) {
+    for (let data = paraDataLocal(de); isoLocal(data) <= ate; data = somarDias(data, 1)) {
+      dias.push({ inicio: isoLocal(data), ...valoresDoDia(data) });
+    }
   }
   if (unidade === "dia") return { unidade, pontos: dias };
   const meses = new Map<string, PontoDaSerie>();
@@ -361,14 +363,16 @@ function chamadaDa(linha: LinhaDeChamada, referencia: Date): Chamada {
 
 /** Os horários da demonstração ficam no último dia da janela, nunca no futuro. */
 function referenciaDaJanela(periodo: Periodo, agora: Date): Date {
-  const { ate } = janelaDoPeriodo(periodo, agora);
-  if (ate >= isoLocal(agora)) return agora;
+  const ate = janelasDoPeriodo(periodo, agora).at(-1)?.ate;
+  if (!ate || ate >= isoLocal(agora)) return agora;
   const fim = paraDataLocal(ate);
   return new Date(fim.getFullYear(), fim.getMonth(), fim.getDate(), 16, 50);
 }
 
 export function criarFonteDeDemonstracao(relogio: () => Date = () => new Date()): FonteDeTelefonia {
   let emissoes = 0;
+  // Regras da Gestão só nesta aba (o endpoint de configurações não aceita chave nova; E236 §7).
+  let gravacao = CONFIGURACAO_DE_GRAVACAO_PADRAO;
   return {
     modo: "demonstracao",
     simulaReproducao: true,
@@ -432,12 +436,13 @@ export function criarFonteDeDemonstracao(relogio: () => Date = () => new Date())
       };
     },
     async listarChamadas(periodo, hoje): Promise<ListaDeChamadas> {
+      const janelas = janelasDoPeriodo(periodo, hoje);
+      if (janelas.length === 0) return { itens: [], total: 0 };
       const referencia = referenciaDaJanela(periodo, relogio());
       const escala = escalaDaSerie(serieDoPeriodo(periodo, hoje));
-      const { de, ate } = janelaDoPeriodo(periodo, hoje);
       const daSessao = ligacoesDaSessao.filter((chamada) => {
         const dia = isoLocal(new Date(chamada.inicio));
-        return dia >= de && dia <= ate;
+        return janelas.some(({ de, ate }) => dia >= de && dia <= ate);
       });
       return {
         itens: [...daSessao, ...CHAMADAS.map((linha) => chamadaDa(linha, referencia))],
@@ -476,7 +481,15 @@ export function criarFonteDeDemonstracao(relogio: () => Date = () => new Date())
       };
     },
     async obterSoftphone() {
-      return { ramal: MEU_RAMAL, modoDeGravacao: "livre" };
+      // A demonstração sempre sai pela linha fixa (registrarLigacaoDaSessao): vale a regra do fixo.
+      return { ramal: MEU_RAMAL, modoDeGravacao: modoNoCanal(gravacao, "fixo") };
+    },
+    async obterConfiguracaoDeGravacao() {
+      return { ...gravacao, canais: { ...gravacao.canais } };
+    },
+    async salvarConfiguracaoDeGravacao(configuracao) {
+      gravacao = { ...configuracao, canais: { ...configuracao.canais } };
+      return { configuracao: { ...gravacao, canais: { ...gravacao.canais } }, persistida: false };
     },
     async listarEquipe() {
       return [...EQUIPE_DA_DEMONSTRACAO];

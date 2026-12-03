@@ -132,9 +132,11 @@ export function JanelaDeLigacao() {
   useEffect(() => {
     if (controle.data && controleNaStore !== controle.data) definirControle(controle.data);
   }, [controle.data, controleNaStore, definirControle]);
+  // A regra da Gestão vale da próxima ligação em diante: nunca troca o modo com alguém na linha.
+  const emChamada = chamada !== null;
   useEffect(() => {
-    if (softphone.data) definirModoDeGravacao(softphone.data.modoDeGravacao);
-  }, [softphone.data, definirModoDeGravacao]);
+    if (softphone.data && !emChamada) definirModoDeGravacao(softphone.data.modoDeGravacao);
+  }, [softphone.data, emChamada, definirModoDeGravacao]);
   // Ligação encerrada: o log de Chamadas e os Recentes buscam de novo (na demonstração, a ligação
   // da sessão entra nas duas listas).
   useEffect(() => {

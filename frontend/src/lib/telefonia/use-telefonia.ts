@@ -1,13 +1,13 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useFuncionalidadesHabilitadas } from "@/lib/config/use-funcionalidades";
 
 import { chaveDoPeriodo, isoLocal, type Periodo } from "./periodo";
 import { carregarFonteDeTelefonia, type FonteDeTelefonia } from "./porta";
-import type { AlvoDaLigacao } from "./tipos";
+import type { AlvoDaLigacao, ConfiguracaoDeGravacao } from "./tipos";
 
 /** Flag por instância (tabela `feature_flag`). Ausente = desligada: nada da Telefonia aparece. */
 export const FLAG_TELEFONIA = "telefonia";
@@ -30,6 +30,7 @@ export const CHAVES_TELEFONIA = {
   agora: ["telefonia", "agora"] as const,
   conexao: ["telefonia", "conexao"] as const,
   softphone: ["telefonia", "softphone"] as const,
+  gravacao: ["telefonia", "gravacao"] as const,
   equipe: ["telefonia", "equipe"] as const,
   recentes: ["telefonia", "recentes"] as const,
   // O dia entra na chave: com a página aberta depois da meia-noite, "hoje" vira outro dia e o
@@ -120,6 +121,31 @@ export function useSoftphone(fonte: FonteDeTelefonia | undefined) {
     queryFn: () => (fonte as FonteDeTelefonia).obterSoftphone(),
     enabled: Boolean(fonte),
     ...SEM_REVALIDACAO,
+  });
+}
+
+/** Regras de gravação da Gestão (Configurações gerais › "Ligações e gravação"). */
+export function useConfiguracaoDeGravacao(fonte: FonteDeTelefonia | undefined) {
+  return useQuery({
+    queryKey: CHAVES_TELEFONIA.gravacao,
+    queryFn: () => (fonte as FonteDeTelefonia).obterConfiguracaoDeGravacao(),
+    enabled: Boolean(fonte),
+    ...SEM_REVALIDACAO,
+  });
+}
+
+/** Aplica as regras; o softphone busca de novo e a janela passa a usar o modo novo na próxima ligação. */
+export function useSalvarConfiguracaoDeGravacao(fonte: FonteDeTelefonia | undefined) {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: (configuracao: ConfiguracaoDeGravacao) => {
+      if (!fonte) return Promise.reject(new Error("Fonte da Telefonia indisponível"));
+      return fonte.salvarConfiguracaoDeGravacao(configuracao);
+    },
+    onSuccess: (salva) => {
+      cache.setQueryData(CHAVES_TELEFONIA.gravacao, salva.configuracao);
+      void cache.invalidateQueries({ queryKey: CHAVES_TELEFONIA.softphone });
+    },
   });
 }
 
