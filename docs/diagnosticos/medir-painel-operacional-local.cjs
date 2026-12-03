@@ -10,9 +10,10 @@ const extrair = nome => {
   return bloco[1];
 };
 const base = extrair("BASE"), agregacao = extrair("AGREGACAO");
-const filtrada = ", filtrada AS (SELECT b.id, b.lead_id, b.atendente_id, b.status, b.nome, b.empresa, b.foto_referencia, b.foto_url, b.etapa_atendimento_id, b.nao_lidas, b.atividade_em, b.espera_desde, b.pendente, b.respondido FROM base b WHERE true AND (:dono::uuid IS NULL OR b.atendente_id = :dono) AND (:etapa::uuid IS NULL OR b.etapa_atendimento_id = :etapa) AND (b.nome ILIKE :busca ESCAPE '!' OR COALESCE(b.empresa, '') ILIKE :busca ESCAPE '!')) ";
+const filtrada = ", filtrada AS (SELECT b.id, b.lead_id, b.atendente_id, b.status, b.nome, b.empresa, b.foto_referencia, b.foto_url, b.etapa_atendimento_id, b.nao_lidas, b.atividade_em, b.espera_desde, b.pendente, b.respondido, b.convite_pendente FROM base b WHERE true AND (:dono::uuid IS NULL OR b.atendente_id = :dono) AND (:etapa::uuid IS NULL OR b.etapa_atendimento_id = :etapa) AND (b.nome ILIKE :busca ESCAPE '!' OR COALESCE(b.empresa, '') ILIKE :busca ESCAPE '!')) ";
 // A fila é extraída da implementação, inclusive o enriquecimento DEPOIS do LIMIT.
-const inicioDetalhes = fonte.indexOf('String sql = baseFiltrada(filtro) +');
+const inicioDetalhes = fonte.search(/String sql = baseFiltrada\([^)]*\) \+/);
+if (inicioDetalhes < 0) throw Error('SQL da fila não localizado; não medir uma cópia desatualizada');
 const trechoDetalhes = fonte.slice(inicioDetalhes, fonte.indexOf('return jdbc.query(sql, parametros', inicioDetalhes));
 const partesDetalhes = [...trechoDetalhes.matchAll(/"""([\s\S]*?)"""|"((?:\\.|[^"\\])*)"/g)].map(m => m[1] ?? JSON.parse(`"${m[2]}"`));
 if (partesDetalhes.length !== 4 || !partesDetalhes[0].includes('pagina AS MATERIALIZED')) throw Error('Contrato SQL da fila mudou; revisar medição');
@@ -49,6 +50,7 @@ SELECT ('b2000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
 FROM generate_series(1,4000) n CROSS JOIN generate_series(1,32) m;
 ANALYZE lead; ANALYZE atendimento; ANALYZE mensagem;
 SET LOCAL ROLE synapse_app;
+SELECT set_config('app.acesso_clientes','true',true);
 `;
 let sql = fixture;
 for (const amplo of [true, false]) {
