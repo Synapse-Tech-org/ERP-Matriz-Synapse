@@ -73,6 +73,8 @@ type Props = {
   onMensagemEnviada?: () => void;
   onFalhasDeMidia?: (falhas: FalhaDeEnvioMidia[]) => void;
   podeEnviar?: boolean;
+  /** Revalidação temporária de acesso: mantém o rascunho e a captura, sem exibir ações. */
+  suspenso?: boolean;
   onRevalidarEnvio?: () => Promise<boolean>;
   bancoArquivosHabilitado?: boolean;
   /** Layout V2: atalho de mensagens rápidas e seta de envio do protótipo. */
@@ -147,6 +149,7 @@ export function Composer({
   onMensagemEnviada,
   onFalhasDeMidia,
   podeEnviar = true,
+  suspenso = false,
   onRevalidarEnvio,
   bancoArquivosHabilitado = false,
   visualV2 = false,
@@ -199,7 +202,7 @@ export function Composer({
     },
     enabled: podeUsarRapidas,
   });
-  const lead = useLead(conversa.leadId);
+  const lead = useLead(suspenso ? null : conversa.leadId);
   const [variaveisPendentes, setVariaveisPendentes] = useState<string[]>([]);
   const capacidadeDoCanal = useQuery({
     queryKey: ["config", "canal"],
@@ -332,7 +335,9 @@ export function Composer({
       observador?.disconnect();
       zona.style.removeProperty("--altura-composer");
     };
-  }, [conversa.status, janelaAberta]);
+  }, [conversa.status, janelaAberta, suspenso]);
+
+  if (suspenso) return null;
 
   if (convite?.pendente) return <BloqueioConvite convite={convite} />;
 

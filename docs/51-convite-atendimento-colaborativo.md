@@ -218,3 +218,17 @@ Em nova ocorrência, correlacione o horário do clique e o status do `POST /conv
 com `jaExistia`, `pedidoId`, tipo, estado e horário do pedido; omita tokens, conteúdo e
 dados de cliente. A correção foi reproduzida com dados sintéticos; não há captura HTTP
 do clique relatado na Estrutural em 01/12/2026. Não exige migration ou variável no Dokploy.
+
+## 9. Aceite com filtros e reconexão enquanto se escreve ou grava
+
+Ao confirmar a participação pelo snapshot autorizado, o aceite abre a fila padrão de
+Ativos. Filtros e busca da fila anterior são limpos, mas o chat continua selecionado.
+A consulta da participação não espera a atualização da lista paginada nem da ficha.
+Ativos continua vindo da API, sujeito ao recorte e à autorização existentes.
+
+Se a reconexão exigir revalidar permissões, o cabeçalho, o histórico e as ações de cliente
+ficam indisponíveis até a confirmação. O composer da conversa selecionada permanece montado
+sem expor seus controles, mantendo rascunho e gravação em memória. O bloqueio de envio é
+mantido durante a espera. Em revogação efetiva ou troca de ciclo, a captura antiga é encerrada;
+ela nunca é enviada por conta própria ou associada a outra conversa. Sem mudança em RLS,
+responsável, periodicidade das consultas ou configuração do Dokploy.
