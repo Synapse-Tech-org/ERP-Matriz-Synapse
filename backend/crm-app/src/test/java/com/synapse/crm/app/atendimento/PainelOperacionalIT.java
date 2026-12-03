@@ -112,15 +112,47 @@ class PainelOperacionalIT extends PostgresIT {
         String token = login(http, EMAIL_ANA, SENHA_ATENDENTE).accessToken();
         jdbc.update("INSERT INTO pedido_entrada_atendimento (atendimento_id,solicitante_id,tipo,status)"
                 + " VALUES (?,?,'CONVITE','PENDENTE')", compartilhado, ana);
+        String filtroPessoal = "atendenteId=" + ana + "&incluirMinhasParticipacoes=true&busca=Painel%20operacional%20IT";
+        String ativosPessoais = "/fila?recorte=ATIVOS&" + filtroPessoal;
+        assertThat(ler(token, ativosPessoais).path("itens")).isEmpty();
         assertThat(ler(token, "/fila?recorte=PENDENTES&busca=Painel%20operacional%20IT").toString())
                 .contains(compartilhado.toString(), "\"convitePendente\":true").doesNotContain(alheio.toString());
         jdbc.update("UPDATE pedido_entrada_atendimento SET status='APROVADO' WHERE atendimento_id=?", compartilhado);
         jdbc.update("INSERT INTO atendimento_participante (atendimento_id,usuario_id,origem) VALUES (?,?,'CONVITE')", compartilhado, ana);
         assertThat(ler(token, "/fila?recorte=ATIVOS&busca=Painel%20operacional%20IT").toString())
                 .contains(compartilhado.toString(), "\"convitePendente\":false").doesNotContain(alheio.toString());
+        var pessoais = ler(token, ativosPessoais).path("itens");
+        assertThat(pessoais).hasSize(1);
+        assertThat(pessoais.get(0).path("atendimentoId").asText()).isEqualTo(compartilhado.toString());
+        assertThat(pessoais.get(0).path("atendenteId").asText()).isEqualTo(bruno.toString());
+        assertThat(linha(ler(token, "?" + filtroPessoal), bruno).path("contagens").path("ativos").asLong()).isEqualTo(1);
         assertThat(linha(ler(token, "?busca=Painel%20operacional%20IT"), bruno).path("contagens").path("ativos").asLong()).isEqualTo(1);
         jdbc.update("UPDATE atendimento_participante SET saiu_em=now() WHERE atendimento_id=? AND usuario_id=?", compartilhado, ana);
         assertThat(ler(token, "/fila?busca=Painel%20operacional%20IT").toString()).doesNotContain(compartilhado.toString(),alheio.toString());
+        assertThat(ler(token, ativosPessoais).path("itens")).isEmpty();
+    }
+
+    @Test
+    void subgestorIncluiColaboracaoNosAtivosPessoais_semMudarAFilaDeResponsaveis() throws Exception {
+        UUID subgestor = usuario(EMAIL_SUBGESTOR);
+        UUID propria = ciclo("carteira do subgestor", subgestor, "EM_ATENDIMENTO");
+        UUID compartilhada = ciclo("compartilhada com o subgestor", bruno, "EM_ATENDIMENTO");
+        UUID alheia = ciclo("carteira de outro sem colaboração", ana, "EM_ATENDIMENTO");
+        jdbc.update("INSERT INTO atendimento_participante (atendimento_id,usuario_id,origem) VALUES (?,?,'CONVITE')",
+                compartilhada, subgestor);
+        String token = login(http, EMAIL_SUBGESTOR, SENHA_SUBGESTOR).accessToken();
+        String basePessoal = "&busca=Painel%20operacional%20IT&atendenteId=" + subgestor;
+        String opcaoPessoal = "&incluirMinhasParticipacoes=true";
+        assertThat(ler(token, "/fila?recorte=ATIVOS" + basePessoal).path("itens").toString())
+                .contains(propria.toString()).doesNotContain(compartilhada.toString(), alheia.toString());
+        var pessoais = ler(token, "/fila?recorte=ATIVOS" + basePessoal + opcaoPessoal).path("itens");
+        assertThat(pessoais).hasSize(2);
+        assertThat(pessoais.toString()).contains(propria.toString(), compartilhada.toString()).doesNotContain(alheia.toString());
+        var snapshot = ler(token, "?busca=Painel%20operacional%20IT");
+        assertThat(linha(snapshot, subgestor).path("contagens").path("ativos").asLong()).isEqualTo(1);
+        assertThat(linha(snapshot, bruno).path("contagens").path("ativos").asLong()).isEqualTo(1);
+        assertThat(ler(token, "/fila?recorte=ATIVOS&busca=Painel%20operacional%20IT&atendenteId=" + ana + opcaoPessoal)
+                .path("itens").toString()).contains(alheia.toString()).doesNotContain(propria.toString(), compartilhada.toString());
     }
 
     @Test

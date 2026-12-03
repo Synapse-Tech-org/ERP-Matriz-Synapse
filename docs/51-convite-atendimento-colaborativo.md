@@ -232,3 +232,19 @@ sem expor seus controles, mantendo rascunho e gravação em memória. O bloqueio
 mantido durante a espera. Em revogação efetiva ou troca de ciclo, a captura antiga é encerrada;
 ela nunca é enviada por conta própria ou associada a outra conversa. Sem mudança em RLS,
 responsável, periodicidade das consultas ou configuração do Dokploy.
+
+## 10. Ativos filtrados pelo próprio nome
+
+A lista lateral do painel operacional usava o responsável comercial como filtro exclusivo.
+Um participante já aceito podia abrir o atendimento, mas não encontrá-lo ao selecionar o
+próprio nome em Ativos, porque aceitar não troca o responsável. O teste anterior validava
+somente a fila sem esse filtro após o aceite.
+
+Na lista lateral, o filtro pelo próprio nome agora inclui os atendimentos em andamento
+em que o usuário é participante ativo. A API de fila e o snapshot dos contadores aceitam
+`incluirMinhasParticipacoes=true` e só aplicam a opção se `atendenteId` for o usuário
+autenticado. Convites pendentes, participações encerradas e atendimentos finalizados
+de terceiros não entram por essa opção. Buscas, etapa, cursor, Specification e RLS se mantêm.
+A tabela da equipe, sua expansão e o filtro pelo nome de outra pessoa continuam por
+responsável. Um atendimento compartilhado não muda de dono nem é duplicado no total da equipe.
+Para a correção da lista filtrada, frontend e backend precisam estar na versão corrigida.

@@ -11,6 +11,7 @@ export type SinalOperacional = "TODOS" | "NOVAS" | "SEM_RESPOSTA";
 export interface FiltroOperacional {
   recorte?: FilaOperacional;
   atendenteId?: string;
+  incluirMinhasParticipacoes?: boolean;
   entrada?: boolean;
   busca?: string;
   etapaId?: string;
