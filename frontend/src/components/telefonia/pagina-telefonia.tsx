@@ -12,7 +12,7 @@ import { useAuthStore } from "@/lib/auth/auth-store";
 import { useTextos } from "@/lib/config/textos-provider";
 import { FILTROS_DE_CANAL, FILTROS_DE_STATUS, type FiltroDeCanal, type FiltroDeStatus } from "@/lib/telefonia/calculos";
 import { formatarNumero } from "@/lib/telefonia/formatacao";
-import { periodoDaUrl, periodoParaUrl, type Periodo } from "@/lib/telefonia/periodo";
+import { periodoDaUrl, periodoParaUrl, type PeriodoDaTela } from "@/lib/telefonia/periodo";
 import type { EstadoDaConexao } from "@/lib/telefonia/tipos";
 import {
   useChamadasDaTelefonia,
@@ -82,7 +82,7 @@ export function PaginaTelefonia() {
   );
 }
 
-function textoDoPeriodoAnterior(periodo: Periodo, hoje: Date, t: ReturnType<typeof useTextosTelefonia>["comparacao"]): string {
+function textoDoPeriodoAnterior(periodo: PeriodoDaTela, hoje: Date, t: ReturnType<typeof useTextosTelefonia>["comparacao"]): string {
   switch (periodo.tipo) {
     case "hoje":
       return t.hoje;

@@ -2,6 +2,7 @@ import type { Periodo } from "./periodo";
 import type { ControleDeChamada } from "./controle-de-chamada";
 import type {
   Agora,
+  ConfiguracaoDeGravacao,
   EstadoDaConexao,
   LigacaoRecente,
   ListaDeChamadas,
@@ -10,6 +11,11 @@ import type {
   PainelDeRamais,
   Softphone,
 } from "./tipos";
+
+export interface GravacaoSalva {
+  configuracao: ConfiguracaoDeGravacao;
+  persistida: boolean;
+}
 
 /**
  * Porta da Telefonia: a tela inteira consome só esta interface, nunca fixtures. Hoje a única
@@ -37,6 +43,13 @@ export interface FonteDeTelefonia {
   obterUrlDaGravacao(gravacaoId: string): Promise<string>;
   /** Ramal do usuário e modo de gravação que a janela de ligação aplica. */
   obterSoftphone(): Promise<Softphone>;
+  /** Regras de Gestão › Configurações gerais › "Ligações e gravação". */
+  obterConfiguracaoDeGravacao(): Promise<ConfiguracaoDeGravacao>;
+  /**
+   * Aplica as regras e devolve se ficaram guardadas na instância. A demonstração devolve
+   * `persistida: false`: a regra vale só nesta aba e a tela nunca pode dizer "Salvo".
+   */
+  salvarConfiguracaoDeGravacao(configuracao: ConfiguracaoDeGravacao): Promise<GravacaoSalva>;
   /** Colegas para ligar e transferir, com o status do registro de cada ramal. */
   listarEquipe(): Promise<MembroDaEquipe[]>;
   /** Últimas ligações do usuário, da mais nova para a mais antiga. */

@@ -29,7 +29,7 @@ import {
   type Simulacao,
   type ViolacaoDaDelegacao,
 } from "@/lib/gestao/rascunho";
-import { NIVEIS } from "@/lib/gestao/types";
+import { MODULO_TELEFONIA, NIVEIS } from "@/lib/gestao/types";
 import type { Catalogo, CapacidadeDoCatalogo, MinhasPermissoes, Nivel, Papel, Perfil, PreviaDeCopia, Rascunho } from "@/lib/gestao/types";
 import { useCatalogo, usePerfis, useSalvarPerfil } from "@/lib/gestao/use-gestao";
 import { cn } from "@/lib/utils";
@@ -62,7 +62,7 @@ import { DialogoDeCopia } from "./dialogo-de-copia";
  * três. Conta só o que a busca lista — nunca o estado dos interruptores, que muda a cada clique.
  */
 const LINHAS_DO_CABECALHO = 3;
-const ORDEM_V2 = ["atendimentos", "templates", "resumo_ia", "contatos", "pipeline", "dashboard", "tags", "mensagens_rapidas", "banco_arquivos", "campanhas", "automacao", "relatorios"];
+const ORDEM_V2 = ["atendimentos", MODULO_TELEFONIA, "templates", "resumo_ia", "contatos", "pipeline", "dashboard", "tags", "mensagens_rapidas", "banco_arquivos", "campanhas", "automacao", "relatorios"];
 const posicaoV2 = (id: string) => ORDEM_V2.includes(id) ? ORDEM_V2.indexOf(id) : ORDEM_V2.length;
 
 interface EstadoDoRascunho {
@@ -78,6 +78,8 @@ export function AbaPermissoes({
   layoutV2 = false,
   excecoesPorPerfil,
   papelInicial,
+  moduloInicial,
+  telefoniaLigada = false,
   onSujoChange,
 }: {
   textos: TextosGestao;
@@ -85,6 +87,10 @@ export function AbaPermissoes({
   layoutV2?: boolean;
   excecoesPorPerfil?: readonly { papel: Papel; excecoes: number }[];
   papelInicial?: Papel;
+  /** Módulo que já abre expandido (ex.: Telefonia, vindo de Configurações gerais). */
+  moduloInicial?: string;
+  /** Flag `telefonia`: desligada, o módulo some mesmo que o catálogo o publique. */
+  telefoniaLigada?: boolean;
   onSujoChange: (sujo: boolean) => void;
 }) {
   const catalogo = useCatalogo();
@@ -93,7 +99,7 @@ export function AbaPermissoes({
   const [selecionado, setSelecionado] = useState<Papel | null>(papelInicial ?? null);
   const [busca, setBusca] = useState("");
   const [abrirTodos, setAbrirTodos] = useState<boolean | null>(null);
-  const [abertura, setAbertura] = useState<Record<string, boolean>>({});
+  const [abertura, setAbertura] = useState<Record<string, boolean>>(() => (moduloInicial ? { [moduloInicial]: true } : {}));
   const [estado, setEstado] = useState<EstadoDoRascunho | null>(null);
   const [copia, setCopia] = useState<{ origem: Papel; previa?: PreviaDeCopia; erro: boolean } | null>(null);
 
@@ -134,6 +140,7 @@ export function AbaPermissoes({
   const modulosVisiveis = cat.modulos.filter((m) => {
     if (m.id === "atendimentos" && atendimentosNaLinhaDeClientes(cat, perfil?.capacidades ?? [])) return false;
     if (m.id === "chat_interno" && cat.capacidades.every((c) => c.modulo !== m.id || ehAcessoDeConversa(c.id))) return false;
+    if (m.id === MODULO_TELEFONIA && !telefoniaLigada) return false;
     if (!termo) return true;
     const r = rotuloDoModulo(textos, m.id);
     if (normalizar(`${r.rotulo} ${r.descricao} ${m.id}`).includes(termo)) return true;

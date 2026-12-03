@@ -41,3 +41,29 @@ describe("fonte de demonstração", () => {
     }
   });
 });
+
+describe("regras de gravação na demonstração (PR 4)", () => {
+  it("começa no livre de antes e o softphone segue o que a Gestão salvar na sessão", async () => {
+    const fonte = criarFonteDeDemonstracao(() => AGORA);
+    expect((await fonte.obterSoftphone()).modoDeGravacao).toBe("livre");
+    const padrao = await fonte.obterConfiguracaoDeGravacao();
+
+    const salva = await fonte.salvarConfiguracaoDeGravacao({ ...padrao, gravarPorPadrao: false, atendentePodeGravar: false });
+    expect(salva.persistida).toBe(false);
+    expect((await fonte.obterSoftphone()).modoDeGravacao).toBe("desligada");
+    expect((await fonte.obterConfiguracaoDeGravacao()).gravarPorPadrao).toBe(false);
+  });
+
+  it("a demonstração sai pela linha fixa: sem o fixo nos canais gravados, a janela não grava", async () => {
+    const fonte = criarFonteDeDemonstracao(() => AGORA);
+    const padrao = await fonte.obterConfiguracaoDeGravacao();
+    await fonte.salvarConfiguracaoDeGravacao({ ...padrao, canais: { fixo: false, whatsapp: true } });
+    expect((await fonte.obterSoftphone()).modoDeGravacao).toBe("desligada");
+  });
+
+  it("cada fonte começa do padrão: nada fica guardado fora da sessão", async () => {
+    const primeira = criarFonteDeDemonstracao(() => AGORA);
+    await primeira.salvarConfiguracaoDeGravacao({ ...(await primeira.obterConfiguracaoDeGravacao()), gravarPorPadrao: false });
+    expect((await criarFonteDeDemonstracao(() => AGORA).obterSoftphone()).modoDeGravacao).toBe("livre");
+  });
+});

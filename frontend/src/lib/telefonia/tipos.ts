@@ -309,6 +309,19 @@ export interface LigacaoRecente {
  */
 export type ModoDeGravacao = "livre" | "obrigatoria" | "manual" | "desligada";
 
+/**
+ * Regras de gravação da Gestão (GestaoV2.dc.html:739-755). O modo sai dos três interruptores; os
+ * canais dizem em quais linhas a regra vale. Contrato provisório, sujeito ao backend.
+ */
+export interface ConfiguracaoDeGravacao {
+  gravarPorPadrao: boolean;
+  /** Só conta com `gravarPorPadrao`: ligado = livre, desligado = obrigatória. */
+  atendentePodeDesligar: boolean;
+  /** Só conta sem `gravarPorPadrao`: ligado = manual, desligado = desligada. */
+  atendentePodeGravar: boolean;
+  canais: Record<CanalDeCliente, boolean>;
+}
+
 export interface Softphone {
   /** Ramal do usuário logado no softphone do CRM. */
   ramal: string;
