@@ -3,6 +3,7 @@ package com.synapse.crm.atendimento.interfaces;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -38,8 +39,10 @@ class PainelOperacionalController {
             @RequestParam(defaultValue = "false") boolean entrada,
             @RequestParam(required = false) String busca,
             @RequestParam(required = false) UUID etapaId,
-            @RequestParam(defaultValue = "TODOS") FiltroOperacional.Sinal sinal) {
-        return painel.executar(new FiltroOperacional(null, atendenteId, entrada, busca, etapaId, sinal));
+            @RequestParam(defaultValue = "TODOS") FiltroOperacional.Sinal sinal,
+            @Parameter(description = "Inclui participação ativa em atendimento em andamento quando atendenteId é o próprio usuário autenticado.")
+            @RequestParam(defaultValue = "false") boolean incluirMinhasParticipacoes) {
+        return painel.executar(new FiltroOperacional(null, atendenteId, entrada, busca, etapaId, sinal, incluirMinhasParticipacoes));
     }
 
     @GetMapping("/fila")
@@ -50,9 +53,11 @@ class PainelOperacionalController {
             @RequestParam(required = false) String busca,
             @RequestParam(required = false) UUID etapaId,
             @RequestParam(defaultValue = "TODOS") FiltroOperacional.Sinal sinal,
+            @Parameter(description = "Inclui participação ativa em atendimento em andamento quando atendenteId é o próprio usuário autenticado.")
+            @RequestParam(defaultValue = "false") boolean incluirMinhasParticipacoes,
             @RequestParam(defaultValue = "50") int tamanho,
             @RequestParam(required = false) String cursor) {
-        return fila.executar(new FiltroOperacional(recorte, atendenteId, entrada, busca, etapaId, sinal), tamanho, cursor);
+        return fila.executar(new FiltroOperacional(recorte, atendenteId, entrada, busca, etapaId, sinal, incluirMinhasParticipacoes), tamanho, cursor);
     }
 
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentTypeMismatchException.class})

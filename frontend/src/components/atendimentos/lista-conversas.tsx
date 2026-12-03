@@ -161,6 +161,7 @@ function ListaConversasComConsultaInterna(props: PropsDaLista) {
 /** Os hooks novos só existem quando o recurso foi efetivamente autorizado. */
 function ListaConversasComPainel(props: PropsDaLista) {
   const papel = useAuthStore(s => s.papel);
+  const usuarioId = useAuthStore(s => s.usuarioId);
   const [busca, setBusca] = useState("");
   const [buscaAplicada, setBuscaAplicada] = useState("");
   // Agrupamento técnico de digitação; não altera prazo/regra de atendimento.
@@ -170,9 +171,12 @@ function ListaConversasComPainel(props: PropsDaLista) {
   }, [busca]);
   const [etapa, setEtapa] = useState<string | null>(null);
   const visao = props.visaoAtual ?? props.visaoInicial ?? (papel === "ATENDENTE" || papel === "OPERADOR" ? "ATIVOS" : "TODOS");
+  // A lista pessoal inclui colaboração. A tabela da equipe continua agrupada só pelo responsável.
+  const filtroPessoal = usuarioId != null && props.filtroOperacional?.atendenteId === usuarioId;
   const filtro = useMemo(() => ({ recorte: visao === "TODOS" ? "EM_ABERTO" as const : visao,
-    ...props.filtroOperacional, busca: buscaAplicada, etapaId: etapa ?? undefined }),
-    [props.filtroOperacional, buscaAplicada, etapa, visao]);
+    ...props.filtroOperacional, incluirMinhasParticipacoes: filtroPessoal || undefined,
+    busca: buscaAplicada, etapaId: etapa ?? undefined }),
+    [props.filtroOperacional, filtroPessoal, buscaAplicada, etapa, visao]);
   const fila = useFilaOperacional(filtro, true);
   const snapshot = useSnapshotOperacional(true, filtro);
   const etapas = useEtapas();

@@ -244,6 +244,30 @@ describe("painel operacional com componentes reais", () => {
     await waitFor(() => expect(api.mock.calls.some(([url]) => url.includes("etapaId=etapa-real"))).toBe(true));
     expect(screen.queryByRole("button", { name: /Grupo sintético/ })).not.toBeInTheDocument();
   });
+
+  it("a lista filtrada pelo próprio nome solicita participações na fila e na contagem, sem ampliar o filtro de terceiros", async () => {
+    api.mockImplementation((url: string) => {
+      const params = new URL(url, "http://localhost").searchParams;
+      if (url.includes("/etapas")) return Promise.resolve([]);
+      if (!url.includes("/fila?")) return Promise.resolve(snapshot());
+      return Promise.resolve({ itens: params.get("incluirMinhasParticipacoes") === "true"
+        ? [{ atendimentoId: "compartilhado", leadId: "lead", leadNome: "Cliente em colaboração",
+          atendenteId: "ana-sintetica", atendenteNome: "Ana Sintética", naoLidas: 0 }]
+        : [], proximoCursor: null });
+    });
+    const lista = (atendenteId: string) => <ListaConversas selecionadoId={null} visaoAtual="ATIVOS"
+      filtroOperacional={{ recorte: "ATIVOS", atendenteId }} painelOperacionalPermitido layoutV2
+      onAbrirAtendimento={vi.fn()} onAbrirFilaOperacional={vi.fn()} />;
+    const { rerender, cache } = renderizar(lista("gestor-sintetico"));
+    expect(await screen.findByRole("button", { name: "Abrir atendimento de Cliente em colaboração" })).toBeInTheDocument();
+    expect(api.mock.calls.some(([url]) => url.includes("/painel-operacional?")
+      && url.includes("atendenteId=gestor-sintetico") && url.includes("incluirMinhasParticipacoes=true"))).toBe(true);
+
+    rerender(<QueryClientProvider client={cache}>{lista("ana-sintetica")}</QueryClientProvider>);
+    await waitFor(() => expect(api.mock.calls.some(([url]) => url.includes("/fila?")
+      && url.includes("atendenteId=ana-sintetica") && !url.includes("incluirMinhasParticipacoes"))).toBe(true));
+    expect(screen.queryByRole("button", { name: "Abrir atendimento de Cliente em colaboração" })).not.toBeInTheDocument();
+  });
   it("com a aba Interno habilitada, Pendentes pode abrir o recorte exclusivo e Ativos volta a mesclar as listas", async () => {
     const abrirInterno = vi.fn();
     let resumo = { id: "grupo", tipo: "GRUPO", participantes: "Grupo sintético", ultimaMensagem: "Reunião", ultimaMensagemEm: "2026-10-14T13:00:00Z", naoLidas: 3 };

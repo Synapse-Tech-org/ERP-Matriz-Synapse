@@ -51,9 +51,11 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
           SELECT convite.atendimento_id FROM pedido_entrada_atendimento convite
            WHERE convite.solicitante_id = :usuario AND convite.tipo = 'CONVITE' AND convite.status = 'PENDENTE'
              AND convite.solicitado_em > CAST(:agora AS timestamptz) - app_validade_pedido_entrada()
-        ), compartilhados AS MATERIALIZED (
+        ), participacoes_ativas AS MATERIALIZED (
           SELECT p.atendimento_id FROM atendimento_participante p
            WHERE p.usuario_id = :usuario AND p.saiu_em IS NULL
+        ), compartilhados AS MATERIALIZED (
+          SELECT atendimento_id FROM participacoes_ativas
           UNION
           SELECT atendimento_id FROM convites_pessoais
         ), ciclos AS MATERIALIZED (
@@ -174,7 +176,7 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
             Instant agora, Instant inicio, Instant fim, int limite, FiltroOperacional filtro) {
         TransacaoObrigatoria.exigir("agregação do painel operacional");
         prepararPlanoLocal();
-        return jdbc.query(baseFiltrada(filtro) + AGREGACAO,
+        return jdbc.query(baseFiltrada(filtro, usuario) + AGREGACAO,
                 parametrosDoFiltro(parametros(visibilidade, usuario, agora, inicio, fim, limite), filtro), (r, n) ->
                 new PainelOperacional.Linha(r.getObject("id", UUID.class), r.getString("nome"), r.getString("foto"),
                         r.getString("papel"), r.getString("presenca"), r.getObject("id") == null, r.getBoolean("elegivel"),
@@ -203,7 +205,7 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
             case FINALIZADOS -> "b.status = 'FINALIZADO'";
             case POTENCIAIS -> "b.status = 'EM_IA'";
         };
-        String sql = baseFiltrada(filtro) + """
+        String sql = baseFiltrada(filtro, usuario) + """
             , pagina AS MATERIALIZED (
               SELECT b.id, b.lead_id, b.nome, b.empresa, b.foto_referencia, b.foto_url,
                      b.status, b.atendente_id, b.nao_lidas, b.atividade_em, b.espera_desde,
@@ -242,16 +244,21 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
                 instante(r, "ultima_em"), r.getBoolean("respondido"), r.getString("canal_tipo"), r.getBoolean("convite_pendente")));
     }
 
-    private static String baseFiltrada(FiltroOperacional filtro) {
+    private static String baseFiltrada(FiltroOperacional filtro, UUID usuario) {
         String sinal = switch (filtro.sinal()) {
             case TODOS -> "true";
             case NOVAS -> "b.status <> 'FINALIZADO' AND b.nao_lidas > 0";
             case SEM_RESPOSTA -> "b.status <> 'FINALIZADO' AND b.espera_desde <= :corte";
         };
+        String escopo = filtro.entrada() ? "b.atendente_id IS NULL"
+                : filtro.incluiParticipacoesDe(usuario)
+                        ? "(b.atendente_id = :dono OR (b.status = 'EM_ATENDIMENTO'"
+                                + " AND b.id IN (SELECT atendimento_id FROM participacoes_ativas)))"
+                        : "(:dono::uuid IS NULL OR b.atendente_id = :dono)";
         return BASE + ", filtrada AS (SELECT b.id, b.lead_id, b.atendente_id, b.status, b.nome, b.empresa,"
                 + " b.foto_referencia, b.foto_url, b.etapa_atendimento_id, b.nao_lidas, b.atividade_em, b.espera_desde, b.pendente, b.respondido, b.convite_pendente"
                 + " FROM base b WHERE " + sinal
-                + (filtro.entrada() ? " AND b.atendente_id IS NULL" : " AND (:dono::uuid IS NULL OR b.atendente_id = :dono)")
+                + " AND " + escopo
                 + " AND (:etapa::uuid IS NULL OR b.etapa_atendimento_id = :etapa)"
                 + " AND (b.nome ILIKE :busca ESCAPE '!' OR COALESCE(b.empresa, '') ILIKE :busca ESCAPE '!')) ";
     }
