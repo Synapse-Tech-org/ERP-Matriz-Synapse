@@ -24,9 +24,9 @@ autoriza troca de destino em producao. Inventario: [auditoria](AUDITORIA-PARIDAD
 - [ ] EV-08: validar em HML disparo individual, bloqueio em massa, sem responsavel e por `#sair`. Webhook e guardas implementados localmente.
 - [ ] EV-06: validar em HML Sim, Nao e retomada do ciclo sem revogar opt-out. Roteamento de respostas referenciadas implementado localmente.
 - [ ] EV-13: validar em HML audio, imagem, PDF e falha de midia sem perder o texto das outras mensagens. Implementado localmente.
-- [ ] EV-16: validar em HML duas mensagens no mesmo lote, uma unica resposta e redelivery sem duplicar. Buffer por atendimento implementado localmente.
-- [ ] EV-01 e EV-02: validar horario, contexto, FAQ e guardas antes da transferencia.
-- [ ] EV-03: validar falta de atendente e lembrete de retorno; manter excecoes de um cliente fora do codigo compartilhado.
+- [ ] EV-16: validar em HML duas mensagens no mesmo lote, uma unica resposta, cancelamento e redelivery. Buffer Redis com reserva atomica implementado localmente.
+- [ ] EV-01 e EV-02: validar em HML precedencia do expediente do CRM, fallback FAQ, contexto da triagem e guardas. Implementados e cobertos com fixtures locais.
+- [ ] EV-03: validar em HML sem equipe online, pedido nominal fora do horario e lembrete no CRM cinco minutos depois da proxima abertura. Implementacao local sem excecoes por cliente; aviso e falha de lembrete cobertos por fixtures.
 
 ## P1: jornada Femina
 

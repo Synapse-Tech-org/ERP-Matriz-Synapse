@@ -11,6 +11,7 @@ O agente ja usa `OPENAI_API_KEY` e as credenciais do provedor. Opcoes no Environ
 | Variavel | Padrao ou formato |
 | --- | --- |
 | `AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS` | 10 segundos apos a ultima mensagem, aceita de 1 a 30 |
+| `AUTOMACAO_REDIS_URL` | Redis ja compartilhado com a stack; padrao `redis://redis:6379` |
 | `AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO` | `gpt-transcribe`. O n8n publicado usa o padrao `whisper-1`, hoje depreciado. |
 | `AUTOMACAO_CONVERSA_MODELO_IMAGEM` | `gpt-4o-mini`, como no EV-13 publicado |
 | `AUTOMACAO_CONVERSA_PROMPT_IMAGEM` | Opcional; substitui a instrucao objetiva do EV-13 |
@@ -18,11 +19,16 @@ O agente ja usa `OPENAI_API_KEY` e as credenciais do provedor. Opcoes no Environ
 
 Audio de ate 16 MiB e imagem JPEG/PNG/WebP de ate 5 MiB sao interpretados pela
 OpenAI. PDF de ate 8 MiB e extraido localmente; PDF escaneado sem texto, outros
-documentos e video nao sao interpretados. A V16 guarda a fila temporaria no
-PostgreSQL. O painel mostra codigos, sem binarios, URLs ou textos extraidos.
+documentos e video nao sao interpretados. O EV-16 guarda a fila temporaria no
+Redis. O painel mostra codigos, sem binarios, URLs ou textos extraidos.
 Limites: 12 mensagens e 3 midias por lote. Uma entrada durante o processamento
 fica no proximo lote. Lote interrompido depois de reservado nao e reenviado
 automaticamente, porque o envio anterior pode ter sido aceito.
+
+Se a HML estiver na versao do buffer PostgreSQL, antes de trocar a imagem pare
+de enviar mensagens de teste e deixe os lotes antigos terminarem. A nova
+versao nao le, copia ou apaga a fila da V16; a migracao fica intacta por
+checksum. Avaliacoes e o historico operacional continuam no PostgreSQL.
 
 ## Teste
 

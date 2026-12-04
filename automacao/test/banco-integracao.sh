@@ -7,7 +7,8 @@ if [ ! -f "$raiz/dist/src/operacao/migracoes.js" ] || [ ! -d "$raiz/node_modules
   exit 1
 fi
 container="automacao-banco-teste-$$"
-trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+redis="automacao-redis-teste-$$"
+trap 'docker rm -f "$redis" "$container" >/dev/null 2>&1 || true' EXIT
 docker run -d --name "$container" --network none \
   -e POSTGRES_PASSWORD=senha_admin_de_teste -e POSTGRES_DB=crm_fixture \
   -v "$raiz/banco:/opt/automacao:ro" postgres:15-alpine >/dev/null
@@ -69,6 +70,13 @@ provisionar
 [ "$(consulta automacao_fixture 'SELECT count(*) FROM public.faq')" = 1 ]
 
 # Follow-up usa dados sinteticos e portas externas falsas, nunca numeros reais.
+docker run -d --name "$redis" --network "container:$container" redis:7-alpine redis-server --bind 127.0.0.1 --save "" >/dev/null
+pronto=false
+for tentativa in $(seq 1 30); do
+  if [ "$(docker exec "$redis" redis-cli ping 2>/dev/null || true)" = PONG ]; then pronto=true; break; fi
+  sleep 1
+done
+[ "$pronto" = true ] || { echo 'Redis de teste nao iniciou' >&2; exit 1; }
 docker run --rm --network "container:$container" \
   -e AUTOMACAO_TESTE_ISOLADO=true \
   -v "$raiz/dist:/app/dist:ro" \

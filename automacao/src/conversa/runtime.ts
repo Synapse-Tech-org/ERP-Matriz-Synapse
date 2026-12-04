@@ -22,7 +22,7 @@ import { RespostasFollowupPostgres } from "./agente/resposta-followup.js";
 import { PendenciasAvaliacaoPostgres } from "./agente/pendencia-avaliacao.js";
 import { FluxoAvaliacao, type FinalizacaoAvaliavel } from "./agente/fluxo-avaliacao.js";
 import { criarProvedorFollowup } from "../followup/provedores.js";
-import { BufferConversaPostgres } from "./buffer-postgres.js";
+import { conectarBuffer } from "./buffer-redis.js";
 import { agruparMensagens } from "./agrupar-mensagens.js";
 import { criarDownloadMidia } from "./midia/download.js";
 import { criarProcessadorMidia } from "./midia/processar.js";
@@ -61,7 +61,9 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   const boss = new PgBoss({ schema: "automacao_fila", db: { executeSql: (sql, args) => pool.query(sql, args) } });
   boss.on("error", () => avisar("FILA_CONVERSA_INDISPONIVEL"));
   const numeros = new Set(publico.numeros);
-  const buffer = new BufferConversaPostgres(pool,janelaBuffer);
+  const buffer = await conectarBuffer(env.AUTOMACAO_REDIS_URL || "redis://redis:6379",
+    JSON.stringify([env.SYNAPSE_TENANT_CODIGO,env.AUTOMACAO_CRM_URL,banco.database,banco.user]),janelaBuffer,
+    () => avisar("BUFFER_REDIS_INDISPONIVEL")).catch(async e => { await pool.end(); throw e; });
   const hostsZApi = new Set((env.AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI ?? "").split(",").map(h=>h.trim().toLowerCase()).filter(Boolean));
   const processarMidia = criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi),env);
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
@@ -96,7 +98,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
       await boss.stop({ graceful: true, timeout: 85000 });
       await giroBuffer;
     }
-    finally { await pool.end(); }
+    finally { buffer.fechar(); await pool.end(); }
   }
   async function executar(id:string, trabalho:(registrar:(d:DecisaoConversa) => void) => Promise<string>) {
     // A chave primaria do painel continua protegendo depois da limpeza dos jobs.
@@ -153,7 +155,6 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     }
     limpeza = setInterval(() => {
       void pendenciasAvaliacao.expirar().catch(() => avisar("AVALIACAO_LIMPEZA_PENDENTE"));
-      void buffer.limpar().catch(() => avisar("BUFFER_LIMPEZA_PENDENTE"));
     },60_000);
     limpeza.unref();
     relogioBuffer = setInterval(() => {

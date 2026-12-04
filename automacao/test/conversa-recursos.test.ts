@@ -6,7 +6,7 @@ import {modeloOpenAI} from "../src/conversa/agente/openai.js";
 
 test("buffer isola filhos e nao expoe o identificador na chave",()=>{
   assert.notEqual(chaveBuffer("filho1","123"),chaveBuffer("filho2","123"));
-  assert.match(chaveBuffer("filho1","123"),/^automacao:conversa:v1:[a-f0-9]{64}$/);
+  assert.match(chaveBuffer("filho1","123"),/^automacao:conversa:v2:[a-f0-9]{64}$/);
   assert.throws(()=>chaveBuffer("","123"));
 });
 test("extrator rejeita outros formatos e limita entrada antes de abrir processo",async()=>{

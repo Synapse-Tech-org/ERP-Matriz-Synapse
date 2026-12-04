@@ -16,7 +16,7 @@ import { PendenciasAtendentePostgres } from "../dist/src/conversa/agente/pendenc
 import { idConversa } from "../dist/src/conversa/webhook.js";
 import { PendenciasAvaliacaoPostgres } from "../dist/src/conversa/agente/pendencia-avaliacao.js";
 import { RespostasFollowupPostgres } from "../dist/src/conversa/agente/resposta-followup.js";
-import { BufferConversaPostgres } from "../dist/src/conversa/buffer-postgres.js";
+import { conectarBuffer } from "../dist/src/conversa/buffer-redis.js";
 
 // Nao aceita URL externa nem le .env. banco-integracao.sh cria e destroi este fixture.
 if (process.env.AUTOMACAO_TESTE_ISOLADO !== "true")
@@ -67,29 +67,38 @@ try {
     GRANT SELECT ON lead,atendimento,mensagem TO crm_leitor_fixture;`);
     const consulta = new AtendimentosPostgres(crmPool);
     const controle = new ControlePostgres(pool);
-    const bufferFixture = new BufferConversaPostgres(pool,10);
-    const atBuffer = randomUUID(), outroBuffer = randomUUID();
-    const msgBuffer = {provedor:"evolution",instancia:"hml",telefone:"5511999990001",mensagemId:"buffer-1",
-        mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:"primeira"}};
-    await bufferFixture.adicionar(atBuffer,msgBuffer);
-    await bufferFixture.adicionar(atBuffer,{...msgBuffer,mensagemId:"buffer-2"});
-    await bufferFixture.adicionar(outroBuffer,{...msgBuffer,mensagemId:"outro-atendimento"});
-    assert.equal(await bufferFixture.retirar(),null);
-    await pool.query("UPDATE automacao_infra.buffer_conversa SET executar_em=now()");
-    const reunidos = (await Promise.all([bufferFixture.retirar(),bufferFixture.retirar(),bufferFixture.retirar()])).filter(Boolean);
-    assert.equal(reunidos.length,2);
-    const loteBuffer = reunidos.find(lote=>lote.itens.length===2);
-    assert.deepEqual(loteBuffer?.itens.map(m=>m.mensagemId),["buffer-1","buffer-2"]);
-    assert.equal(await bufferFixture.vigente(loteBuffer,atBuffer,msgBuffer),true);
-    assert.equal(await bufferFixture.vigente(loteBuffer,outroBuffer,msgBuffer),false);
-    await bufferFixture.adicionar(atBuffer,{...msgBuffer,mensagemId:"buffer-3"});
-    await bufferFixture.concluir(loteBuffer);
-    await pool.query("UPDATE automacao_infra.buffer_conversa SET executar_em=now() WHERE jsonb_array_length(itens)>0");
-    const loteSeguinte = await bufferFixture.retirar();
-    assert.deepEqual(loteSeguinte.itens.map(m=>m.mensagemId),["buffer-3"]);
-    await bufferFixture.cancelar(atBuffer,msgBuffer);
-    assert.equal(await bufferFixture.vigente(loteSeguinte,atBuffer,msgBuffer),false);
-    await bufferFixture.cancelar(outroBuffer,msgBuffer);
+    const redisUrl = "redis://127.0.0.1:6379";
+    const bufferFixture = await conectarBuffer(redisUrl,"fixture-buffer",1,()=>{});
+    try {
+        const atBuffer = randomUUID(), outroBuffer = randomUUID();
+        const msgBuffer = {provedor:"evolution",instancia:"hml",telefone:"5511999990001",mensagemId:"buffer-1",
+            mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:"primeira"}};
+        await bufferFixture.adicionar(atBuffer,msgBuffer);
+        await bufferFixture.adicionar(atBuffer,{...msgBuffer,mensagemId:"buffer-2"});
+        await bufferFixture.adicionar(outroBuffer,{...msgBuffer,mensagemId:"outro-atendimento"});
+        assert.equal(await bufferFixture.retirar(),null);
+        const replica = await conectarBuffer(redisUrl,"fixture-buffer",1,()=>{});
+        try {
+            await new Promise(r=>setTimeout(r,1100));
+            const reunidos = (await Promise.all([replica.retirar(),bufferFixture.retirar(),replica.retirar()])).filter(Boolean);
+            assert.equal(reunidos.length,2);
+            const loteBuffer = reunidos.find(lote=>lote.itens.length===2);
+            assert.deepEqual(loteBuffer?.itens.map(m=>m.mensagemId),["buffer-1","buffer-2"]);
+            assert.equal(await bufferFixture.vigente(loteBuffer,atBuffer,msgBuffer),true);
+            assert.equal(await bufferFixture.vigente(loteBuffer,outroBuffer,msgBuffer),false);
+            await bufferFixture.adicionar(atBuffer,{...msgBuffer,mensagemId:"buffer-3"});
+            await new Promise(r=>setTimeout(r,1100));
+            assert.equal(await replica.retirar(),null,"lote anterior ainda esta em processamento");
+            await bufferFixture.concluir(loteBuffer);
+            const loteSeguinte = await replica.retirar();
+            assert.deepEqual(loteSeguinte.itens.map(m=>m.mensagemId),["buffer-3"]);
+            await bufferFixture.concluir(loteBuffer);
+            assert.equal(await replica.vigente(loteSeguinte,atBuffer,msgBuffer),true,"conclusao antiga nao solta a reserva nova");
+            await bufferFixture.cancelar(atBuffer,msgBuffer);
+            assert.equal(await replica.vigente(loteSeguinte,atBuffer,msgBuffer),false);
+            await bufferFixture.cancelar(outroBuffer,msgBuffer);
+        } finally { replica.fechar(); }
+    } finally { bufferFixture.fechar(); }
     const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);
     const encerradoPorSaida = randomUUID();
     await pendenciasAvaliacao.suprimir(encerradoPorSaida);
@@ -376,6 +385,7 @@ try {
             EVOLUTION_URL_BASE:base, EVOLUTION_API_KEY:"fixture",
             AUTOMACAO_WEBHOOK_REPASSE_TOKEN:"fixture", SYNAPSE_TOKEN_INTERNO:"fixture",
             OPENAI_API_KEY:"fixture",
+            AUTOMACAO_REDIS_URL:redisUrl,
         }, banco, {listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"fixture"}))}, () => {});
         assert.equal(await conversa.entrada.enfileirar(id,entrada),true);
         assert.equal(await conversa.entrada.enfileirar(id,entrada),false);

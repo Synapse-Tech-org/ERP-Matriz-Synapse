@@ -23,6 +23,8 @@ export async function responderAoCliente(deps:DependenciasResposta,
   modelos:Pick<ConfiguracaoModelo,"modeloRouter"|"modeloInstitucional"|"modeloTriagem">,
   turno:{telefone:string;mensagem:string;historico:unknown[];primeiraMensagem:boolean;respostasSeguidas:number;
     contexto:Omit<DadosAtendimento,"faq"|"equipe"|"triagem">; transferir?: TransferirAtendimento;
+    prepararContexto?: (faq:Awaited<ReturnType<CatalogoFaq["listarAtivas"]>>, disponiveis:number) =>
+      Pick<DadosAtendimento,"faq_horario"|"instrucao_operacional_transferencia">;
     registrar?: RegistrarDecisaoConversa }) {
   const [distribuicao,faq] = await Promise.all([deps.distribuicao.consultar(),deps.faq.listarAtivas()]);
   const p = distribuicao.politicas;
@@ -39,7 +41,8 @@ export async function responderAoCliente(deps:DependenciasResposta,
     await turno.transferir!(destino, distribuicao.equipe, distribuicao.porLista);
   });
   const resposta = await deps.modelo.responderComBanco(deps.prompts,modelos,turno.mensagem,historico,{
-    ...turno.contexto,faq,equipe:distribuicao.equipe,triagem:{porLista:distribuicao.porLista}
+    ...turno.contexto,...turno.prepararContexto?.(faq,distribuicao.equipe.length),
+    faq,equipe:distribuicao.equipe,triagem:{porLista:distribuicao.porLista}
   },instrucoesDoTurno(p,turno.primeiraMensagem),transferir,turno.registrar);
   if ("transferencia" in resposta) return resposta;
   if (p.atraso) await esperar(p.atraso*1000);

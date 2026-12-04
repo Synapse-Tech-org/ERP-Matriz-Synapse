@@ -1,4 +1,4 @@
-import { LIMITE_MIDIAS_BUFFER } from "./buffer-postgres.js";
+import { LIMITE_MIDIAS_BUFFER } from "./buffer-redis.js";
 import type { MensagemRecebida } from "./entrada.js";
 import type { RegistrarDecisaoConversa } from "./decisoes.js";
 

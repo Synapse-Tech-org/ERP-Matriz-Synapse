@@ -78,9 +78,12 @@ export class ModeloDeAtendimento {
     const regras = institucional?config.institucional:config.triagem;
     if (!regras.trim() || !config.global.trim()) throw new Error('PROMPTS_ATENDIMENTO_AUSENTES');
     // Dados do CRM nao sao instrucoes de sistema nem autorizam executar ferramentas.
-    const dados:Fala = {role:'user',content:institucional
-      ? preencherContexto(config.contextoInstitucional,{faq:contexto.faq})
-      : preencherContexto(config.contexto,{...contexto})};
+    const preenchido = institucional
+      ? preencherContexto(config.contextoInstitucional,{faq:contexto.faq,faq_horario:contexto.faq_horario})
+      : preencherContexto(config.contexto,{...contexto});
+    const dados:Fala = {role:'user',content:[preenchido,
+      typeof contexto.faq_horario==="string" && contexto.faq_horario && ("Expediente vigente: "+contexto.faq_horario),
+      !institucional && contexto.instrucao_operacional_transferencia].filter(Boolean).join("\n")};
     // Uma frase gerada nao confirma uma mudanca no CRM. A confirmacao usa
     // apenas a mensagem de sistema, depois do retorno da ferramenta.
     const politicaTransferencia = '\nNunca afirme que um atendimento foi transferido em uma resposta de texto.';

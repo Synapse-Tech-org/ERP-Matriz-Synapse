@@ -55,7 +55,17 @@ Nao autoriza cutover, push, deploy, mutacao no n8n nem reenvio de eventos.
 | EV-12 Busca ID `4ZCtNxasGfd6O1uG` | Substituido para repasse TypeScript por consulta exata de mensagem recebida e guarda EM_IA | O caminho legado por telefone/lead (incluindo alternativa de formato do telefone) nao equivale a essa consulta; os consumidores que nao nascem de um webhook devem resolver seu proprio atendimento. |
 | EV-13 Midias `nksMZg1fZma1w3A5` | Implementado localmente no agente: download por provedor, transcricao, descricao e extracao PDF | Validar comportamento real de cada provedor e erros em HML. Video e OCR ficam fora. |
 | EV-14 Fotos `coJzT7iKvN6AIol5` | Falta | Faltam busca/atualizacao/remocao da foto, chamada no primeiro contato e lote noturno com cursor; checar o que o CRM ja cobre nativamente antes de copiar chamadas legadas. |
-| EV-16 Buffer `9X5hZh0dr34H5vDl` | Implementado localmente: 10 s por padrao, reserva atomica de lote por atendimento no PostgreSQL (V16) | Validar Evolution com varias mensagens, outra conversa simultanea, redelivery e entrada durante processamento em HML. |
+| EV-16 Buffer `9X5hZh0dr34H5vDl` | Implementado localmente: janela de 10 s, lote por atendimento com reserva atomica no Redis | Validar Evolution com varias mensagens, outra conversa simultanea, redelivery e entrada durante processamento em HML. A V16 foi preservada, mas a tabela nao e usada pelo novo buffer. |
+
+Atualizacao local de EV-01/02/03: o horario estruturado usa as chaves
+`alerta.horario_cliente.*` ja publicadas pelo CRM e tem precedencia sobre a FAQ.
+O expediente entra no contexto da triagem. Sem equipe online, a automacao usa
+o aviso configurado; fora do expediente, com historico e sem escolha nominal
+valida, nao transfere automaticamente. O nome explicito fora do expediente
+e resolvido pelo contrato interno de atendentes do CRM, sem aliases ou
+destinos especiais por cliente. Depois da atribuicao confirmada, a automacao
+tenta criar o lembrete cinco minutos apos a proxima abertura. Testado com
+contratos simulados; validar o lembrete real na HML antes de dar baixa.
 
 ## Estrutural: rotinas, suporte e testes
 

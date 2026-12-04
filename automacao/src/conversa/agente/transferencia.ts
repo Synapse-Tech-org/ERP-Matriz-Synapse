@@ -19,6 +19,12 @@ export const ferramentaTransferencia = {
   },
 } as const;
 
+export function nomePedidoPeloCliente(texto:string) {
+  const nome = texto.trim().match(/^(?:(?:eu )?(?:quero|gostaria de|preciso) )?(?:falar|conversar) com (?:(?:o|a) )?(?:atendente )?([\p{L}][\p{L}\p{M}' -]{1,79})[.!?]?$/iu)?.[1]?.trim();
+  if (!nome || /^(?:um|uma|algu[e\u00e9]m|qualquer|atendente|humano|equipe|suporte)\b/iu.test(nome)) return null;
+  return nome;
+}
+
 export function destinoDaFerramenta(argumentos: unknown): string | null {
   if (typeof argumentos !== "string") throw new Error("TRANSFERENCIA_ARGUMENTOS_INVALIDOS");
   let dados: unknown;

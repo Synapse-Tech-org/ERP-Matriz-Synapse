@@ -10,12 +10,13 @@ import { TransferenciaCrm } from "../crm/atendimento.js";
 import { DistribuicaoCrm } from "../crm/distribuicao.js";
 import type { CanalLista, ListaConversa } from "../envio-lista.js";
 import { opcoesTransferencia, type Atendente } from "./opcoes-transferencia.js";
-import { lerExpedienteFaq, retornoExpediente } from "./expediente-transferencia.js";
+import { decidirExpediente } from "./expediente-transferencia.js";
 import { diagnosticarHttp, diagnosticoEnvioConversa } from "../diagnostico-http.js";
 import type { RegistrarDecisaoConversa } from "../decisoes.js";
 import type { PendenciasAtendente } from "./pendencia-atendente.js";
 import { listaAtendentes, prepararListaSaida, PREFIXO_ESCOLHA_SAIDA } from "./lista-saida.js";
 import { identificarComando } from "./comandos.js";
+import { nomePedidoPeloCliente } from "./transferencia.js";
 import type { RespostasFollowupPostgres } from "./resposta-followup.js";
 import type { FluxoAvaliacao } from "./fluxo-avaliacao.js";
 
@@ -30,6 +31,7 @@ interface Recursos {
   respostasFollowup?: Pick<RespostasFollowupPostgres,"identificar"|"recusar">;
   avaliacao?: Pick<FluxoAvaliacao,"responder">;
   suprimirAvaliacao?: (atendimento: string) => Promise<void>;
+  agora?: () => Date;
   buffer?: { adicionar(atendimento:string,m:MensagemRecebida):Promise<void>;
     cancelar(atendimento:string,m:MensagemRecebida):Promise<void> };
 }
@@ -161,6 +163,16 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     const executor = criarAtendimentoCrm(env, http, { ...agente, canal });
     const variaveisContato = {nome:m.nomeContato ?? ""};
     const historico = entrada.tipo==="texto" && !sair ? await memoria.historico(atendimento,100) : [];
+    const agora = (recursos.agora ?? (()=>new Date()))();
+    const fuso = env.TZ || "America/Sao_Paulo";
+    let expediente:ReturnType<typeof decidirExpediente>|undefined;
+    function usarExpediente(config: NonNullable<typeof parametros>, faq:Awaited<ReturnType<typeof executor.listarFaq>>) {
+      if (expediente) return expediente;
+      expediente = decidirExpediente(agora,fuso,config,faq);
+      if (expediente.fonte==="CRM") registrar?.("HORARIO_FONTE_CRM");
+      if (expediente.fonte==="FAQ") registrar?.("HORARIO_FONTE_FAQ");
+      return expediente;
+    }
     let resultadoTransferencia:string | undefined;
     let retorno:Date|null = null;
     let lembreteCriado = false;
@@ -173,19 +185,38 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         await garantirLote();
         registrar?.(porLista ? "TRANSFERENCIA_POR_LISTA" : destino ? "TRANSFERENCIA_POR_NOME" : "TRANSFERENCIA_POR_RODIZIO");
         // Nunca use o ID de atendimento sugerido pelo modelo. Ele vem do CRM.
-        const atual = await resolver();
-        if (atual.atendimentoId !== atendimento || atual.status !== "EM_IA" || atual.ativo !== true)
-          throw new Error("ATENDIMENTO_MUDOU");
-        const faq = await executor.listarFaq();
-        retorno = retornoExpediente(new Date(),env.TZ || "America/Sao_Paulo",lerExpedienteFaq(faq));
-        if (retorno && historico.length && destino===null) {
-          const horario = faq.find(f=>/hor.rio|expediente/i.test(f.pergunta))?.resposta ?? "";
-          const aviso = await executor.prepararMensagem("FORA_DO_EXPEDIENTE", {...variaveisContato,horario});
+        const confirmarAtendimentoComIa = async () => {
+          const atual = await resolver();
+          if (atual.atendimentoId !== atendimento || atual.status !== "EM_IA" || atual.ativo !== true)
+            throw new Error("ATENDIMENTO_MUDOU");
+        };
+        await confirmarAtendimentoComIa();
+        const horario = expediente ?? usarExpediente(parametros ?? await distribuicao.listarParametros(),await executor.listarFaq());
+        retorno = horario.retorno;
+        let escolhaForaDoRodizio:Awaited<ReturnType<TransferenciaCrm["buscarDestinoPorNome"]>> = null;
+        if (horario.aberto===false && m.conteudo.tipo==="texto") {
+          const nome = nomePedidoPeloCliente(m.conteudo.texto);
+          // So o texto original autoriza busca nominal; nunca o nome inferido pela IA ou vindo de um anexo.
+          if (nome) {
+            escolhaForaDoRodizio = await transferencias.buscarDestinoPorNome(nome);
+            if (escolhaForaDoRodizio) {
+              destino = escolhaForaDoRodizio.usuarioId;
+              registrar?.("TRANSFERENCIA_DESTINO_EXPLICITO_VALIDADO_NO_CRM");
+            }
+          }
+        }
+        if (horario.aberto===false && historico.length && destino===null) {
+          const aviso = await executor.prepararMensagem("FORA_DO_EXPEDIENTE", {...variaveisContato,horario:horario.texto});
           if (aviso) await canal.enviar(m.telefone,aviso.texto);
           resultadoTransferencia = aviso ? "FORA_EXPEDIENTE_COM_AVISO" : "FORA_EXPEDIENTE_SEM_AVISO_CONFIGURADO";
           return;
         }
-        if (porLista && !equipe.some(a=>a.usuarioId===destino)) {
+        if (!equipe.length && !escolhaForaDoRodizio) {
+          if (porLista) registrar?.("LISTA_SEM_ATENDENTES_ELEGIVEIS");
+          resultadoTransferencia = await indisponivel();
+          return;
+        }
+        if (porLista && !escolhaForaDoRodizio && !equipe.some(a=>a.usuarioId===destino)) {
           const itens = opcoes.listar(equipe);
           if (!itens.length) {
             registrar?.("LISTA_SEM_ATENDENTES_ELEGIVEIS");
@@ -199,10 +230,12 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           return;
         }
         try {
+          if (escolhaForaDoRodizio) await confirmarAtendimentoComIa();
           await garantirLote();
           const confirmado = await transferencias.transferir(atendimento, destino, chave + ":transferencia");
           // Em rodizio, o CRM decide. Nunca use o nome sugerido pelo modelo.
-          transferidoPara = { nome: confirmado.nome ?? equipe.find(a => a.usuarioId === confirmado.id)?.nome ?? "" };
+          transferidoPara = { nome: confirmado.nome ?? escolhaForaDoRodizio?.nome ??
+            equipe.find(a => a.usuarioId === confirmado.id)?.nome ?? "" };
           registrar?.("TRANSFERENCIA_CONFIRMADA_NO_CRM");
         } catch (e) {
           if (!(e instanceof FalhaIntegracao && e.status===409 && e.codigo.startsWith("HTTP_409_SEM_ATENDENTE_"))) throw e;
@@ -212,20 +245,30 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     };
     const finalizarTransferencia = async () => {
       if (resultadoTransferencia) return resultadoTransferencia;
+      let falhaLembrete:"TRANSFERIDO_SEM_TEXTO_LEMBRETE"|"TRANSFERIDO_LEMBRETE_NAO_CONFIRMADO"|undefined;
       if (retorno) {
         const texto = env.AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO?.trim();
-        if (!texto) throw new Error("TRANSFERIDO_SEM_TEXTO_LEMBRETE");
-        try {
+        if (!texto) falhaLembrete = "TRANSFERIDO_SEM_TEXTO_LEMBRETE";
+        else try {
           await transferencias.lembrete(atendimento,chave+":lembrete",texto,retorno);
           lembreteCriado = true;
-        } catch { throw new Error("TRANSFERIDO_LEMBRETE_NAO_CONFIRMADO"); }
+          registrar?.("LEMBRETE_RETORNO_CONFIRMADO_NO_CRM");
+        } catch { falhaLembrete = "TRANSFERIDO_LEMBRETE_NAO_CONFIRMADO"; }
+      } else if (expediente?.aberto===false) {
+        registrar?.("LEMBRETE_SEM_PROXIMA_ABERTURA");
       }
+      // Falha do lembrete interno nao desfaz a atribuicao nem silencia a confirmacao ao cliente.
+      if (falhaLembrete) registrar?.(falhaLembrete);
       const aviso = await executor.prepararMensagem("TRANSFERENCIA_PARA_ATENDENTE", {
         ...variaveisContato, atendente: transferidoPara?.nome ?? "",
       });
-      if (!aviso) return lembreteCriado ? "TRANSFERIDO_COM_LEMBRETE" : "TRANSFERIDO_NO_CRM";
+      if (!aviso) {
+        if (falhaLembrete) throw new Error(falhaLembrete);
+        return lembreteCriado ? "TRANSFERIDO_COM_LEMBRETE" : "TRANSFERIDO_NO_CRM";
+      }
       // Preserva a fase do erro sem apagar a confirmacao da transferencia.
       await canal.enviar(m.telefone, aviso.texto);
+      if (falhaLembrete) throw new Error(falhaLembrete);
       return lembreteCriado ? "TRANSFERIDO_COM_LEMBRETE_E_AVISO" : "TRANSFERIDO_COM_AVISO_REGISTRADO";
     };
     const pendencias = recursos.pendencias;
@@ -286,8 +329,15 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       transferir, ...(registrar ? { registrar } : {}),
       // Esta entrada e uma nova fala do cliente, interrompendo a sequencia da IA.
       primeiraMensagem: historico.length === 0, respostasSeguidas: 0,
-      contexto: { data_hora_atual: new Date().toISOString(), atendente_escolhido: null,
-        faq_horario: null, instrucao_operacional_transferencia: "" },
+      contexto: { data_hora_atual: agora.toISOString(), atendente_escolhido: null },
+      prepararContexto: (faq,disponiveis) => {
+        const horario = usarExpediente(parametros ?? [],faq);
+        const instrucao = horario.aberto===false && historico.length
+          ? "Expediente fechado e conversa com historico. Nao prometa transferencia generica. Se o cliente pedir um atendente por nome, acione a ferramenta; o sistema valida a escolha."
+          : disponiveis===0 ? "Nao ha atendentes disponiveis. Nao prometa transferencia imediata."
+          : "";
+        return {faq_horario:horario.texto || null,instrucao_operacional_transferencia:instrucao};
+      },
     }, parametros);
     if ("transferencia" in resposta && resposta.transferencia) return finalizarTransferencia();
     if ("motivo" in resposta && resposta.motivo) return resposta.motivo;
