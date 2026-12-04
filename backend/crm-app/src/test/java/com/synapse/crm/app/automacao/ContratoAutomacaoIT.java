@@ -223,6 +223,24 @@ class ContratoAutomacaoIT extends PostgresIT {
             }
         }
 
+        @Test
+        void distribuicaoDaIaExpoeSetorEForaDoExpedienteComDefaultsDesligados() throws Exception {
+            var resposta = comToken(TOKEN_VALIDO, "/internal/v1/automation-config");
+            assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
+            var parametros = new ObjectMapper().readTree(resposta.getBody()).path("parametros");
+            var encontrados = new HashMap<String, String>();
+            for (var parametro : parametros) {
+                String chave = parametro.path("chave").asText();
+                if (chave.equals("ia.distribuicao.por_setor") || chave.equals("ia.distribuicao.fora_expediente")) {
+                    assertThat(parametro.path("valor").isTextual()).isTrue();
+                    encontrados.put(chave, parametro.path("tipo").asText() + ":" + parametro.path("valor").textValue());
+                }
+            }
+            assertThat(encontrados).containsExactlyInAnyOrderEntriesOf(Map.of(
+                    "ia.distribuicao.por_setor", "BOOLEAN:false",
+                    "ia.distribuicao.fora_expediente", "TEXT:{\"ativa\":false}"));
+        }
+
         private void atualizarComoGestor(String chave, String novoValor) {
             ResponseEntity<String> resposta = putComoGestor(chave, novoValor);
             assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
