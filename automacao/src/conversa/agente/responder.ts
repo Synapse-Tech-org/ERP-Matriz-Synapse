@@ -7,6 +7,7 @@ import { instrucoesDoTurno } from "./politicas.js";
 import { setTimeout as esperar } from "node:timers/promises";
 import type { TransferirAtendimento } from "./transferencia.js";
 import type { RegistrarDecisaoConversa } from "../decisoes.js";
+import type { Atendente } from "./opcoes-transferencia.js";
 
 interface DependenciasResposta {
   distribuicao: Pick<DistribuicaoCrm,"consultar">;
@@ -25,6 +26,7 @@ export async function responderAoCliente(deps:DependenciasResposta,
     contexto:Omit<DadosAtendimento,"faq"|"equipe"|"triagem">; transferir?: TransferirAtendimento;
     prepararContexto?: (faq:Awaited<ReturnType<CatalogoFaq["listarAtivas"]>>, disponiveis:number) =>
       Pick<DadosAtendimento,"faq_horario"|"instrucao_operacional_transferencia">;
+    listarDestinosNominais?: () => Promise<readonly Atendente[] | undefined>;
     registrar?: RegistrarDecisaoConversa }) {
   const [distribuicao,faq] = await Promise.all([deps.distribuicao.consultar(),deps.faq.listarAtivas()]);
   const p = distribuicao.politicas;
@@ -34,15 +36,17 @@ export async function responderAoCliente(deps:DependenciasResposta,
     if (turno.respostasSeguidas>=p.maxSequencia) return {motivo:"LIMITE_RESPOSTAS_SEGUIDAS"} as const;
   }
   const historico = turno.historico.slice(-(p.contexto ?? MENSAGENS_CONTEXTO_PADRAO));
+  const contexto = turno.prepararContexto?.(faq,distribuicao.equipe.length);
+  const destinos = await turno.listarDestinosNominais?.() ?? distribuicao.equipe;
   const transferir: TransferirAtendimento | undefined = turno.transferir && (async destino => {
     turno.registrar?.("FERRAMENTA_TRANSFERENCIA_ACIONADA");
-    if (destino !== null && !distribuicao.porLista && !distribuicao.equipe.some(a => a.usuarioId === destino))
-      throw new Error("DESTINO_TRANSFERENCIA_NAO_PERMITIDO");
-    await turno.transferir!(destino, distribuicao.equipe, distribuicao.porLista);
+    const escolhido = destino === null ? undefined : destinos.find(a => a.usuarioId === destino);
+    if (destino !== null && !escolhido) throw new Error("DESTINO_TRANSFERENCIA_NAO_PERMITIDO");
+    await turno.transferir!(destino, distribuicao.equipe, distribuicao.porLista, escolhido);
   });
   const resposta = await deps.modelo.responderComBanco(deps.prompts,modelos,turno.mensagem,historico,{
-    ...turno.contexto,...turno.prepararContexto?.(faq,distribuicao.equipe.length),
-    faq,equipe:distribuicao.equipe,triagem:{porLista:distribuicao.porLista}
+    ...turno.contexto,...contexto,
+    faq,equipe:destinos,triagem:{porLista:distribuicao.porLista}
   },instrucoesDoTurno(p,turno.primeiraMensagem),transferir,turno.registrar);
   if ("transferencia" in resposta) return resposta;
   if (p.atraso) await esperar(p.atraso*1000);

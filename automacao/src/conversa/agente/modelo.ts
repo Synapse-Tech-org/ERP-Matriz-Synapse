@@ -6,10 +6,12 @@ import { destinoDaFerramenta, ferramentaTransferencia, type TransferirAtendiment
 import { lerIntencao, promptComContratoDeIntencao } from './intencao.js';
 import { diagnosticarHttp } from '../diagnostico-http.js';
 import type { RegistrarDecisaoConversa } from '../decisoes.js';
+import type { Atendente } from './opcoes-transferencia.js';
 
 export interface DadosAtendimento {
-  faq:unknown; equipe:unknown; triagem?:unknown; instrucao_operacional_transferencia?:string;
+  faq:unknown; equipe:readonly Atendente[]; triagem?:unknown; instrucao_operacional_transferencia?:string;
   data_hora_atual?:string; faq_horario?:unknown; atendente_escolhido?:unknown;
+  saudacao_inicial?:string;
 }
 
 type Fala = { role:'user'|'assistant'; content:string };
@@ -34,10 +36,15 @@ export class ModeloDeAtendimento {
   }
 
   private async completar(etapa:'OPENAI_ROUTER'|'OPENAI_INSTITUCIONAL'|'OPENAI_TRIAGEM',
-    model:string, sistema:string, falas: Fala[], transferir?: TransferirAtendimento) {
+    model:string, sistema:string, falas: Fala[], transferir?: TransferirAtendimento, equipe:readonly Atendente[] = []) {
     if (!model.trim() || !sistema.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     // Luna aceita function calling no Chat Completions apenas sem reasoning.
-    const ferramentas = transferir ? {tools:[ferramentaTransferencia],parallel_tool_calls:false,
+    const funcao = ferramentaTransferencia.function;
+    const ids = [...new Set(equipe.map(a => a.usuarioId))];
+    const ferramenta = ids.length <= 100 ? {...ferramentaTransferencia,function:{...funcao,
+      parameters:{...funcao.parameters,properties:{atendenteId:{...funcao.parameters.properties.atendenteId,
+        enum:[null,...ids]}}}}} : ferramentaTransferencia;
+    const ferramentas = transferir ? {tools:[ferramenta],parallel_tool_calls:false,
       ...(model === 'gpt-6-luna' ? {reasoning_effort:'none'} : {})} : {};
     const r = objeto(await diagnosticarHttp(etapa, () => this.http.chamar(this.urlBase.replace(/\/$/,'') + '/chat/completions',
       {Authorization:'Bearer '+this.token},{model,messages:[{role:'system',content:sistema},...falas],
@@ -79,19 +86,27 @@ export class ModeloDeAtendimento {
     if (!regras.trim() || !config.global.trim()) throw new Error('PROMPTS_ATENDIMENTO_AUSENTES');
     // Dados do CRM nao sao instrucoes de sistema nem autorizam executar ferramentas.
     const preenchido = institucional
-      ? preencherContexto(config.contextoInstitucional,{faq:contexto.faq,faq_horario:contexto.faq_horario})
+      ? preencherContexto(config.contextoInstitucional,{faq:contexto.faq,faq_horario:contexto.faq_horario,
+          saudacao_inicial:contexto.saudacao_inicial ?? ""})
       : preencherContexto(config.contexto,{...contexto});
     const dados:Fala = {role:'user',content:[preenchido,
+      intencao==='TRIAGEM_OU_TRANSFERENCIA' && ("LISTA_DE_ATENDENTES: " + JSON.stringify(contexto.equipe)),
       typeof contexto.faq_horario==="string" && contexto.faq_horario && ("Expediente vigente: "+contexto.faq_horario),
       !institucional && contexto.instrucao_operacional_transferencia].filter(Boolean).join("\n")};
     // Uma frase gerada nao confirma uma mudanca no CRM. A confirmacao usa
     // apenas a mensagem de sistema, depois do retorno da ferramenta.
     const politicaTransferencia = '\nNunca afirme que um atendimento foi transferido em uma resposta de texto.';
+    const politicaNominal = intencao==='TRIAGEM_OU_TRANSFERENCIA'
+      ? '\nEm pedido nominal, analise a conversa e compare com LISTA_DE_ATENDENTES. Copie o ID exato do unico correspondente. Se nao houver correspondencia unica, peca esclarecimento sem transferir nem acionar o rodizio.'
+      : '';
+    const saudacao = contexto.saudacao_inicial
+      ? '\nNa primeira resposta de texto, comece com esta saudacao, adaptando apenas a pontuacao: ' + contexto.saudacao_inicial
+      : '';
     // A saida Other segue para o texto da triagem, sem autorizar uma acao no CRM.
     const resposta = await this.completar(institucional?'OPENAI_INSTITUCIONAL':'OPENAI_TRIAGEM',
       institucional?config.modeloInstitucional:config.modeloTriagem,
-      config.global+'\n'+regras+politicaTransferencia,[dados,...falas,entrada],
-      intencao==='TRIAGEM_OU_TRANSFERENCIA' ? transferir : undefined);
+      config.global+'\n'+regras+politicaTransferencia+politicaNominal+saudacao,[dados,...falas,entrada],
+      intencao==='TRIAGEM_OU_TRANSFERENCIA' ? transferir : undefined,contexto.equipe);
     return resposta === null ? {intencao,transferencia:true} : {intencao,texto:resposta};
   }
 }

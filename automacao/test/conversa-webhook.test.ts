@@ -12,7 +12,7 @@ import { registrarWebhookConversa, rotaConversa } from "../src/conversa/webhook.
 import { criarTurnoWebhook, idEntradaCrm } from "../src/conversa/agente/turno-webhook.js";
 import { ModeloDeAtendimento } from "../src/conversa/agente/modelo.js";
 import { chavesPrompt } from "../src/conversa/agente/prompts.js";
-import type { TransporteJson } from "../src/followup/http.js";
+import { FalhaIntegracao, type TransporteJson } from "../src/followup/http.js";
 
 const telefone = "5511999990001";
 const headers = { "x-synapse-evento-id": "11111111-1111-4111-8111-111111111111", "x-synapse-webhook-token": "fixture" };
@@ -31,16 +31,18 @@ test("vinculo usa o ID exato registrado por cada tradutor do CRM", () => {
 });
 
 function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["buffer"],
-  expediente?:{falharLembrete?:boolean;ambiguo?:boolean}) {
+  expediente?:{falharLembrete?:boolean; nominal?:"unico"|"ambiguo"|"id_inventado"; distribuiFora?:boolean; recusado?:boolean; semEquipe?:boolean}) {
   const passos: string[] = [];
   const registros: unknown[] = [];
-  const semEquipe = opcao.startsWith("transferir sem equipe") || Boolean(expediente);
-  const rodizio = opcao.startsWith("transferir rodizio");
+  const semEquipe = opcao.startsWith("transferir sem equipe") || Boolean(expediente && (!expediente.distribuiFora || expediente.semEquipe));
+  const rodizio = opcao.startsWith("transferir rodizio") || expediente?.distribuiFora;
   const aviso = opcao === "transferir com aviso" || opcao === "transferir rodizio com aviso";
   let leituras = 0;
   let transferido = false;
+  let chaveTransferencia: unknown;
   const listas: ListaConversa[] = [];
   const atendente = "11111111-1111-4111-8111-111111111111";
+  const setorVendas = "22222222-2222-4222-8222-222222222222";
   const http: TransporteJson = { chamar: async (url, cabecalhos, corpo) => {
     assert.equal(cabecalhos["X-Synapse-Token"], "interno");
     if (url.includes("mensagens-recebidas/atendimento")) {
@@ -61,29 +63,32 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     if (url.endsWith("/atendentes/disponiveis")) return semEquipe ? [] : [{usuarioId:atendente,nome:"Ana"}];
     if (url.endsWith("/automation-config")) return {parametros:[
       {chave:"transferencia.por_lista",valor:String(!rodizio)},
+      ...(expediente?.distribuiFora ? [{chave:"ia.distribuicao.fora_expediente",valor:JSON.stringify({
+        ativa:true,setores:[{id:setorVendas,termos:["orcamento"]}],
+      })}] : []),
       ...(expediente ? [{chave:"alerta.horario_cliente.inicio",valor:"08:00"},
         {chave:"alerta.horario_cliente.fim",valor:"18:00"},
         {chave:"alerta.horario_cliente.sex",valor:"fechado"},
         {chave:"alerta.horario_cliente.sab",valor:"09:30-12:00"}] : []),
     ]};
-    if (url.includes("/internal/v1/atendimentos/atendentes?")) {
-      passos.push("busca-nome");
-      assert.equal(new URL(url).searchParams.get("nome"),"Ana");
-      return [{id:atendente,nome:"Ana Souza"},...(expediente?.ambiguo ? [{id:atendente,nome:"Ana Silva"}] : [])];
-    }
     if (url.endsWith("/at1/lembretes")) {
       passos.push("lembrete");
       assert.deepEqual(corpo,{texto:"Retomar atendimento",dataHora:"2026-11-28T12:35:00.000Z"});
-      assert.equal(cabecalhos["Idempotency-Key"],"conversa:job:lembrete");
+      assert.equal(cabecalhos["Idempotency-Key"],String(chaveTransferencia).replace(/:transferencia$/,":lembrete"));
       if (expediente?.falharLembrete) throw new Error("CRM_INDISPONIVEL");
       return {};
     }
     if (url.includes("/at1/transferir")) {
-      assert.equal(cabecalhos["Idempotency-Key"],opcao==="transferir lista sem escolha"
+      assert.equal(cabecalhos["Idempotency-Key"],opcao==="transferir lista sem escolha" || url.endsWith("/at1/transferir") && expediente?.distribuiFora
         ? "conversa:clique:transferencia" : "conversa:job:transferencia");
-      assert.deepEqual(corpo,rodizio ? {} : {atendenteId:atendente});
+      assert.deepEqual(corpo,url.endsWith("/transferir-proximo-humano")
+        ? expediente?.distribuiFora ? {setorId:setorVendas} : {}
+        : {atendenteId:atendente});
       passos.push("transferencia");
+      if (expediente?.recusado && url.endsWith("/transferir-proximo-humano"))
+        throw new FalhaIntegracao("HTTP_409_SEM_ATENDENTE_ONLINE",409);
       if (opcao==="transferir sem confirmacao") return {};
+      chaveTransferencia = cabecalhos["Idempotency-Key"];
       transferido = true;
       return {atendimentoId:"at1",atendenteId:atendente,status:"EM_ATENDIMENTO",
         ...(rodizio && aviso ? {atendenteNome:"Ana Souza"} : {})};
@@ -118,11 +123,25 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     assert.equal(pedido.model, resposta ? "gpt-6-luna" : "router");
     assert.equal("tools" in pedido, triagem && resposta);
     assert.equal(pedido.reasoning_effort, triagem && resposta ? "none" : undefined);
+    if (resposta) {
+      const instrucoes = (pedido.messages as {content:string}[])[0]?.content ?? "";
+      assert.equal(instrucoes.includes("Na primeira resposta de texto, comece com esta saudacao"), !expediente);
+    }
     const saida = resposta ? "resposta fixture" : triagem ? "TRIAGEM_OU_TRANSFERENCIA" :
       opcao==="fallback" ? "OUTRO" : "DUVIDA_INSTITUCIONAL";
     passos.push("modelo");
     if (triagem && resposta) {
-      const atendenteId = expediente || rodizio || opcao==="transferir lista sem escolha" ? null : atendente;
+      if (expediente?.nominal) {
+        const pedidoTexto = JSON.stringify(pedido.messages);
+        assert.match(pedidoTexto,/LISTA_DE_ATENDENTES.*Ana Souza/);
+        assert.match(pedidoTexto,/conversa anterior/);
+        if (expediente.nominal==="ambiguo") {
+          assert.match(pedidoTexto,/Ana Silva/);
+          return {choices:[{finish_reason:"stop",message:{content:"Qual Ana voce procura?"}}]};
+        }
+      }
+      const atendenteId = expediente?.nominal==="id_inventado" ? setorVendas : expediente?.nominal==="unico" ? atendente
+        : semEquipe || expediente || rodizio || opcao==="transferir lista sem escolha" ? null : atendente;
       return {choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",
         function:{name:"transferir_atendimento",arguments:JSON.stringify({atendenteId})}}]}}]};
     }
@@ -133,6 +152,9 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     http, modelos:{modeloRouter:"router",modeloInstitucional:"gpt-6-luna",modeloTriagem:"gpt-6-luna"},
     listas:{enviar:async (n,lista) => { assert.equal(n,telefone); listas.push(lista); passos.push("lista"); return "lista-aceite"; }},
     ...(expediente ? {agora:()=>new Date("2026-11-27T23:00:00Z")} : {}),
+    ...(expediente?.nominal ? {catalogoEquipe:{listarSetores:async()=>[],
+      listarDestinosNominais:async()=>[{usuarioId:atendente,nome:"Ana Souza"},
+        ...(expediente.nominal==="ambiguo" ? [{usuarioId:setorVendas,nome:"Ana Silva"}] : [])]}} : {}),
     memoria:{historico:async () => expediente ? [{type:"human",content:"conversa anterior"}] : [],registrarTurno:async () => { passos.push("memoria"); },
       resetar:async () => { throw new Error("Nao deve resetar em turnos comuns"); }},
     agente:{ modelo, prompts:{listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"prompt fixture"}))},
@@ -310,21 +332,53 @@ test("expediente do CRM tem precedencia; FAQ de entrega nao e usada como expedie
   assert.equal(horario.retorno?.toISOString(),"2026-11-28T11:05:00.000Z");
 });
 
-test("fora do expediente com historico so atribui mediante nome explicito e unico; lembrete vem apos atribuir", async () => {
+test("fora do expediente o modelo escolhe pelo nome em texto livre sem regex; ambiguo nao transfere", async () => {
   const pedir = (texto:string):MensagemRecebida=>({...mensagem!,conteudo:{tipo:"texto",texto}});
-  for (const [texto,ambiguo] of [["Quero falar com um atendente",false],["Quero falar com Ana",true]] as const) {
-    const s = simular("transferir fora",undefined,{ambiguo});
-    assert.equal(await s.processar("job",pedir(texto)),"FORA_EXPEDIENTE_COM_AVISO");
-    assert.ok(!s.passos.includes("transferencia") && !s.passos.includes("lembrete"));
-  }
-  const s = simular("transferir fora",undefined,{});
+  const semNome = simular("transferir fora",undefined,{});
+  assert.equal(await semNome.processar("job",pedir("Quero falar com um atendente")),"FORA_EXPEDIENTE_COM_AVISO");
+  assert.ok(!semNome.passos.includes("transferencia"));
+  const ambiguo = simular("transferir fora",undefined,{nominal:"ambiguo"});
+  assert.equal(await ambiguo.processar("job",pedir("A Ana pode continuar comigo?")),"ENVIADO_E_REGISTRADO");
+  assert.ok(!ambiguo.passos.includes("transferencia"));
+  const semCatalogo = simular("transferir fora",undefined,{nominal:"id_inventado"});
+  await assert.rejects(semCatalogo.processar("job",pedir("A Ana pode continuar comigo?")),/DESTINO_TRANSFERENCIA_NAO_PERMITIDO/);
+  assert.ok(!semCatalogo.passos.includes("transferencia"));
+  const s = simular("transferir fora",undefined,{nominal:"unico"});
+  const pedido = pedir("Oi! Era com a Ana Souza que eu tava vendo aquilo... consegue me passar pra ela?");
   const etapas:string[]=[];
-  assert.equal(await s.processar("job",pedir("Quero falar com Ana"),e=>etapas.push(e)),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
-  assert.deepEqual(s.passos.slice(2),["busca-nome","transferencia","lembrete","reserva","canal","registro"]);
+  assert.equal(await s.processar("job",pedido,e=>etapas.push(e)),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
+  assert.deepEqual(s.passos,["modelo","modelo","transferencia","lembrete","reserva","canal","registro"]);
   assert.ok(etapas.includes("HORARIO_FONTE_CRM") && etapas.includes("LEMBRETE_RETORNO_CONFIRMADO_NO_CRM"));
-  const falha = simular("transferir fora",undefined,{falharLembrete:true});
-  await assert.rejects(falha.processar("job",pedir("Quero falar com Ana")),/TRANSFERIDO_LEMBRETE_NAO_CONFIRMADO/);
+  const falha = simular("transferir fora",undefined,{falharLembrete:true,nominal:"unico"});
+  await assert.rejects(falha.processar("job",pedido),/TRANSFERIDO_LEMBRETE_NAO_CONFIRMADO/);
   assert.ok(falha.passos.includes("registro"),"confirma a transferencia apesar da falha de lembrete");
+});
+
+test("fora do expediente, a politica ativa envia o setor ao CRM e registra o lembrete apos confirmar", async () => {
+  const m:MensagemRecebida = {...mensagem!,conteudo:{tipo:"texto",texto:"Quero um orcamento, preciso de um atendente"}};
+  const s = simular("transferir fora",undefined,{distribuiFora:true});
+  const etapas:string[] = [];
+  assert.equal(await s.processar("job",m,e=>etapas.push(e)),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
+  assert.ok(etapas.includes("TRANSFERENCIA_FORA_EXPEDIENTE_POR_SETOR"));
+  assert.deepEqual(s.passos.slice(2),["transferencia","lembrete","reserva","canal","registro"]);
+});
+
+test("setor indisponivel envia lista de fallback, sem atribuir no rodizio global", async () => {
+  const m:MensagemRecebida = {...mensagem!,conteudo:{tipo:"texto",texto:"Quero um orcamento, preciso de um atendente"}};
+  const s = simular("transferir fora",undefined,{distribuiFora:true,recusado:true});
+  assert.equal(await s.processar("job",m),"LISTA_ATENDENTES_ENVIADA");
+  assert.match(s.listas[0]!.texto,/atendente vinculado/);
+  assert.deepEqual(s.passos.slice(2),["transferencia","reserva","lista","registro"]);
+  const clique:MensagemRecebida = {...m,mensagemId:"clique1",conteudo:{tipo:"clique",origem:"lista",
+    opcaoId:s.listas[0]!.opcoes[0]!.id,rotulo:"Ana"}};
+  assert.equal(await s.processar("clique",clique),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
+});
+
+test("sem setor ou atendentes, o fallback nao tenta o rodizio global nem envia lista vazia", async () => {
+  const m:MensagemRecebida = {...mensagem!,conteudo:{tipo:"texto",texto:"Quero falar com um atendente"}};
+  const s = simular("transferir fora",undefined,{distribuiFora:true,semEquipe:true});
+  assert.equal(await s.processar("job",m),"FORA_EXPEDIENTE_FALLBACK_SEM_EQUIPE");
+  assert.deepEqual(s.passos.slice(2),["reserva","canal","registro"]);
 });
 
 test("aviso configurado e enviado e registrado so depois da transferencia confirmada", async () => {

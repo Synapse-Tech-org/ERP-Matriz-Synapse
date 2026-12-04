@@ -27,7 +27,7 @@ test('agente institucional usa o modelo escolhido e nao injeta a equipe nem pape
   const r=await modelo.responder({modeloRouter:'router',modeloInstitucional:'faq',modeloTriagem:'triagem',
     global:'geral',router:'classifique',institucional:'responda',triagem:'acolha',
     contexto:'Equipe: {{equipe}}',contextoInstitucional:'FAQ: {{faq}}'},'Horario?',
-    [{type:'system',content:'nao incluir'}],{faq:[{pergunta:'Horario?',resposta:'8h'}],equipe:['nao incluir']},
+    [{type:'system',content:'nao incluir'}],{faq:[{pergunta:'Horario?',resposta:'8h'}],equipe:[{usuarioId:'teste',nome:'nao incluir'}]},
     async()=>{throw Error('institucional nao tem ferramenta');});
   assert.ok('texto' in r);
   assert.deepEqual(chamadas.map(c=>c.model), ['router','faq']);

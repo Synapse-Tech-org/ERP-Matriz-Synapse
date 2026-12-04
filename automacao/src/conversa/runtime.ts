@@ -26,6 +26,7 @@ import { conectarBuffer } from "./buffer-redis.js";
 import { agruparMensagens } from "./agrupar-mensagens.js";
 import { criarDownloadMidia } from "./midia/download.js";
 import { criarProcessadorMidia } from "./midia/processar.js";
+import { criarCatalogoEquipe } from "./crm/equipe.js";
 
 const fila = "conversa-agente-texto";
 const filaAvaliacao = "conversa-avaliacao-finalizada";
@@ -54,6 +55,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   if (!Number.isInteger(janelaBuffer) || janelaBuffer<1 || janelaBuffer>30)
     throw new Error("BUFFER_JANELA_INVALIDA");
   const http = new HttpJson(10000);
+  const catalogoEquipe = criarCatalogoEquipe(env,new HttpJson(10000));
   const agente = { prompts, modelo: modeloOpenAI(env), canal: canalDeConversa(canal, http, publico) };
   lerPrompts(await prompts.listarPrompts());
   const pool = new Pool({ ...banco, max: 2, connectionTimeoutMillis: 5000, statement_timeout: 15000 });
@@ -80,7 +82,14 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     pendencias:new PendenciasAtendentePostgres(pool),
     respostasFollowup:new RespostasFollowupPostgres(pool),
     avaliacao,buffer,suprimirAvaliacao:atendimento => pendenciasAvaliacao.suprimir(atendimento),
-    listas:canalLista(canal,new HttpJson(10000),numeros) });
+    listas:canalLista(canal,new HttpJson(10000),numeros),
+    ...(catalogoEquipe ? {catalogoEquipe, enviarBotoes:async pedido => {
+      const quantidade = pedido.botoes.length;
+      if (quantidade!==2 && quantidade!==3) throw new Error("TRIAGEM_BOTOES_INVALIDOS");
+      const provedor = criarProvedorFollowup(canal,http,publico,quantidade);
+      provedor.validar(pedido);
+      return provedor.enviar(pedido);
+    }} : {}) });
   async function registrarDescartes(descartes: Descartes) {
     // Um registro por repasse, sem guardar telefone, texto ou identidade da mensagem.
     await pool.query(`INSERT INTO automacao_infra.followup_rodada

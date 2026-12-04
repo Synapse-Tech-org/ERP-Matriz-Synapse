@@ -9,14 +9,18 @@ import type { ConfiguracaoModelo } from "./modelo.js";
 import { TransferenciaCrm } from "../crm/atendimento.js";
 import { DistribuicaoCrm } from "../crm/distribuicao.js";
 import type { CanalLista, ListaConversa } from "../envio-lista.js";
-import { opcoesTransferencia, type Atendente } from "./opcoes-transferencia.js";
+import { opcoesTransferencia, prefixoOpcaoSetor, type Atendente } from "./opcoes-transferencia.js";
+import { exigirRodizioRestritoAoSetor, opcoesTriagemSetor, triagemPorSetorHabilitada } from "./triagem-setor.js";
+import type { EquipeCrm } from "../crm/equipe.js";
+import type { PedidoMensagem } from "../../followup/contratos.js";
 import { decidirExpediente } from "./expediente-transferencia.js";
+import { identificarSetor, lerDistribuicaoForaExpediente } from "./distribuicao-fora-expediente.js";
+import { saudacaoInicial } from "./saudacao.js";
 import { diagnosticarHttp, diagnosticoEnvioConversa } from "../diagnostico-http.js";
 import type { RegistrarDecisaoConversa } from "../decisoes.js";
 import type { PendenciasAtendente } from "./pendencia-atendente.js";
 import { listaAtendentes, prepararListaSaida, PREFIXO_ESCOLHA_SAIDA } from "./lista-saida.js";
 import { identificarComando } from "./comandos.js";
-import { nomePedidoPeloCliente } from "./transferencia.js";
 import type { RespostasFollowupPostgres } from "./resposta-followup.js";
 import type { FluxoAvaliacao } from "./fluxo-avaliacao.js";
 
@@ -27,6 +31,8 @@ interface Recursos {
   memoria: Pick<MemoriaAgente, "historico" | "registrarTurno" | "resetar">;
   modelos: Pick<ConfiguracaoModelo, "modeloRouter" | "modeloInstitucional" | "modeloTriagem">;
   listas?: CanalLista;
+  catalogoEquipe?: Pick<EquipeCrm,"listarSetores"|"listarDestinosNominais">;
+  enviarBotoes?: (pedido: PedidoMensagem) => Promise<string>;
   pendencias?: PendenciasAtendente;
   respostasFollowup?: Pick<RespostasFollowupPostgres,"identificar"|"recusar">;
   avaliacao?: Pick<FluxoAvaliacao,"responder">;
@@ -56,6 +62,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     let entrada = m.conteudo;
     if (entrada.tipo === "midia" && (!recursos.buffer || entrada.formato==="video")) return "CONTEUDO_NAO_SUPORTADO";
     const parametros = entrada.tipo==="texto" || lote ? await distribuicao.listarParametros() : undefined;
+    const escolherPorSetor = triagemPorSetorHabilitada(parametros ?? []);
     const comando = !lote && entrada.tipo==="texto" ? identificarComando(entrada.texto,parametros ?? []) : undefined;
     if (comando?.tipo==="ignorado") return "COMANDO_FORA_DO_PILOTO";
     const sair = comando?.tipo==="sair";
@@ -78,7 +85,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       }
     }
     const statusInicial = vinculo.status;
-    if (entrada.tipo === "clique" && entrada.origem === "botao") {
+    if (entrada.tipo === "clique" && entrada.origem === "botao" && !entrada.opcaoId.startsWith(prefixoOpcaoSetor)) {
       if (!recursos.respostasFollowup) return "CONTEUDO_NAO_SUPORTADO";
       const lead = textoObrigatorio(vinculo.leadId), at = textoObrigatorio(vinculo.atendimentoId);
       const resposta = await recursos.respostasFollowup.identificar(m,lead);
@@ -119,8 +126,13 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     const chave = "conversa:" + id;
     const chaveListaSaida = "conversa:sair:" + atendimento + ":lista";
     const opcoes = opcoesTransferencia(headers["X-Synapse-Token"], [m.provedor,m.instancia,m.telefone,atendimento]);
+    const opcoesForaExpediente = opcoesTransferencia(headers["X-Synapse-Token"],
+      [m.provedor,m.instancia,m.telefone,atendimento,"fora-expediente"]);
     let transferidoPara: { nome: string } | undefined;
-    const enviar = async (telefone:string, texto:string, lista?:ListaConversa, aposAceite?: () => Promise<void>) => {
+    const enviar = async (telefone:string, texto:string, interativo?:ListaConversa | { botoes:PedidoMensagem["botoes"] },
+      aposAceite?: () => Promise<void>) => {
+      const lista = interativo && "opcoes" in interativo ? interativo : undefined;
+      const botoes = interativo && "botoes" in interativo ? interativo.botoes : undefined;
       await garantirLote();
       const chaveEnvio = sair && lista ? chaveListaSaida : chave;
       // A equipe pode assumir a conversa enquanto o modelo responde.
@@ -136,15 +148,17 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       await garantirLote();
       try {
         if (lista && !recursos.listas) throw new Error("CANAL_LISTA_INDISPONIVEL");
-        wamid = lista ? await recursos.listas!.enviar(telefone,lista) : await agente.canal.enviar(telefone, texto);
+        if (botoes && !recursos.enviarBotoes) throw new Error("CANAL_BOTOES_INDISPONIVEL");
+        wamid = lista ? await recursos.listas!.enviar(telefone,lista)
+          : botoes ? await recursos.enviarBotoes!({telefone,texto,botoes}) : await agente.canal.enviar(telefone,texto);
       }
-      catch (erro) { throw diagnosticoEnvioConversa(lista ? "LISTA" : "TEXTO", erro); }
+      catch (erro) { throw diagnosticoEnvioConversa(lista ? "LISTA" : botoes ? "BOTOES" : "TEXTO", erro); }
       registrar?.("ENVIO_ACEITO_PELO_PROVEDOR");
       await aposAceite?.();
       try {
         await http.chamar(prefixo + "/mensagens-enviadas", headers, {
-          wamid, tipo: lista ? "LISTA" : "TEXTO", conteudo: texto, chaveDeEnvio: chaveEnvio,
-          ...(lista ? {opcoes:JSON.stringify(lista.opcoes)} : {}),
+          wamid, tipo: lista ? "LISTA" : botoes ? "BOTOES" : "TEXTO", conteudo: texto, chaveDeEnvio: chaveEnvio,
+          ...(interativo ? {opcoes:JSON.stringify(lista?.opcoes ?? botoes)} : {}),
           origemTipo: "RESPOSTA_IA", origemExecucaoId: "ia_" + id,
         });
       } catch { throw new Error("ENVIADO_REGISTRO_CRM_PENDENTE"); }
@@ -164,6 +178,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     const variaveisContato = {nome:m.nomeContato ?? ""};
     const historico = entrada.tipo==="texto" && !sair ? await memoria.historico(atendimento,100) : [];
     const agora = (recursos.agora ?? (()=>new Date()))();
+    const opcoesSetor = opcoesTriagemSetor(headers["X-Synapse-Token"],[m.provedor,m.instancia,m.telefone,atendimento],agora.getTime());
     const fuso = env.TZ || "America/Sao_Paulo";
     let expediente:ReturnType<typeof decidirExpediente>|undefined;
     function usarExpediente(config: NonNullable<typeof parametros>, faq:Awaited<ReturnType<typeof executor.listarFaq>>) {
@@ -181,9 +196,19 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       if (aviso) await canal.enviar(m.telefone,aviso.texto);
       return aviso ? "SEM_ATENDENTE_COM_AVISO" : "SEM_ATENDENTE_SEM_AVISO_CONFIGURADO";
     };
-    const transferir = async (destino:string|null, equipe:ReadonlyArray<Atendente> = [], porLista = false) => {
+    const escolherSetor = async () => {
+      exigirRodizioRestritoAoSetor(parametros ?? []);
+      if (!recursos.catalogoEquipe) throw new Error("CRM_SETORES_CREDENCIAL_AUSENTE");
+      const menu = opcoesSetor.montar(await recursos.catalogoEquipe.listarSetores());
+      if (!menu) return indisponivel();
+      const cabeEmBotoes = (menu.opcoes.length === 2 || menu.opcoes.length === 3) &&
+        menu.opcoes.every(opcao => opcao.titulo.length <= 20);
+      await enviar(m.telefone,menu.texto,cabeEmBotoes && recursos.enviarBotoes ? {botoes:[...menu.opcoes]} : menu);
+      return "TRIAGEM_SETORES_ENVIADOS";
+    };
+    const transferir = async (destino:string|null, equipe:ReadonlyArray<Atendente> = [], porLista = false,
+      origem: "modelo" | "clique" | "nome" = "modelo", nomeConfirmado?: string, setorEscolhido?: string) => {
         await garantirLote();
-        registrar?.(porLista ? "TRANSFERENCIA_POR_LISTA" : destino ? "TRANSFERENCIA_POR_NOME" : "TRANSFERENCIA_POR_RODIZIO");
         // Nunca use o ID de atendimento sugerido pelo modelo. Ele vem do CRM.
         const confirmarAtendimentoComIa = async () => {
           const atual = await resolver();
@@ -193,30 +218,49 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         await confirmarAtendimentoComIa();
         const horario = expediente ?? usarExpediente(parametros ?? await distribuicao.listarParametros(),await executor.listarFaq());
         retorno = horario.retorno;
-        let escolhaForaDoRodizio:Awaited<ReturnType<TransferenciaCrm["buscarDestinoPorNome"]>> = null;
-        if (horario.aberto===false && m.conteudo.tipo==="texto") {
-          const nome = nomePedidoPeloCliente(m.conteudo.texto);
-          // So o texto original autoriza busca nominal; nunca o nome inferido pela IA ou vindo de um anexo.
-          if (nome) {
-            escolhaForaDoRodizio = await transferencias.buscarDestinoPorNome(nome);
-            if (escolhaForaDoRodizio) {
-              destino = escolhaForaDoRodizio.usuarioId;
-              registrar?.("TRANSFERENCIA_DESTINO_EXPLICITO_VALIDADO_NO_CRM");
-            }
+        const politica = horario.aberto===false && origem==="modelo" && destino===null
+          ? lerDistribuicaoForaExpediente(parametros ?? [])
+          : null;
+        const setorId = setorEscolhido ?? (politica && entrada.tipo==="texto" ? identificarSetor(entrada.texto,politica) : undefined);
+        const listarFallback = async () => {
+          if (!politica) throw new Error("DISTRIBUICAO_FORA_EXPEDIENTE_INVALIDA");
+          const itens = opcoesForaExpediente.listar(equipe);
+          if (!itens.length) {
+            registrar?.("LISTA_SEM_ATENDENTES_ELEGIVEIS");
+            await enviar(m.telefone,politica.avisoSemEquipe);
+            return "FORA_EXPEDIENTE_FALLBACK_SEM_EQUIPE";
           }
-        }
-        if (horario.aberto===false && historico.length && destino===null) {
-          const aviso = await executor.prepararMensagem("FORA_DO_EXPEDIENTE", {...variaveisContato,horario:horario.texto});
-          if (aviso) await canal.enviar(m.telefone,aviso.texto);
-          resultadoTransferencia = aviso ? "FORA_EXPEDIENTE_COM_AVISO" : "FORA_EXPEDIENTE_SEM_AVISO_CONFIGURADO";
+          const lista = {...listaAtendentes(itens),texto:politica.avisoFallback};
+          await enviar(m.telefone,lista.texto,lista);
+          registrar?.("TRANSFERENCIA_FORA_EXPEDIENTE_LISTA_FALLBACK");
+          return "LISTA_ATENDENTES_ENVIADA";
+        };
+        if (politica) {
+          if (!setorId) {
+            resultadoTransferencia = await listarFallback();
+            return;
+          }
+          // O CRM prioriza o vinculado elegivel antes de distribuir no setor.
+          destino = null;
+          registrar?.("TRANSFERENCIA_FORA_EXPEDIENTE_POR_SETOR");
+        } else if (origem==="modelo" && escolherPorSetor && horario.aberto!==false) {
+          resultadoTransferencia = await escolherSetor();
+          return;
+        } else registrar?.(porLista ? "TRANSFERENCIA_POR_LISTA" : destino ? "TRANSFERENCIA_POR_NOME" : "TRANSFERENCIA_POR_RODIZIO");
+        if (!politica && !setorEscolhido && horario.aberto===false && historico.length && destino===null) {
+          resultadoTransferencia = await avisarForaExpediente(horario.texto);
           return;
         }
-        if (!equipe.length && !escolhaForaDoRodizio) {
+        if (!setorId && !politica && !equipe.length && origem!=="nome") {
           if (porLista) registrar?.("LISTA_SEM_ATENDENTES_ELEGIVEIS");
           resultadoTransferencia = await indisponivel();
           return;
         }
-        if (porLista && !escolhaForaDoRodizio && !equipe.some(a=>a.usuarioId===destino)) {
+        if (porLista && !politica && origem!=="nome" && !equipe.some(a=>a.usuarioId===destino)) {
+          if (origem==="clique") {
+            resultadoTransferencia = await indisponivel();
+            return;
+          }
           const itens = opcoes.listar(equipe);
           if (!itens.length) {
             registrar?.("LISTA_SEM_ATENDENTES_ELEGIVEIS");
@@ -230,18 +274,23 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           return;
         }
         try {
-          if (escolhaForaDoRodizio) await confirmarAtendimentoComIa();
+          if (setorId) exigirRodizioRestritoAoSetor(parametros ?? await distribuicao.listarParametros());
           await garantirLote();
-          const confirmado = await transferencias.transferir(atendimento, destino, chave + ":transferencia");
+          const confirmado = await transferencias.transferir(atendimento, destino, chave + ":transferencia",setorId);
           // Em rodizio, o CRM decide. Nunca use o nome sugerido pelo modelo.
-          transferidoPara = { nome: confirmado.nome ?? escolhaForaDoRodizio?.nome ??
+          transferidoPara = { nome: confirmado.nome ?? nomeConfirmado ??
             equipe.find(a => a.usuarioId === confirmado.id)?.nome ?? "" };
           registrar?.("TRANSFERENCIA_CONFIRMADA_NO_CRM");
         } catch (e) {
           if (!(e instanceof FalhaIntegracao && e.status===409 && e.codigo.startsWith("HTTP_409_SEM_ATENDENTE_"))) throw e;
           registrar?.("CRM_RECUSOU_TRANSFERENCIA_SEM_ATENDENTE");
-          resultadoTransferencia = await indisponivel();
+          resultadoTransferencia = politica ? await listarFallback() : await indisponivel();
         }
+    };
+    const avisarForaExpediente = async (horario:string) => {
+      const aviso = await executor.prepararMensagem("FORA_DO_EXPEDIENTE", {...variaveisContato,horario});
+      if (aviso) await canal.enviar(m.telefone,aviso.texto);
+      return aviso ? "FORA_EXPEDIENTE_COM_AVISO" : "FORA_EXPEDIENTE_SEM_AVISO_CONFIGURADO";
     };
     const finalizarTransferencia = async () => {
       if (resultadoTransferencia) return resultadoTransferencia;
@@ -300,6 +349,22 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       if (registroPendente) throw new Error("ENVIADO_REGISTRO_CRM_PENDENTE");
       return "SAIR_AGUARDANDO_ESCOLHA_ATENDENTE";
     }
+    if (entrada.tipo==="clique" && entrada.opcaoId.startsWith(prefixoOpcaoSetor)) {
+      const setor = opcoesSetor.resolver(entrada.opcaoId);
+      if (!setor) return "TRIAGEM_SETOR_OPCAO_INVALIDA_OU_EXPIRADA";
+      const config = await distribuicao.listarParametros();
+      if (!triagemPorSetorHabilitada(config)) return "TRIAGEM_SETOR_DESLIGADA";
+      exigirRodizioRestritoAoSetor(config);
+      if (!recursos.catalogoEquipe) throw new Error("CRM_SETORES_CREDENCIAL_AUSENTE");
+      if (!(await recursos.catalogoEquipe.listarSetores()).some(s => s.id===setor)) return "TRIAGEM_SETOR_INDISPONIVEL";
+      const horario = usarExpediente(config,await executor.listarFaq());
+      if (horario.aberto===false && !lerDistribuicaoForaExpediente(config))
+        return avisarForaExpediente(horario.texto);
+      const {equipe} = await distribuicao.consultar(config);
+      registrar?.("TRIAGEM_SETOR_ESCOLHIDO");
+      await transferir(null,equipe,false,"clique",undefined,setor);
+      return finalizarTransferencia();
+    }
     if (entrada.tipo === "clique" && entrada.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA)) {
       if (!pendencias) throw new Error("PENDENCIAS_ATENDENTE_INDISPONIVEIS");
       const pendencia = await pendencias.aberta(contato());
@@ -310,29 +375,47 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       if (!equipe.some(a => a.usuarioId === destino)) return indisponivel();
       if (!await pendencias.reivindicar(pendencia.id)) return "SAIR_ESCOLHA_JA_EM_PROCESSAMENTO";
       // A reserva e fechada so depois de uma mudanca confirmada no CRM.
-      await transferir(destino,equipe);
+      await transferir(destino,equipe,false,"clique");
       await pendencias.resolver(pendencia.id,Boolean(transferidoPara));
       if (transferidoPara) registrar?.("SAIR_PENDENCIA_CONCLUIDA");
       return finalizarTransferencia();
     }
     if (entrada.tipo==="clique") {
       registrar?.("CLIQUE_LISTA_ATENDENTES");
-      const destino = opcoes.resolver(entrada.opcaoId);
+      const destinoFallback = opcoesForaExpediente.resolver(entrada.opcaoId);
+      const destino = destinoFallback ?? opcoes.resolver(entrada.opcaoId);
       if (!destino) return "OPCAO_ATENDENTE_INVALIDA_OU_EXPIRADA";
-      const {equipe,porLista} = await distribuicao.consultar();
-      if (!porLista) return "MODO_LISTA_DESLIGADO";
-      await transferir(destino,equipe,porLista);
+      const config = await distribuicao.listarParametros();
+      const {equipe,porLista} = await distribuicao.consultar(config);
+      if (destinoFallback ? !lerDistribuicaoForaExpediente(config) : !porLista)
+        return "MODO_LISTA_DESLIGADO";
+      if (!equipe.some(a=>a.usuarioId===destino)) return indisponivel();
+      await transferir(destino,equipe,true,"clique");
       return finalizarTransferencia();
     }
     const resposta = await executor.responder(modelos, {
       telefone: m.telefone, mensagem: entrada.texto, historico,
-      transferir, ...(registrar ? { registrar } : {}),
+      transferir: async (destino,equipe,porLista,escolhido) => {
+        if (escolhido) registrar?.("TRANSFERENCIA_DESTINO_EXPLICITO_VALIDADO_NO_CRM");
+        await transferir(destino,equipe,porLista,escolhido ? "nome" : "modelo",escolhido?.nome);
+      },
+      listarDestinosNominais: async () => expediente?.aberto===false
+        ? recursos.catalogoEquipe?.listarDestinosNominais() : undefined,
+      ...(registrar ? { registrar } : {}),
       // Esta entrada e uma nova fala do cliente, interrompendo a sequencia da IA.
       primeiraMensagem: historico.length === 0, respostasSeguidas: 0,
-      contexto: { data_hora_atual: agora.toISOString(), atendente_escolhido: null },
+      contexto: { data_hora_atual: agora.toISOString(), atendente_escolhido: null,
+        saudacao_inicial: (historico.length===0 ? saudacaoInicial(agora,fuso,parametros ?? []) : undefined) ?? "" },
       prepararContexto: (faq,disponiveis) => {
         const horario = usarExpediente(parametros ?? [],faq);
-        const instrucao = horario.aberto===false && historico.length
+        const politicaFora = horario.aberto===false
+          ? lerDistribuicaoForaExpediente(parametros ?? [])
+          : null;
+        const instrucao = escolherPorSetor && horario.aberto!==false
+          ? "Para atendimento humano sem nome especifico, chame a ferramenta com atendenteId null. O sistema mostrara as opcoes de setor."
+          : politicaFora
+          ? "Expediente fechado. Para atendimento humano sem nome especifico, use atendenteId null. O CRM decide a atribuicao."
+          : horario.aberto===false && historico.length
           ? "Expediente fechado e conversa com historico. Nao prometa transferencia generica. Se o cliente pedir um atendente por nome, acione a ferramenta; o sistema valida a escolha."
           : disponiveis===0 ? "Nao ha atendentes disponiveis. Nao prometa transferencia imediata."
           : "";

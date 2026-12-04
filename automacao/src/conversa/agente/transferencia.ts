@@ -1,14 +1,14 @@
 import type { Atendente } from "./opcoes-transferencia.js";
 
 export interface TransferirAtendimento {
-  (atendenteId: string | null, equipe?: ReadonlyArray<Atendente>, porLista?:boolean): Promise<void>;
+  (atendenteId: string | null, equipe?: ReadonlyArray<Atendente>, porLista?:boolean, escolhido?:Atendente): Promise<void>;
 }
 
 export const ferramentaTransferencia = {
   type: "function",
   function: {
     name: "transferir_atendimento",
-    description: "Atende um pedido de atendimento humano. Use o ID disponivel escolhido pelo cliente ou null. Sem escolha, a aplicacao decide se mostra a lista ou usa o rodizio.",
+    description: "Interprete a conversa livremente. Se o cliente pedir um atendente pelo nome, copie somente o ID da correspondencia unica em LISTA_DE_ATENDENTES. Se o nome nao existir ou for ambiguo, nao chame a ferramenta; peca esclarecimento. Use null somente para um pedido humano sem nome especifico.",
     strict: true,
     parameters: {
       type: "object",
@@ -18,12 +18,6 @@ export const ferramentaTransferencia = {
     },
   },
 } as const;
-
-export function nomePedidoPeloCliente(texto:string) {
-  const nome = texto.trim().match(/^(?:(?:eu )?(?:quero|gostaria de|preciso) )?(?:falar|conversar) com (?:(?:o|a) )?(?:atendente )?([\p{L}][\p{L}\p{M}' -]{1,79})[.!?]?$/iu)?.[1]?.trim();
-  if (!nome || /^(?:um|uma|algu[e\u00e9]m|qualquer|atendente|humano|equipe|suporte)\b/iu.test(nome)) return null;
-  return nome;
-}
 
 export function destinoDaFerramenta(argumentos: unknown): string | null {
   if (typeof argumentos !== "string") throw new Error("TRANSFERENCIA_ARGUMENTOS_INVALIDOS");

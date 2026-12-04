@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { AdaptadorEntrada, MensagemRecebida } from "./entrada.js";
-import { prefixoOpcaoAtendente } from "./agente/opcoes-transferencia.js";
+import { prefixoOpcaoAtendente, prefixoOpcaoSetor } from "./agente/opcoes-transferencia.js";
 import { PREFIXO_ESCOLHA_SAIDA } from "./agente/lista-saida.js";
 import type { Descartes, MotivoDescarte } from "./descartes.js";
 import { finalizacaoAvaliavel, type FinalizacaoAvaliavel } from "./agente/fluxo-avaliacao.js";
@@ -62,9 +62,10 @@ export function registrarWebhookConversa(app: FastifyInstance, obter: () => Entr
         const cliqueAtendente = conteudo.tipo==="clique" && conteudo.origem==="lista" &&
           (conteudo.opcaoId.startsWith(prefixoOpcaoAtendente) || conteudo.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA));
         const cliqueAvaliacao = conteudo.tipo==="clique" && conteudo.opcaoId.startsWith(PREFIXO_AVALIACAO);
+        const cliqueSetor = conteudo.tipo==="clique" && conteudo.opcaoId.startsWith(prefixoOpcaoSetor);
         const midiaSuportada = entrada.aceitaMidia && conteudo.tipo==="midia" && conteudo.formato!=="video";
         if (!entrada.numeros.has(m.telefone)) descartar("FORA_DO_PUBLICO");
-        else if (conteudo.tipo!=="texto" && !cliqueAtendente && !cliqueAvaliacao && !midiaSuportada &&
+        else if (conteudo.tipo!=="texto" && !cliqueAtendente && !cliqueAvaliacao && !cliqueSetor && !midiaSuportada &&
           !(conteudo.tipo==="clique" && conteudo.origem==="botao" && m.mensagemRespondidaId))
           descartar("TIPO_IGNORADO");
         else if (!await entrada.enfileirar(idConversa(m), m)) descartar("DUPLICADO");

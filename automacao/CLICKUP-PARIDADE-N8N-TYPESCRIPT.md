@@ -26,7 +26,10 @@ autoriza troca de destino em producao. Inventario: [auditoria](AUDITORIA-PARIDAD
 - [ ] EV-13: validar em HML audio, imagem, PDF e falha de midia sem perder o texto das outras mensagens. Implementado localmente.
 - [ ] EV-16: validar em HML duas mensagens no mesmo lote, uma unica resposta, cancelamento e redelivery. Buffer Redis com reserva atomica implementado localmente.
 - [ ] EV-01 e EV-02: validar em HML precedencia do expediente do CRM, fallback FAQ, contexto da triagem e guardas. Implementados e cobertos com fixtures locais.
+- [ ] EV-01: validar em HML saudacao inicial por horario local (05:00, 12:00 e 18:00, como no n8n). Faixas fixas; o CRM envia somente o toggle ia.saudacao.habilitada.
 - [ ] EV-03: validar em HML sem equipe online, pedido nominal fora do horario e lembrete no CRM cinco minutos depois da proxima abertura. Implementacao local sem excecoes por cliente; aviso e falha de lembrete cobertos por fixtures.
+- [ ] DIS-ALT-03: validar a politica opt-in de distribuicao fora do horario por setor, o aviso e a lista de fallback. Atribuicao automatica sem presenca online ainda depende do CRM.
+- [ ] DIS-NEW-05: validar catalogo, botoes/lista, clique e rodizio pelo setor escolhido. Validar no CRM a prioridade de vinculo sem sair do setor antes de habilitar os dois juntos. Classificacao automatica pelo assunto fica separada da escolha no WhatsApp.
 
 ## P1: jornada Femina
 
@@ -40,6 +43,7 @@ autoriza troca de destino em producao. Inventario: [auditoria](AUDITORIA-PARIDAD
 ## P2: rotinas e fechamento
 
 - [ ] Estrutural: revisar EV-05 resumo, EV-14 foto, EV-15 limpeza de follow-up e EV-17 JEV.
+- [ ] EV-05: migrar a classificacao de funil para TypeScript. Ler catalogo e criterios editaveis por filho no CRM; validar a etapa no catalogo, preservar a etapa atual quando nao houver decisao e usar escrita idempotente. Validar a troca de executor sem manter duas escritas ativas sobre a mesma etapa.
 - [ ] Comparar fidelizacao e mensagens festivas por categoria, janela e provedor.
 - [ ] EV-99: consolidar alertas operacionais, registrar causa e definir recuperacao sem reenvio duplicado.
 - [ ] Concluir matriz de homologacao por filho e provedor, com evidencias e plano de retorno ao fluxo anterior.

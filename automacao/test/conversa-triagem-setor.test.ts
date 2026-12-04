@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import Fastify from "fastify";
+import { criarTurnoWebhook } from "../src/conversa/agente/turno-webhook.js";
+import { ModeloDeAtendimento } from "../src/conversa/agente/modelo.js";
+import { chavesPrompt } from "../src/conversa/agente/prompts.js";
+import { criarCatalogoEquipe } from "../src/conversa/crm/equipe.js";
+import { registrarWebhookConversa, rotaConversa } from "../src/conversa/webhook.js";
+import type { MensagemRecebida } from "../src/conversa/entrada.js";
+import type { PedidoMensagem } from "../src/followup/contratos.js";
+import { FalhaIntegracao, type TransporteJson } from "../src/followup/http.js";
+
+const vendas = {id:"10000000-0000-4000-8000-000000000001",nome:"Vendas"};
+const suporte = {id:"10000000-0000-4000-8000-000000000002",nome:"Suporte"};
+const ana = {usuarioId:"20000000-0000-4000-8000-000000000001",nome:"Ana"};
+const entrada:MensagemRecebida = {
+  provedor:"meta",instancia:"fixture",telefone:"5511999990001",mensagemId:"inicial",
+  mensagemRespondidaId:null,
+  conteudo:{tipo:"texto",texto:"Quero falar com um atendente"},
+};
+
+test("catalogo usa login tecnico e exclui setores inativos ou fora da triagem", async () => {
+  const passos:string[] = [];
+  const catalogo = criarCatalogoEquipe({
+    AUTOMACAO_CRM_URL:"http://crm",
+    AUTOMACAO_CRM_EQUIPE_EMAIL:"conta@example.test",AUTOMACAO_CRM_EQUIPE_SENHA:"fixture",
+  },{chamar:async (url,cabecalhos,corpo)=>{
+    passos.push(url);
+    if (url.endsWith("/login")) {
+      assert.deepEqual(corpo,{email:"conta@example.test",senha:"fixture"});
+      return {accessToken:"fixture-token",expiraEmSegundos:900};
+    }
+    assert.equal(cabecalhos.Authorization,"Bearer fixture-token");
+    if (url.endsWith("/usuarios")) return [
+      {id:ana.usuarioId,nome:ana.nome,ativo:true,papel:"ATENDENTE",statusPresenca:"OFFLINE",email:"nao-enviar@example.test"},
+      {id:suporte.id,nome:"Inativo",ativo:false,papel:"ATENDENTE"},
+      {id:vendas.id,nome:"Administrador",ativo:true,papel:"ADMINISTRADOR"},
+    ];
+    return {setores:[{...vendas,ativo:true,recebeDaTriagem:true},
+      {...suporte,ativo:false,recebeDaTriagem:true},
+      {...suporte,ativo:true,recebeDaTriagem:false}]};
+  }});
+  assert.ok(catalogo);
+  assert.deepEqual(await catalogo.listarSetores(),[vendas]);
+  assert.deepEqual(await catalogo.listarDestinosNominais(),[ana]);
+  assert.deepEqual(passos,["http://crm/api/v1/auth/login","http://crm/api/v1/setores","http://crm/api/v1/usuarios"]);
+  assert.equal(criarCatalogoEquipe({},{chamar:async()=>assert.fail("sem credencial tecnica")}),undefined);
+});
+
+function fixture() {
+  let setores = [vendas,suporte], vinculado = false, recusado = false, transferido = false;
+  let triagemPorSetor = true;
+  const transferencias:unknown[] = [], registros:unknown[] = [], botoes:PedidoMensagem[] = [];
+  const http:TransporteJson = {chamar:async(url,_headers,corpo)=>{
+    if (url.includes("/mensagens-recebidas/atendimento?")) return {
+      atendimentoId:"at1",ativo:true,status:transferido?"EM_ATENDIMENTO":"EM_IA",
+    };
+    if (url.endsWith("/automation-config")) return {parametros:[
+      {chave:"transferencia.por_lista",valor:"false"},
+      {chave:"ia.distribuicao.por_setor",valor:String(triagemPorSetor)},
+      {chave:"ia.distribuicao.atendente_vinculado",valor:String(vinculado)},
+      {chave:"alerta.horario_cliente.inicio",valor:"08:00"},
+      {chave:"alerta.horario_cliente.fim",valor:"18:00"},
+    ]};
+    if (url.endsWith("/atendentes/disponiveis")) return [ana];
+    if (url.endsWith("/faq/ativas") || url.endsWith("/mensagens-sistema")) return [];
+    if (url.endsWith("/envios-automacao/reservas")) return {atendimentoId:"at1",novaReserva:true,...corpo as object};
+    if (url.endsWith("/mensagens-enviadas")) { registros.push(corpo); return {}; }
+    if (url.endsWith("/transferir-proximo-humano")) {
+      transferencias.push(corpo);
+      if (recusado) throw new FalhaIntegracao("HTTP_409_SEM_ATENDENTE_ELEGIVEL",409);
+      transferido = true;
+      return {atendimentoId:"at1",status:"EM_ATENDIMENTO",atendenteId:ana.usuarioId};
+    }
+    throw new Error("ROTA_INESPERADA");
+  }};
+  const modelo = new ModeloDeAtendimento({chamar:async(_url,_headers,corpo)=>{
+    if (!(corpo as {tools?: unknown}).tools)
+      return {choices:[{finish_reason:"stop",message:{content:"TRIAGEM_OU_TRANSFERENCIA"}}]};
+    return {choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",
+      function:{name:"transferir_atendimento",arguments:JSON.stringify({atendenteId:null})}}]}}]};
+  }},"http://modelo","fixture");
+  const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"fixture"},{
+    agente:{modelo,prompts:{listarPrompts:async()=>Object.values(chavesPrompt).map(chave=>({chave,valor:"teste"}))},
+      canal:{enviar:async()=>assert.fail("nao deve enviar texto neste teste")}},
+    modelos:{modeloRouter:"router",modeloInstitucional:"institucional",modeloTriagem:"triagem"},
+    memoria:{historico:async()=>[],registrarTurno:async()=>{},resetar:async()=>{}},
+    http,agora:()=>new Date("2026-12-04T15:00:00Z"),
+    catalogoEquipe:{listarSetores:async()=>setores,listarDestinosNominais:async()=>[ana]},
+    enviarBotoes:async pedido=>{ botoes.push(pedido);return "wamid.menu"; },
+  });
+  const clique = (id:string):MensagemRecebida => ({...entrada,mensagemId:"clique",
+    conteudo:{tipo:"clique",origem:"botao",opcaoId:id,rotulo:"rotulo nao confiavel"}});
+  return { processar,clique,botoes,transferencias,registros,
+    desativarSuporte:()=>{setores=[vendas];},ligarVinculado:()=>{vinculado=true;},recusar:()=>{recusado=true;},
+    desligarTriagem:()=>{triagemPorSetor=false;} };
+}
+
+test("menu de setores grava BOTOES e o clique envia apenas o setorId assinado",async()=>{
+  const f = fixture();
+  assert.equal(await f.processar("turno",entrada),"TRIAGEM_SETORES_ENVIADOS");
+  assert.deepEqual(f.botoes[0]?.botoes.map(b=>b.titulo),["Vendas","Suporte"]);
+  assert.equal((f.registros[0] as {tipo:string}).tipo,"BOTOES");
+  assert.deepEqual(f.transferencias,[]);
+  const id = f.botoes[0]!.botoes[1]!.id;
+  assert.equal(await f.processar("forjado",f.clique(id+"a")),"TRIAGEM_SETOR_OPCAO_INVALIDA_OU_EXPIRADA");
+  assert.deepEqual(f.transferencias,[]);
+  assert.equal(await f.processar("click",f.clique(id)),"TRANSFERIDO_NO_CRM");
+  assert.deepEqual(f.transferencias,[{setorId:suporte.id}]);
+});
+
+test("conta tecnica nao habilita triagem por setor; o toggle vem do CRM",async()=>{
+  const f = fixture();
+  f.desligarTriagem();
+  assert.equal(await f.processar("turno",entrada),"TRANSFERIDO_NO_CRM");
+  assert.deepEqual(f.botoes,[]);
+  assert.deepEqual(f.transferencias,[{}]);
+});
+
+test("mudancas de configuracao e falta de atendente nao desviam a conversa para outro setor",async()=>{
+  for (const caso of ["setor removido","triagem desligada","vinculado","sem atendente"]) {
+    const f = fixture();
+    await f.processar("turno",entrada);
+    const m = f.clique(f.botoes[0]!.botoes[1]!.id);
+    if (caso==="setor removido") {
+      f.desativarSuporte();
+      assert.equal(await f.processar("click",m),"TRIAGEM_SETOR_INDISPONIVEL");
+    } else if (caso==="triagem desligada") {
+      f.desligarTriagem();
+      assert.equal(await f.processar("click",m),"TRIAGEM_SETOR_DESLIGADA");
+    } else if (caso==="vinculado") {
+      f.ligarVinculado();
+      await assert.rejects(f.processar("click",m),/TRIAGEM_SETOR_CONFLITO_ATENDENTE_VINCULADO/);
+    } else {
+      f.recusar();
+      assert.equal(await f.processar("click",m),"SEM_ATENDENTE_SEM_AVISO_CONFIGURADO");
+    }
+    assert.deepEqual(f.transferencias,caso==="sem atendente" ? [{setorId:suporte.id}] : []);
+  }
+});
+
+test("webhook repassa clique por setor mesmo sem referencia a mensagem original",async t=>{
+  const app = Fastify();
+  t.after(()=>app.close());
+  const f = fixture();
+  await f.processar("turno",entrada);
+  const m = f.clique(f.botoes[0]!.botoes[0]!.id);
+  let aceito = 0;
+  await registrarWebhookConversa(app,()=>({
+    token:"fixture",numeros:new Set([m.telefone]),adaptador:{normalizar:()=>[m]},
+    enfileirar:async()=>{aceito++;return true;},registrarDescartes:async()=>{},
+  }));
+  const r = await app.inject({method:"POST",url:rotaConversa,headers:{
+    "x-synapse-evento-id":"30000000-0000-4000-8000-000000000001","x-synapse-webhook-token":"fixture",
+  },payload:{}});
+  assert.equal(r.statusCode,202);
+  assert.equal(aceito,1);
+});

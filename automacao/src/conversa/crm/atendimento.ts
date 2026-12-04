@@ -1,7 +1,6 @@
 import { FalhaIntegracao, objeto, textoObrigatorio, type TransporteJson } from '../../followup/http.js';
 import type { SessaoTecnica } from './sessao.js';
 import { texto } from '../json.js';
-import type { Atendente } from '../agente/opcoes-transferencia.js';
 
 export interface ContextoAtendimento {
   leadId: string;
@@ -52,22 +51,6 @@ export class ConsultaAtendimento {
 
 export class TransferenciaCrm {
   constructor(private readonly base: string, private readonly token: string, private readonly http: TransporteJson) {}
-  async buscarDestinoPorNome(nome:string):Promise<Atendente|null> {
-    const dados = await this.http.chamar(this.base+"/internal/v1/atendimentos/atendentes?nome="+encodeURIComponent(nome),
-      {"X-Synapse-Token":this.token});
-    if (!Array.isArray(dados)) throw new Error("DESTINOS_CRM_INVALIDOS");
-    const normalizar = (s:string) => s.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-    const pedido = normalizar(nome);
-    const candidatos = dados.map(objeto).filter(d=> {
-      const n = typeof d.nome==="string" ? normalizar(d.nome) : "";
-      return n===pedido || (!pedido.includes(" ") && n.split(/\s+/)[0]===pedido);
-    });
-    const [a] = candidatos;
-    if (candidatos.length!==1 || !a) return null;
-    const id = textoObrigatorio(a.id);
-    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) throw new Error("DESTINOS_CRM_INVALIDOS");
-    return {usuarioId:id,nome:textoObrigatorio(a.nome)};
-  }
   async finalizar(atendimentoId: string, leadId: string, chave: string) {
     const url = this.base + "/internal/v1/atendimentos/" + encodeURIComponent(atendimentoId) + "/finalizar";
     const resultado = objeto(await this.http.chamar(url,
@@ -75,10 +58,10 @@ export class TransferenciaCrm {
     if (resultado.atendimentoId !== atendimentoId || resultado.leadId !== leadId || resultado.status !== "FINALIZADO")
       throw new Error("SAIR_FINALIZACAO_NAO_CONFIRMADA");
   }
-  async transferir(atendimentoId: string, atendenteId: string | null, chave: string) {
+  async transferir(atendimentoId: string, atendenteId: string | null, chave: string, setorId?: string) {
     const url = this.base + '/internal/v1/atendimentos/' + encodeURIComponent(textoObrigatorio(atendimentoId));
     const resultado = objeto(await this.http.chamar(url + (atendenteId ? '/transferir' : '/transferir-proximo-humano'),
-      { 'X-Synapse-Token': this.token, 'Idempotency-Key': chave }, atendenteId ? { atendenteId } : {}));
+      { 'X-Synapse-Token': this.token, 'Idempotency-Key': chave }, atendenteId ? { atendenteId } : setorId ? { setorId } : {}));
     if (resultado.atendimentoId !== atendimentoId || resultado.status !== 'EM_ATENDIMENTO' ||
         typeof resultado.atendenteId !== 'string' || !resultado.atendenteId ||
         (atendenteId && resultado.atendenteId !== atendenteId)) throw new Error('TRANSFERENCIA_NAO_CONFIRMADA');

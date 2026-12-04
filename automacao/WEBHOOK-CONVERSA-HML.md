@@ -85,10 +85,53 @@ da ferramenta e o desfecho. `ENVIO_ACEITO_PELO_PROVEDOR` nao comprova entrega no
 Em **Situacao > Descartada**, consulte os motivos e quantidades por repasse autenticado:
 `TIPO_IGNORADO`, `FORA_DO_PUBLICO` e `DUPLICADO`. Esses registros nao executam
 o fluxo e nao guardam telefone nem conteudo. Execucoes antigas nao ganham etapas retroativas.
-O lembrete interno usa a FAQ ativa de horario (ex.: "Segunda a sexta das 8h as 18h, sabado das 8h as 12h"),
-o fuso `TZ` e registra no CRM cinco minutos depois da proxima abertura, quando existe responsavel.
+O lembrete interno usa o expediente configurado no CRM, ou a FAQ ativa de horario na ausencia
+de expediente valido. Usa o fuso da instancia e registra no CRM cinco minutos depois da
+proxima abertura, quando existe responsavel. Como no EV-01, a IA recebe nomes e IDs do CRM
+e interpreta o pedido em texto livre. Ela deve pedir esclarecimento quando nao ha um
+correspondente unico. O executor so aceita um ID presente no catalogo enviado a IA.
 O texto do lembrete interno vem de `AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO`, pois nao e
-uma mensagem enviada ao cliente. Sem FAQ interpretavel nao se inventa um horario.
+uma mensagem enviada ao cliente. Sem expediente interpretavel nao se inventa um horario.
+
+### Saudacao e distribuicao fora do expediente
+
+Na primeira resposta de texto, o modelo recebe a saudacao selecionada no fuso da instancia,
+como no EV-01 publicado: Bom dia (05:00), Boa tarde (12:00) ou Boa noite (18:00).
+A unica chave e `ia.saudacao.habilitada` (BOOLEAN). Com `false`, a instrucao e
+desativada; sem a chave, mantem a saudacao do EV-01. As faixas nao sao editaveis.
+
+Para testar a escolha de setor no WhatsApp, cadastre pelo menos Vendas e Suporte no CRM,
+marque os dois como ativos e aptos a receber triagem e atribua atendentes a eles.
+Cadastre no CRM `ia.distribuicao.por_setor` (BOOLEAN, padrao `false`) e ligue somente
+na instancia de teste. Para autenticar as consultas, preencha
+`AUTOMACAO_CRM_EQUIPE_EMAIL` / `AUTOMACAO_CRM_EQUIPE_SENHA` com a conta
+tecnica do CRM da instancia que tem `equipe.ver`. As credenciais ficam no Dokploy.
+O catalogo vem de `GET /api/v1/setores`; os UUIDs nao precisam ser cadastrados na automacao.
+No expediente, a transferencia por nome recebe a lista interna de disponiveis.
+Fora do expediente, quando a conta tecnica estiver configurada, a mesma sessao
+consulta `GET /api/v1/usuarios` para incluir destinos nominais ativos. Sem essa
+conta, o agente so conhece os atendentes retornados pela lista de disponiveis.
+A selecao ocorre por botoes quando ha duas ou tres opcoes com nomes curtos, ou por lista.
+O executor revalida o setor ao receber o clique e manda somente `setorId` ao rodizio interno.
+
+No CRM atual, mantenha `ia.distribuicao.atendente_vinculado=false` para esse teste:
+com a chave ligada, o executor bloqueia o rodizio por setor em vez de permitir uma
+transferencia para fora do setor. Isso so pode ser liberado quando o CRM tratar o
+setor tambem na escolha do vinculado. Um 409 por falta de atendente nao vira rodizio global.
+
+A distribuicao fora do expediente nasce desligada. Para homologar, cadastre
+`ia.distribuicao.fora_expediente` no CRM (TEXT, padrao `{"ativa":false}`)
+com este formato, trocando o ID pelo do setor:
+
+`{"ativa":true,"setores":[{"id":"11111111-1111-4111-8111-111111111111","termos":["orcamento","compra"]}]}`
+
+Pode-se informar tambem `avisoFallback`. Nao ha toggle ou configuracao em ENV.
+Um setor inequivoco segue para o comando de rodizio por setor do CRM, que tenta
+o vinculado elegivel primeiro se seu toggle estiver ativo. Sem setor inequivoco ou
+se o CRM recusar por falta de destino, oferecemos a lista de disponiveis; se ela
+estiver vazia, enviamos somente o aviso. Nao se usa rodizio global como fallback.
+O backend atual ainda exige presenca online nessa operacao automatica. Atribuir
+ao vinculado ou ao setor sem exigir presenca depende de contrato novo no CRM.
 
 Validar no aparelho o envio e o clique pela Evolution. O envio de lista e diferente de botoes
 rapidos. Nao reproduz a excecao "Outros" de uma pessoa da Estrutural, nem busca atendente
