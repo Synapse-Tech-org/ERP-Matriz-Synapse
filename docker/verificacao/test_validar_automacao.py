@@ -60,6 +60,8 @@ def compose_base():
                     ("migracao-v12", "migrations/V12__prompts_conversa.sql"),
                     ("migracao-v13", "migrations/V13__campos_iniciais_agente.sql"),
                     ("migracao-v14", "migrations/V14__pendencia_escolha_atendente.sql"),
+                    ("migracao-v15", "migrations/V15__pendencia_avaliacao.sql"),
+                    ("migracao-v16", "migrations/V16__buffer_conversa.sql"),
                 )],
                 "deploy": {"replicas": 0, "restart_policy": {"condition": "none"}, "labels": {"traefik.enable": "false"}},
             },

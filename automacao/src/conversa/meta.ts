@@ -16,8 +16,12 @@ function lerConteudo(m: Record<string, unknown>): ConteudoRecebido | null {
     return opcaoId && rotulo ? { tipo: 'clique', origem, opcaoId, rotulo } : null;
   }
   const formatos = { image: 'imagem', audio: 'audio', document: 'documento', video: 'video' } as const;
-  for (const [tipo, formato] of Object.entries(formatos))
-    if (m.type === tipo && texto(objeto(m[tipo]).id)) return { tipo: 'midia', formato };
+  for (const [tipo, formato] of Object.entries(formatos)) {
+    if (m.type !== tipo) continue;
+    const dados = objeto(m[tipo]);
+    const id = texto(dados.id), legenda = texto(dados.caption)?.slice(0,1000);
+    if (id) return {tipo:'midia',formato,referencia:{tipo:'meta',id},...(legenda ? {legenda} : {})};
+  }
   return null;
 }
 

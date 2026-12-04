@@ -15,12 +15,25 @@ function conteudoDaMensagem(m: Record<string, unknown>):
     return { conteudo: { tipo: 'clique', origem: lista ? 'lista' : 'botao', opcaoId, rotulo },
       referencia: texto(objeto(item.contextInfo).stanzaId) };
   }
-  // Native Flow nao garante um ID de opcao. Nunca deduzir uma acao pelo rotulo.
-  if ('interactiveResponseMessage' in m) return null;
+  if ('interactiveResponseMessage' in m) {
+    const item = objeto(m.interactiveResponseMessage);
+    const resposta = objeto(item.nativeFlowResponseMessage);
+    // Somente respostas rapidas com ID. Nao interprete outros Native Flows nem seus rotulos.
+    const params = texto(resposta.paramsJson);
+    if (resposta.name !== 'quick_reply' || !params || params.length > 8192) return null;
+    try {
+      const dados = objeto(JSON.parse(params));
+      const opcaoId = texto(dados.id);
+      if (!opcaoId) return null;
+      return { conteudo:{tipo:'clique',origem:'botao',opcaoId,rotulo:texto(dados.display_text) ?? ''},
+        referencia:texto(objeto(item.contextInfo).stanzaId) };
+    } catch { return null; }
+  }
   const formatos = { imageMessage: 'imagem', audioMessage: 'audio', videoMessage: 'video', documentMessage: 'documento' } as const;
   for (const [campo, formato] of Object.entries(formatos)) {
     if (!m[campo] || typeof m[campo] !== 'object') continue;
-    return { conteudo: { tipo: 'midia', formato }, referencia: texto(objeto(objeto(m[campo]).contextInfo).stanzaId) };
+    const midia = objeto(m[campo]), legenda = texto(midia.caption)?.slice(0,1000);
+    return { conteudo: { tipo:'midia',formato,...(legenda ? {legenda} : {}) }, referencia: texto(objeto(midia.contextInfo).stanzaId) };
   }
   const estendido = objeto(m.extendedTextMessage);
   const mensagem = texto(m.conversation) ?? texto(estendido.text);
@@ -50,8 +63,12 @@ export class EntradaEvolution implements AdaptadorEntrada {
     }
     const item = conteudoDaMensagem(mensagem);
     const nomeContato = texto(dados.pushName);
-    return item ? [{ provedor: 'evolution', instancia: this.instancia, telefone, mensagemId,
+    const jidAlternativo = texto(chave.remoteJidAlt);
+    const conteudo = item?.conteudo.tipo==='midia' && jid
+      ? {...item.conteudo,referencia:{tipo:'evolution' as const,jid,...(jidAlternativo ? {jidAlternativo} : {})}}
+      : item?.conteudo;
+    return item && conteudo ? [{ provedor: 'evolution', instancia: this.instancia, telefone, mensagemId,
       ...(nomeContato ? {nomeContato} : {}),
-      conteudo: item.conteudo, mensagemRespondidaId: item.referencia }] : [];
+      conteudo, mensagemRespondidaId: item.referencia }] : [];
   }
 }

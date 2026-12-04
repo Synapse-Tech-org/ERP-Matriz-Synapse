@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { criarDownloadMidia } from "../src/conversa/midia/download.js";
+import { criarProcessadorMidia } from "../src/conversa/midia/processar.js";
+import { baixarLimitado } from "../src/conversa/midia/transporte.js";
+import { agruparMensagens } from "../src/conversa/agrupar-mensagens.js";
+import type { MensagemRecebida } from "../src/conversa/entrada.js";
+
+const telefone = "5511999990001";
+const base = { provedor:"evolution", instancia:"hml",telefone,mensagemRespondidaId:null,mensagemId:"m1" };
+const imagem:MensagemRecebida = {...base,conteudo:{tipo:"midia",formato:"imagem",legenda:"Janela",
+  referencia:{tipo:"evolution",jid:telefone+"@s.whatsapp.net"}}};
+const jpeg = Buffer.from([255,216,255,0]);
+
+test("Meta nao segue host vindo do metadata se nao for do provedor",async () => {
+  let chamadas = 0;
+  const meta = criarDownloadMidia({tipo:"meta",base:"https://graph.facebook.com/v25.0",numero:"123",token:"fixture"},
+    new Set(),async (_url,init) => {
+      assert.equal(init?.redirect,"error");
+      assert.equal(new Headers(init?.headers).get("Authorization"),"Bearer fixture");
+      chamadas++;
+      return Response.json({url:"https://lookaside.fbsbx.com.example.test/x"});
+    });
+  await assert.rejects(meta.baixar({...base,provedor:"meta",instancia:"123",
+    conteudo:{tipo:"midia",formato:"imagem",referencia:{tipo:"meta",id:"456"}}},20),/MIDIA_URL_NAO_AUTORIZADA/);
+  assert.equal(chamadas,1);
+});
+
+test("Evolution baixa pela chave original; Z-API baixa somente de host autorizado sem credencial",async () => {
+  const evo = criarDownloadMidia({tipo:"evolution",base:"http://evolution-internal:8080",instancia:"hml",token:"fixture"},
+    new Set(),async (url,init) => {
+      assert.equal(String(url),"http://evolution-internal:8080/chat/getBase64FromMediaMessage/hml");
+      assert.deepEqual(JSON.parse(String(init?.body)),{message:{key:{id:"m1",fromMe:false,remoteJid:telefone+"@s.whatsapp.net"}},
+        convertToMp4:false});
+      return Response.json({base64:jpeg.toString("base64")});
+    });
+  assert.deepEqual(await evo.baixar(imagem,20),jpeg);
+  const zapi = criarDownloadMidia({tipo:"z-api",base:"https://api.example.test",token:"fixture",clientToken:"fixture",instancia:"z"},
+    new Set(["media.example.test"]),async (_url,init) => {
+      assert.deepEqual(Array.from(new Headers(init?.headers)),[]);
+      return new Response(Uint8Array.from(jpeg));
+    });
+  const arquivoZ = (url:string):MensagemRecebida=>({...base,provedor:"z-api",instancia:"z",
+    conteudo:{tipo:"midia",formato:"imagem",referencia:{tipo:"z-api",url}}});
+  assert.deepEqual(await zapi.baixar(arquivoZ("https://media.example.test/m"),20),jpeg);
+  await assert.rejects(zapi.baixar(arquivoZ("https://media.example.test:444/m"),20),/MIDIA_URL_NAO_AUTORIZADA/);
+});
+
+test("limite binario protege downloads sem Content-Length e preserva status de falha",async () => {
+  const url = new URL("https://media.example.test/");
+  await assert.rejects(baixarLimitado(async()=>new Response("1234567890"),url,{},5,1000,"MIDIA_META_DOWNLOAD"),
+    /MIDIA_EXCEDE_LIMITE/);
+  await assert.rejects(baixarLimitado(async()=>new Response("corpo confidencial",{status:429}),url,{},50,1000,"MIDIA_META_DOWNLOAD"),
+    {message:"MIDIA_META_DOWNLOAD_HTTP_429"});
+});
+
+test("processa imagem, audio e PDF pelo contrato de cada etapa e sem expor URL ao modelo",async () => {
+  const midia = criarProcessadorMidia({baixar:async m => m.conteudo.tipo==="midia" && m.conteudo.formato==="audio"
+    ? Buffer.from("OggSfixture") : jpeg },{OPENAI_API_KEY:"fixture",AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO:"fixture-audio"},
+  async (url,init) => {
+    if (String(url).endsWith("/audio/transcriptions")) {
+      assert.ok(init?.body instanceof FormData);
+      assert.equal(init.body.get("model"),"fixture-audio");
+      assert.equal((init.body.get("file") as File).name,"audio.ogg");
+      return Response.json({text:"Ola"});
+    }
+    assert.match(String(init?.body),/data:image\/jpeg;base64,/);
+    return Response.json({choices:[{message:{content:"Vidro transparente"}}]});
+  },async()=> "Texto do contrato");
+  assert.equal(await midia(imagem),"Legenda: Janela\nDescricao da imagem: Vidro transparente");
+  assert.equal(await midia({...base,conteudo:{tipo:"midia",formato:"audio"}}),"Audio transcrito: Ola");
+  assert.equal(await midia({...base,conteudo:{tipo:"midia",formato:"documento"}}),"Texto extraido do PDF: Texto do contrato");
+});
+
+test("buffer preserva ordem e ID final e nao passa erro bruto ou arquivo para a IA",async () => {
+  const etapas:string[] = [];
+  const ultima:MensagemRecebida = {...base,mensagemId:"m3",conteudo:{tipo:"texto",texto:"Qual o preco?"}};
+  const resultado = await agruparMensagens([{...base,conteudo:{tipo:"texto",texto:"Ola"}},imagem,ultima],
+    async()=>{throw new Error("token nao pode sair");},etapa=>etapas.push(etapa));
+  assert.equal(resultado.mensagemId,"m3");
+  assert.deepEqual(resultado.conteudo,{tipo:"texto",texto:
+    "Ola\nLegenda: Janela\nO cliente enviou imagem, mas nao foi possivel ler o conteudo.\nQual o preco?"});
+  assert.deepEqual(etapas,["MIDIA_FALHA_NO_PROCESSAMENTO","BUFFER_LOTE_AGREGADO"]);
+});

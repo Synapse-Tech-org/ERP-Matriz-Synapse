@@ -14,6 +14,7 @@ export function criarProvedorFollowup(
   config: ConfiguracaoProvedor,
   http: TransporteJson,
   restricao: RestricaoNumeros,
+  quantidadeBotoes: 2 | 3 = 2,
 ): ProvedorFollowup {
   let envio: EnvioWhatsApp;
   switch (config.tipo) {
@@ -27,5 +28,5 @@ export function criarProvedorFollowup(
       envio = new ZApiFollowup(config, http);
       break;
   }
-  return new WhatsAppFollowup(envio, restricao);
+  return new WhatsAppFollowup(envio, restricao, quantidadeBotoes);
 }

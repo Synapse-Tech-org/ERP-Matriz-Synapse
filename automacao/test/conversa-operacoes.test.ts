@@ -43,11 +43,30 @@ test('Darwin diferencia confirmacao, cancelamento e falha de negocio mesmo com H
     ['DELETE','/api/schedules/delete',{consulta:{scheduleId:'id'}}]]);
 });
 
-test('nota vem do ID pendente e nunca de um clique em outra pergunta',()=>{
-  const m={provedor:'meta',instancia:'hml',telefone:'5511999990000',mensagemId:'m',mensagemRespondidaId:'q',
-    conteudo:{tipo:'clique' as const,origem:'botao' as const,opcaoId:'bom',rotulo:'Outra coisa'}};
-  const p={telefone:m.telefone,atendimentoId:'a',atendenteId:'b',mensagemOriginalId:'q',opcoes:[{id:'bom',nota:4,comentario:'Bom'}]};
-  assert.equal(decidirAvaliacao(m,p).tipo,'registrar_nota');
-  assert.equal(decidirAvaliacao({...m,mensagemRespondidaId:'antiga'},p).tipo,'nao_aplicavel');
-  assert.equal(decidirAvaliacao({...m,conteudo:{tipo:'texto',texto:'4'}},p).tipo,'encerrar_sem_nota');
+const cliqueAvaliacao={provedor:'meta',instancia:'hml',telefone:'5511999990000',mensagemId:'m',mensagemRespondidaId:'q',
+  conteudo:{tipo:'clique' as const,origem:'botao' as const,opcaoId:'bom',rotulo:'Outra coisa'}};
+const convite={provedor:'meta',instancia:'hml',iniciadoEm:'2026-12-03T12:00:00Z',telefone:cliqueAvaliacao.telefone,
+  atendimentoId:'a',atendenteId:'b',mensagemOriginalId:'q',opcoes:[{id:'bom',nota:4,comentario:'Bom'}]};
+const agora = new Date('2026-12-03T12:01:00Z');
+
+test('nota vem da opcao persistida, nunca do rotulo ou de outro atendimento',()=>{
+  const m=cliqueAvaliacao;
+  assert.deepEqual(decidirAvaliacao(m,convite,agora),
+    {tipo:'registrar_nota',atendimentoId:'a',atendenteId:'b',nota:4,comentario:'Bom'});
+  for (const outro of [{mensagemRespondidaId:'antiga'},{provedor:'evolution'},{instancia:'outra'},{telefone:'5511999990001'}])
+    assert.equal(decidirAvaliacao({...m,...outro},convite,agora).tipo,'nao_aplicavel');
+  assert.equal(decidirAvaliacao({...m,conteudo:{tipo:'texto',texto:'4'}},convite,agora).tipo,'encerrar_sem_nota');
+  assert.equal(decidirAvaliacao({...m,conteudo:{tipo:'midia',formato:'imagem'}},convite,agora).tipo,'nao_aplicavel');
+  for (const opcoes of [[{...convite.opcoes[0]!,nota:11}],[{...convite.opcoes[0]!,nota:4.5}],
+    [convite.opcoes[0]!,convite.opcoes[0]!],[]])
+    assert.equal(decidirAvaliacao(m,{...convite,opcoes},agora).tipo,'clique_nao_reconhecido');
+});
+
+test('convite aceita os 180 minutos do legado, sem incluir a expiracao',()=>{
+  const avaliar = (data:string) => decidirAvaliacao(cliqueAvaliacao,convite,new Date(data)).tipo;
+  assert.equal(avaliar('2026-12-03T12:00:00Z'),'registrar_nota');
+  assert.equal(avaliar('2026-12-03T14:59:59.999Z'),'registrar_nota');
+  for (const data of ['2026-12-03T11:59:59.999Z','2026-12-03T15:00:00Z','data-invalida'])
+    assert.equal(avaliar(data),'nao_aplicavel');
+  assert.equal(decidirAvaliacao(cliqueAvaliacao,{...convite,iniciadoEm:'data-invalida'},agora).tipo,'nao_aplicavel');
 });

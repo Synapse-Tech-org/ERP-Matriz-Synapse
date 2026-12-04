@@ -16,6 +16,8 @@ import type { RegistrarDecisaoConversa } from "../decisoes.js";
 import type { PendenciasAtendente } from "./pendencia-atendente.js";
 import { listaAtendentes, prepararListaSaida, PREFIXO_ESCOLHA_SAIDA } from "./lista-saida.js";
 import { identificarComando } from "./comandos.js";
+import type { RespostasFollowupPostgres } from "./resposta-followup.js";
+import type { FluxoAvaliacao } from "./fluxo-avaliacao.js";
 
 type DepsAgente = Parameters<typeof criarAtendimentoCrm>[2];
 interface Recursos {
@@ -25,6 +27,11 @@ interface Recursos {
   modelos: Pick<ConfiguracaoModelo, "modeloRouter" | "modeloInstitucional" | "modeloTriagem">;
   listas?: CanalLista;
   pendencias?: PendenciasAtendente;
+  respostasFollowup?: Pick<RespostasFollowupPostgres,"identificar"|"recusar">;
+  avaliacao?: Pick<FluxoAvaliacao,"responder">;
+  suprimirAvaliacao?: (atendimento: string) => Promise<void>;
+  buffer?: { adicionar(atendimento:string,m:MensagemRecebida):Promise<void>;
+    cancelar(atendimento:string,m:MensagemRecebida):Promise<void> };
 }
 
 // Mesmo contrato de IdentidadeDeMensagemDoCanal.chaveInterna() do CRM.
@@ -42,13 +49,21 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
   const headers = { "X-Synapse-Token": textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO) };
   const transferencias = new TransferenciaCrm(base, headers["X-Synapse-Token"], http);
   const distribuicao = new DistribuicaoCrm(http,base,headers["X-Synapse-Token"]);
-  return async (id: string, m: MensagemRecebida, registrar?: RegistrarDecisaoConversa) => {
-    const entrada = m.conteudo;
-    if (entrada.tipo === "midia" || (entrada.tipo==="clique" && entrada.origem!=="lista")) return "CONTEUDO_NAO_SUPORTADO";
-    const parametros = entrada.tipo==="texto" ? await distribuicao.listarParametros() : undefined;
-    const comando = entrada.tipo==="texto" ? identificarComando(entrada.texto,parametros ?? []) : undefined;
+  return async (id: string, m: MensagemRecebida, registrar?: RegistrarDecisaoConversa,
+    lote?:{vigente(atendimento:string):Promise<boolean>; prepararTexto():Promise<string>}) => {
+    let entrada = m.conteudo;
+    if (entrada.tipo === "midia" && (!recursos.buffer || entrada.formato==="video")) return "CONTEUDO_NAO_SUPORTADO";
+    const parametros = entrada.tipo==="texto" || lote ? await distribuicao.listarParametros() : undefined;
+    const comando = !lote && entrada.tipo==="texto" ? identificarComando(entrada.texto,parametros ?? []) : undefined;
     if (comando?.tipo==="ignorado") return "COMANDO_FORA_DO_PILOTO";
     const sair = comando?.tipo==="sair";
+    const mensagemComum = !comando || comando.tipo==="mensagem";
+    // Uma avaliacao pertence ao atendimento encerrado, nao ao atendimento
+    // que recebeu esta mensagem. Comandos explicitos mantem seu proprio caminho.
+    if (!lote && mensagemComum && recursos.avaliacao) {
+      const resultado = await recursos.avaliacao.responder(id,m,registrar);
+      if (resultado) return resultado;
+    }
     const rota = base + "/internal/v1/mensagens-recebidas/atendimento?idExterno=" + encodeURIComponent(idEntradaCrm(m));
     const resolver = async () => objeto(await diagnosticarHttp("CRM_BUSCA_ATENDIMENTO",()=>http.chamar(rota, headers)));
     // O repasse pode chegar antes de o CRM terminar de registrar a entrada.
@@ -61,15 +76,50 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       }
     }
     const statusInicial = vinculo.status;
+    if (entrada.tipo === "clique" && entrada.origem === "botao") {
+      if (!recursos.respostasFollowup) return "CONTEUDO_NAO_SUPORTADO";
+      const lead = textoObrigatorio(vinculo.leadId), at = textoObrigatorio(vinculo.atendimentoId);
+      const resposta = await recursos.respostasFollowup.identificar(m,lead);
+      if (!resposta) return "BOTAO_SEM_CONTEXTO";
+      if (resposta.escolha === "nao") {
+        await recursos.respostasFollowup.recusar(lead,resposta.atendimentoId,m.telefone);
+        registrar?.("FOLLOWUP_OPT_OUT_PERSISTIDO");
+        // Uma resposta apos o fechamento ainda vale como opt-out, mas nao fecha a conversa nova.
+        if (resposta.atendimentoId === at && vinculo.ativo === true &&
+            (statusInicial === "EM_IA" || statusInicial === "EM_ATENDIMENTO")) {
+          await recursos.suprimirAvaliacao?.(at);
+          await transferencias.finalizar(at,lead,"followup:recusa:" + at);
+        }
+        return "FOLLOWUP_RECUSA_REGISTRADA";
+      }
+      // O sim e uma nova interacao do lead: o relogio do ciclo usa essa entrada no CRM.
+      // Nao apagar opt-outs: retomada de conversa nao e consentimento para novos envios.
+      entrada = { tipo:"texto", texto:entrada.rotulo };
+      registrar?.("FOLLOWUP_CICLO_RETOMADO");
+    }
     if (vinculo.ativo !== true || (statusInicial !== "EM_IA" && !(sair && statusInicial === "EM_ATENDIMENTO")))
       return "ATENDIMENTO_FORA_DA_IA";
     const atendimento = textoObrigatorio(vinculo.atendimentoId);
+    if (!lote && mensagemComum && recursos.buffer && m.conteudo.tipo!=="clique") {
+      await recursos.buffer.adicionar(atendimento,m);
+      return "CONVERSA_AGUARDANDO_BUFFER";
+    }
+    if (comando?.tipo==="reset" || sair) await recursos.buffer?.cancelar(atendimento,m);
+    const garantirLote = async () => {
+      if (lote && !await lote.vigente(atendimento)) throw new Error("BUFFER_LOTE_SUPERADO");
+    };
+    if (lote) {
+      await garantirLote();
+      entrada = {tipo:"texto",texto:await lote.prepararTexto()};
+    }
+    if (entrada.tipo==="midia") return "CONTEUDO_NAO_SUPORTADO";
     const prefixo = base + "/internal/v1/atendimentos/" + encodeURIComponent(atendimento);
     const chave = "conversa:" + id;
     const chaveListaSaida = "conversa:sair:" + atendimento + ":lista";
     const opcoes = opcoesTransferencia(headers["X-Synapse-Token"], [m.provedor,m.instancia,m.telefone,atendimento]);
     let transferidoPara: { nome: string } | undefined;
     const enviar = async (telefone:string, texto:string, lista?:ListaConversa, aposAceite?: () => Promise<void>) => {
+      await garantirLote();
       const chaveEnvio = sair && lista ? chaveListaSaida : chave;
       // A equipe pode assumir a conversa enquanto o modelo responde.
       const atual = await resolver();
@@ -81,6 +131,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       if (reserva.novaReserva !== true || reserva.atendimentoId !== atendimento || reserva.chave !== chaveEnvio)
         throw new Error("RESERVA_NAO_CONCEDIDA");
       let wamid;
+      await garantirLote();
       try {
         if (lista && !recursos.listas) throw new Error("CANAL_LISTA_INDISPONIVEL");
         wamid = lista ? await recursos.listas!.enviar(telefone,lista) : await agente.canal.enviar(telefone, texto);
@@ -119,6 +170,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       return aviso ? "SEM_ATENDENTE_COM_AVISO" : "SEM_ATENDENTE_SEM_AVISO_CONFIGURADO";
     };
     const transferir = async (destino:string|null, equipe:ReadonlyArray<Atendente> = [], porLista = false) => {
+        await garantirLote();
         registrar?.(porLista ? "TRANSFERENCIA_POR_LISTA" : destino ? "TRANSFERENCIA_POR_NOME" : "TRANSFERENCIA_POR_RODIZIO");
         // Nunca use o ID de atendimento sugerido pelo modelo. Ele vem do CRM.
         const atual = await resolver();
@@ -147,6 +199,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           return;
         }
         try {
+          await garantirLote();
           const confirmado = await transferencias.transferir(atendimento, destino, chave + ":transferencia");
           // Em rodizio, o CRM decide. Nunca use o nome sugerido pelo modelo.
           transferidoPara = { nome: confirmado.nome ?? equipe.find(a => a.usuarioId === confirmado.id)?.nome ?? "" };
@@ -195,6 +248,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         registroPendente = true;
       }
       // A lista foi aceita. Encerrar pelo CRM libera o lead sem editar seu historico.
+      await recursos.suprimirAvaliacao?.(atendimento);
       try { await transferencias.finalizar(atendimento,c.leadId,chaveListaSaida+":finalizar"); }
       catch { throw new Error("SAIR_FINALIZACAO_NAO_CONFIRMADA"); }
       registrar?.("SAIR_ATENDIMENTO_FINALIZADO");

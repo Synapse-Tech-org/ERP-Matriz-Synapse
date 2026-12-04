@@ -12,6 +12,7 @@ import { aplicarMigracoes } from "./migracoes.js";
 import { lerEtapas } from "./etapas.js";
 import { motivoSeguro } from "./diagnostico-followup.js";
 import { lerDecisoesConversa } from "../conversa/decisoes.js";
+import { ehCodigoMidia } from "../conversa/agrupar-mensagens.js";
 import { lerDescartes } from "../conversa/descartes.js";
 
 export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
@@ -187,7 +188,8 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
             nome:motivo+" ("+quantidade+")", status:"sucesso" as const, tentativas:1, duracaoMs:0,
           })),
           ...lerDecisoesConversa(r.resultados?.decisoes).map(nome => ({
-            nome, status:"sucesso" as const, tentativas:1, duracaoMs:0,
+            nome, status:ehCodigoMidia(nome) && nome!=="MIDIA_PROCESSADA" ? "erro" as const : "sucesso" as const,
+            tentativas:1, duracaoMs:0,
           })),
           ...(r.motivo && r.finalizado_em ? [{ nome:r.motivo, status:r.status==="error"?"erro" as const:"sucesso" as const,
             tentativas:1, duracaoMs:r.finalizado_em.getTime()-r.iniciado_em.getTime() }] : []),

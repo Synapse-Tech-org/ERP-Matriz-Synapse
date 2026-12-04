@@ -18,12 +18,22 @@ import { diagnosticoHttpConversa } from "./diagnostico-http.js";
 import type { DecisaoConversa } from "./decisoes.js";
 import { PendenciasAtendentePostgres } from "./agente/pendencia-atendente.js";
 import type { Descartes } from "./descartes.js";
+import { RespostasFollowupPostgres } from "./agente/resposta-followup.js";
+import { PendenciasAvaliacaoPostgres } from "./agente/pendencia-avaliacao.js";
+import { FluxoAvaliacao, type FinalizacaoAvaliavel } from "./agente/fluxo-avaliacao.js";
+import { criarProvedorFollowup } from "../followup/provedores.js";
+import { BufferConversaPostgres } from "./buffer-postgres.js";
+import { agruparMensagens } from "./agrupar-mensagens.js";
+import { criarDownloadMidia } from "./midia/download.js";
+import { criarProcessadorMidia } from "./midia/processar.js";
 
 const fila = "conversa-agente-texto";
+const filaAvaliacao = "conversa-avaliacao-finalizada";
 
 // Publicar apenas codigos conhecidos: erros de banco/HTTP podem conter dados do lead.
 export function codigoSeguro(e: unknown) {
   const msg = e instanceof Error ? e.message : "";
+  if (msg.startsWith("MENSAGEM_SISTEMA_VARIAVEL_AUSENTE:")) return "MENSAGEM_SISTEMA_VARIAVEL_AUSENTE";
   return diagnosticoHttpConversa(msg) || /^(?:HTTP_[0-9]{3}(?:_[A-Z_]+)?|PROMPT_NAO_CONFIGURADO:conversa\.ia\.prompt\.[a-z_]+|[A-Z][A-Z_]{2,80})$/.test(msg)
     ? msg : "FALHA_TURNO_CONVERSA";
 }
@@ -40,6 +50,9 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   const modelos = { modeloRouter: env.AUTOMACAO_CONVERSA_MODELO_ROUTER?.trim() || "gpt-5.6-terra",
     modeloInstitucional: modeloAtendimento, modeloTriagem: modeloAtendimento };
   const canal = carregarCanal(env);
+  const janelaBuffer = Number(env.AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS?.trim() || 10);
+  if (!Number.isInteger(janelaBuffer) || janelaBuffer<1 || janelaBuffer>30)
+    throw new Error("BUFFER_JANELA_INVALIDA");
   const http = new HttpJson(10000);
   const agente = { prompts, modelo: modeloOpenAI(env), canal: canalDeConversa(canal, http, publico) };
   lerPrompts(await prompts.listarPrompts());
@@ -48,10 +61,24 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   const boss = new PgBoss({ schema: "automacao_fila", db: { executeSql: (sql, args) => pool.query(sql, args) } });
   boss.on("error", () => avisar("FILA_CONVERSA_INDISPONIVEL"));
   const numeros = new Set(publico.numeros);
+  const buffer = new BufferConversaPostgres(pool,janelaBuffer);
+  const hostsZApi = new Set((env.AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI ?? "").split(",").map(h=>h.trim().toLowerCase()).filter(Boolean));
+  const processarMidia = criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi),env);
+  const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
+  const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);
+  const avaliacao = new FluxoAvaliacao({
+    base:(env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/,""),
+    token:textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO),http,pendencias:pendenciasAvaliacao,
+    canal:{provedor:canal.tipo,instancia,texto:agente.canal,botoes:criarProvedorFollowup(canal,http,publico,3)},
+    publico:numeros,agora:() => new Date(),
+  });
+  const tokenAvaliacao = env.AUTOMACAO_AVALIACAO_TOKEN;
+  const headerAvaliacao = env.AUTOMACAO_AVALIACAO_AUTH_HEADER?.trim().toLowerCase();
   const processar = criarTurnoWebhook(env, { agente, modelos, http, memoria: new MemoriaAgente(pool),
     pendencias:new PendenciasAtendentePostgres(pool),
+    respostasFollowup:new RespostasFollowupPostgres(pool),
+    avaliacao,buffer,suprimirAvaliacao:atendimento => pendenciasAvaliacao.suprimir(atendimento),
     listas:canalLista(canal,new HttpJson(10000),numeros) });
-  const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
   async function registrarDescartes(descartes: Descartes) {
     // Um registro por repasse, sem guardar telefone, texto ou identidade da mensagem.
     await pool.query(`INSERT INTO automacao_infra.followup_rodada
@@ -59,41 +86,93 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
       VALUES ($1,'conversa-agente','discarded',now(),$2)`,
       [randomUUID(), JSON.stringify({ descartes })]);
   }
+  let limpeza: NodeJS.Timeout | undefined;
+  let relogioBuffer: NodeJS.Timeout | undefined;
+  let giroBuffer: Promise<void> | undefined;
   async function fechar() {
-    try { await boss.stop({ graceful: true, timeout: 85000 }); }
+    if (limpeza) clearInterval(limpeza);
+    if (relogioBuffer) clearInterval(relogioBuffer);
+    try {
+      await boss.stop({ graceful: true, timeout: 85000 });
+      await giroBuffer;
+    }
     finally { await pool.end(); }
   }
+  async function executar(id:string, trabalho:(registrar:(d:DecisaoConversa) => void) => Promise<string>) {
+    // A chave primaria do painel continua protegendo depois da limpeza dos jobs.
+    const nova = await pool.query("INSERT INTO automacao_infra.followup_rodada(id,fluxo) VALUES($1,'conversa-agente') ON CONFLICT DO NOTHING RETURNING id", [id]);
+    if (!nova.rowCount) {
+      try { await registrarDescartes({ DUPLICADO:1 }); }
+      catch { avisar("DESCARTE_DUPLICADO_NAO_PERSISTIDO"); }
+      return;
+    }
+    let status = "success", motivo: string;
+    const decisoes: DecisaoConversa[] = [];
+    try { motivo = await trabalho(decisao => decisoes.push(decisao)); }
+    catch (e) { motivo = codigoSeguro(e); status = "error"; }
+    // Os codigos registram a fase sem guardar telefone, prompt ou corpo da resposta.
+    await pool.query("UPDATE automacao_infra.followup_rodada SET finalizado_em=now(),status=$2,motivo=$3,resultados=$4 WHERE id=$1",
+      [id,status,motivo,JSON.stringify({decisoes})]);
+    if (status === "error") throw new Error(motivo);
+  }
+  async function processarLote() {
+    const lote = await buffer.retirar();
+    if (!lote) return;
+    try {
+      await executar(lote.id,async registrar => {
+        const ancora = lote.itens.at(-1);
+        if (!ancora) return "BUFFER_VAZIO";
+        if (!numeros.has(ancora.telefone) || ancora.provedor!==canal.tipo || ancora.instancia!==instancia)
+          return "FORA_DO_PUBLICO";
+        return processar(lote.id,ancora,registrar,{
+          vigente:atendimento => buffer.vigente(lote,atendimento,ancora),
+          prepararTexto:async () => {
+            const agrupada = await agruparMensagens(lote.itens,processarMidia,registrar);
+            if (agrupada.conteudo.tipo!=="texto") throw new Error("BUFFER_SEM_CONTEUDO");
+            return agrupada.conteudo.texto;
+          },
+        });
+      });
+    } catch { /* executar ja registra o erro no painel. */ }
+    finally { await buffer.concluir(lote); }
+  }
   try {
+    await pendenciasAvaliacao.expirar();
     await boss.start();
     await boss.createQueue(fila, { retryLimit: 0, expireInSeconds: 180, retentionSeconds: 600, deleteAfterSeconds: 3600 });
     await boss.work<MensagemRecebida>(fila, { localConcurrency: 1 }, async jobs => {
-      for (const { id, data } of jobs) {
-        // A chave primaria do painel continua protegendo depois da limpeza dos jobs.
-        const nova = await pool.query("INSERT INTO automacao_infra.followup_rodada(id,fluxo) VALUES($1,'conversa-agente') ON CONFLICT DO NOTHING RETURNING id", [id]);
-        if (!nova.rowCount) {
-          // Protege tambem quando a primeira execucao termina entre a consulta e o envio a fila.
-          try { await registrarDescartes({ DUPLICADO:1 }); }
-          catch { avisar("DESCARTE_DUPLICADO_NAO_PERSISTIDO"); }
-          continue;
-        }
-        let status = "success", motivo: string;
-        const decisoes: DecisaoConversa[] = [];
-        try {
-          motivo = numeros.has(data.telefone) && data.provedor === canal.tipo && data.instancia === instancia
-            ? await processar(id, data, decisao => decisoes.push(decisao)) : "FORA_DO_PUBLICO";
-        } catch (e) { motivo = codigoSeguro(e); status = "error"; }
-        // Reusa o registro operacional; guarda somente codigos, inclusive quando o turno falha.
-        await pool.query("UPDATE automacao_infra.followup_rodada SET finalizado_em=now(),status=$2,motivo=$3,resultados=$4 WHERE id=$1",
-          [id,status,motivo,JSON.stringify({decisoes})]);
-        if (status === "error") throw new Error(motivo);
-      }
+      for (const { id, data } of jobs) await executar(id, registrar =>
+        numeros.has(data.telefone) && data.provedor === canal.tipo && data.instancia === instancia
+          ? processar(id,data,registrar) : Promise.resolve("FORA_DO_PUBLICO"));
     });
-    const entrada: EntradaConversa = { token, numeros, adaptador: criarAdaptadorEntrada(canal), registrarDescartes,
+    if (tokenAvaliacao?.trim() && headerAvaliacao && /^[a-z0-9-]+$/.test(headerAvaliacao)) {
+      await boss.createQueue(filaAvaliacao, {retryLimit:0,expireInSeconds:180,retentionSeconds:600,deleteAfterSeconds:3600});
+      await boss.work<FinalizacaoAvaliavel>(filaAvaliacao,{localConcurrency:1},async jobs => {
+        for (const {id,data} of jobs) await executar(id, registrar => avaliacao.convidar(data,registrar));
+      });
+    }
+    limpeza = setInterval(() => {
+      void pendenciasAvaliacao.expirar().catch(() => avisar("AVALIACAO_LIMPEZA_PENDENTE"));
+      void buffer.limpar().catch(() => avisar("BUFFER_LIMPEZA_PENDENTE"));
+    },60_000);
+    limpeza.unref();
+    relogioBuffer = setInterval(() => {
+      if (!giroBuffer) giroBuffer = processarLote().catch(() => avisar("BUFFER_NAO_PROCESSADO"))
+        .finally(() => { giroBuffer = undefined; });
+    },500);
+    relogioBuffer.unref();
+    const entrada: EntradaConversa = { token, numeros, adaptador: criarAdaptadorEntrada(canal), registrarDescartes,aceitaMidia:true,
       async enfileirar(id, mensagem) {
         // O historico tambem reconhece duplicatas depois que o job original sai da fila.
         const anterior = await pool.query("SELECT 1 FROM automacao_infra.followup_rodada WHERE id=$1", [id]);
         return !anterior.rowCount && (await boss.send(fila, mensagem, { id })) !== null;
       } };
+    if (tokenAvaliacao?.trim() && headerAvaliacao && /^[a-z0-9-]+$/.test(headerAvaliacao)) {
+      entrada.avaliacao = { token:tokenAvaliacao,header:headerAvaliacao,async enfileirar(evento) {
+        const anterior = await pool.query("SELECT 1 FROM automacao_infra.followup_rodada WHERE id=$1",[evento.eventoId]);
+        if (!anterior.rowCount) await boss.send(filaAvaliacao,evento,{id:evento.eventoId});
+      } };
+    }
     return { entrada, fechar };
   } catch (e) { await fechar(); throw e; }
 }

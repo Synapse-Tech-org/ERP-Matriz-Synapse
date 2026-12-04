@@ -13,7 +13,7 @@ function evento(message: unknown) {
 test('Evolution separa texto, midia e interacao sem transportar URL ou chave de midia', () => {
   assert.deepEqual(adaptador.normalizar(evento({ conversation: 'Nao' }))[0]?.conteudo, { tipo: 'texto', texto: 'Nao' });
   assert.deepEqual(adaptador.normalizar(evento({ viewOnceMessage: { message: { imageMessage: { url: 'privada' } } } }))[0]?.conteudo,
-    { tipo: 'midia', formato: 'imagem' });
+    { tipo:'midia',formato:'imagem',referencia:{tipo:'evolution',jid:numero+'@s.whatsapp.net'} });
   const resposta = adaptador.normalizar(evento({ listResponseMessage: { title: 'Equipe', singleSelectReply: { selectedRowId: 'fila-2' },
     contextInfo: { stanzaId: 'menu' } } }))[0];
   assert.equal(resposta?.mensagemRespondidaId, 'menu');

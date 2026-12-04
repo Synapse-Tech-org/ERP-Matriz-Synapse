@@ -434,8 +434,15 @@ services:
       AUTOMACAO_CONVERSA_WEBHOOK_HABILITADO: ${AUTOMACAO_CONVERSA_WEBHOOK_HABILITADO:-false}
       AUTOMACAO_CONVERSA_MODELO_ROUTER: ${AUTOMACAO_CONVERSA_MODELO_ROUTER:-gpt-5.6-terra}
       AUTOMACAO_CONVERSA_MODELO_ATENDIMENTO: ${AUTOMACAO_CONVERSA_MODELO_ATENDIMENTO:-gpt-6-luna}
+      AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS: ${AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS:-10}
+      AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO: ${AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO:-gpt-transcribe}
+      AUTOMACAO_CONVERSA_MODELO_IMAGEM: ${AUTOMACAO_CONVERSA_MODELO_IMAGEM:-gpt-4o-mini}
+      AUTOMACAO_CONVERSA_PROMPT_IMAGEM: ${AUTOMACAO_CONVERSA_PROMPT_IMAGEM:-}
+      AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI: ${AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI:-}
       AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO: ${AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO:-}
       AUTOMACAO_WEBHOOK_REPASSE_TOKEN: ${AUTOMACAO_WEBHOOK_REPASSE_TOKEN:-}
+      AUTOMACAO_AVALIACAO_TOKEN: ${AUTOMACAO_AVALIACAO_TOKEN:-}
+      AUTOMACAO_AVALIACAO_AUTH_HEADER: ${AUTOMACAO_AVALIACAO_AUTH_HEADER:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       AUTOMACAO_REDIS_URL: ${AUTOMACAO_REDIS_URL:-redis://redis:6379}
       AUTOMACAO_SISTEMATICAS_HABILITADAS: ${AUTOMACAO_SISTEMATICAS_HABILITADAS:-false}
@@ -610,6 +617,10 @@ services:
         target: /opt/automacao/migrations/V13__campos_iniciais_agente.sql
       - source: automacao-migracao-v14
         target: /opt/automacao/migrations/V14__pendencia_escolha_atendente.sql
+      - source: automacao-migracao-v15
+        target: /opt/automacao/migrations/V15__pendencia_avaliacao.sql
+      - source: automacao-migracao-v16
+        target: /opt/automacao/migrations/V16__buffer_conversa.sql
     networks:
       - synapse-internal
     deploy:
@@ -819,3 +830,7 @@ configs:
     file: ../automacao/banco/migrations/V13__campos_iniciais_agente.sql
   automacao-migracao-v14:
     file: ../automacao/banco/migrations/V14__pendencia_escolha_atendente.sql
+  automacao-migracao-v15:
+    file: ../automacao/banco/migrations/V15__pendencia_avaliacao.sql
+  automacao-migracao-v16:
+    file: ../automacao/banco/migrations/V16__buffer_conversa.sql

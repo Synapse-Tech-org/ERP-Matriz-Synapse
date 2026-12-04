@@ -10,19 +10,21 @@ autoriza troca de destino em producao. Inventario: [auditoria](AUDITORIA-PARIDAD
 - [x] Confirmar transferencia direta no CRM e aviso com o nome atribuido no WhatsApp.
 - [ ] Validar persistencia do login apos expirar o token curto, recarregar e reiniciar.
 - [ ] Validar API externa: 401 sem credencial, consulta de etapas com token temporario e nenhuma exposicao de conteudo.
-- [ ] Registrar os descartes antes da fila: tipo ignorado, fora do publico e duplicado. Implementado localmente; validar o filtro Descartada em HML.
-- [ ] Distinguir router, triagem, ferramenta, envio e registro no painel da imagem implantada. Aceite e registro ja separados localmente; validar em HML.
-- [ ] EV-03: enviar lista, receber clique, confirmar atribuicao certa e validar precedencia das configuracoes do CRM.
-- [ ] `#reset`: ler `automacao.comando_reset`, limpar memoria e confirmar; nao repetir a devolucao ja feita pelo CRM. Implementado; validar em HML.
-- [ ] `#sair`: lista e finalizacao do antigo confirmadas em HML. Correcao local do repasse do clique; falta confirmar a atribuicao do novo atendimento apos publicar.
+- [x] Registrar e exibir tipo ignorado antes da fila. Validado em HML em 03/12/2026 com foto: `TIPO_IGNORADO (1)`.
+- [ ] Validar fora do publico, duplicado e filtro Descartada em HML. O print confirma o registro de descarte, mas ainda mostra o rotulo `discarded`.
+- [x] Distinguir router, triagem, ferramenta, envio e registro no painel. A trilha de conversa ja havia sido consultada; em 03/12/2026 o reset mostrou aceite e registro em etapas separadas.
+- [x] EV-03: enviar a lista normal, receber o clique e confirmar a transferencia ao escolhido. Validado em HML em 03/12/2026.
+- [ ] EV-03: validar precedencia das configuracoes do CRM (lista e rodizio).
+- [x] `#reset`: comando confirmado em HML em 03/12/2026, com `RESET_MEMORIA_LIMPA`, aceite e registro separados e `RESET_CONFIRMADO`.
+- [x] `#sair`: lista e finalizacao do antigo verificadas em HML; em 03/12/2026 o clique da nova lista confirmou a transferencia ao segundo atendente. A IA nao respondeu apos o atendimento assumir modo humano.
 
 ## P1: entrada e funcoes da Estrutural
 
-- [ ] EV-00 e EV-08: encontrar o convite vigente, rotear antes da IA, registrar nota ou encerrar sem nota; testar clique duplicado, janela de 180 min e limpeza.
-- [ ] EV-08: ligar o disparo apos finalizacao, respeitar configuracao, testar blocos em massa e sem responsavel humano.
-- [ ] EV-06: rotear recusa de follow-up e retomada do ciclo.
-- [ ] EV-13: baixar e tratar audio, imagem e documento com limites e falhas identificaveis.
-- [ ] EV-16: agregar mensagens no buffer por atendimento e evitar resposta duplicada.
+- [ ] EV-00 e EV-08: validar em HML nota no atendimento original, texto sem nota, clique duplicado e expiracao aos 180 min. Roteamento e persistencia implementados localmente.
+- [ ] EV-08: validar em HML disparo individual, bloqueio em massa, sem responsavel e por `#sair`. Webhook e guardas implementados localmente.
+- [ ] EV-06: validar em HML Sim, Nao e retomada do ciclo sem revogar opt-out. Roteamento de respostas referenciadas implementado localmente.
+- [ ] EV-13: validar em HML audio, imagem, PDF e falha de midia sem perder o texto das outras mensagens. Implementado localmente.
+- [ ] EV-16: validar em HML duas mensagens no mesmo lote, uma unica resposta e redelivery sem duplicar. Buffer por atendimento implementado localmente.
 - [ ] EV-01 e EV-02: validar horario, contexto, FAQ e guardas antes da transferencia.
 - [ ] EV-03: validar falta de atendente e lembrete de retorno; manter excecoes de um cliente fora do codigo compartilhado.
 

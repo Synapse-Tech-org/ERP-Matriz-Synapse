@@ -14,6 +14,9 @@ import { iniciarConversa } from "../dist/src/conversa/runtime.js";
 import { chavesPrompt } from "../dist/src/conversa/agente/prompts.js";
 import { PendenciasAtendentePostgres } from "../dist/src/conversa/agente/pendencia-atendente.js";
 import { idConversa } from "../dist/src/conversa/webhook.js";
+import { PendenciasAvaliacaoPostgres } from "../dist/src/conversa/agente/pendencia-avaliacao.js";
+import { RespostasFollowupPostgres } from "../dist/src/conversa/agente/resposta-followup.js";
+import { BufferConversaPostgres } from "../dist/src/conversa/buffer-postgres.js";
 
 // Nao aceita URL externa nem le .env. banco-integracao.sh cria e destroi este fixture.
 if (process.env.AUTOMACAO_TESTE_ISOLADO !== "true")
@@ -64,6 +67,57 @@ try {
     GRANT SELECT ON lead,atendimento,mensagem TO crm_leitor_fixture;`);
     const consulta = new AtendimentosPostgres(crmPool);
     const controle = new ControlePostgres(pool);
+    const bufferFixture = new BufferConversaPostgres(pool,10);
+    const atBuffer = randomUUID(), outroBuffer = randomUUID();
+    const msgBuffer = {provedor:"evolution",instancia:"hml",telefone:"5511999990001",mensagemId:"buffer-1",
+        mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:"primeira"}};
+    await bufferFixture.adicionar(atBuffer,msgBuffer);
+    await bufferFixture.adicionar(atBuffer,{...msgBuffer,mensagemId:"buffer-2"});
+    await bufferFixture.adicionar(outroBuffer,{...msgBuffer,mensagemId:"outro-atendimento"});
+    assert.equal(await bufferFixture.retirar(),null);
+    await pool.query("UPDATE automacao_infra.buffer_conversa SET executar_em=now()");
+    const reunidos = (await Promise.all([bufferFixture.retirar(),bufferFixture.retirar(),bufferFixture.retirar()])).filter(Boolean);
+    assert.equal(reunidos.length,2);
+    const loteBuffer = reunidos.find(lote=>lote.itens.length===2);
+    assert.deepEqual(loteBuffer?.itens.map(m=>m.mensagemId),["buffer-1","buffer-2"]);
+    assert.equal(await bufferFixture.vigente(loteBuffer,atBuffer,msgBuffer),true);
+    assert.equal(await bufferFixture.vigente(loteBuffer,outroBuffer,msgBuffer),false);
+    await bufferFixture.adicionar(atBuffer,{...msgBuffer,mensagemId:"buffer-3"});
+    await bufferFixture.concluir(loteBuffer);
+    await pool.query("UPDATE automacao_infra.buffer_conversa SET executar_em=now() WHERE jsonb_array_length(itens)>0");
+    const loteSeguinte = await bufferFixture.retirar();
+    assert.deepEqual(loteSeguinte.itens.map(m=>m.mensagemId),["buffer-3"]);
+    await bufferFixture.cancelar(atBuffer,msgBuffer);
+    assert.equal(await bufferFixture.vigente(loteSeguinte,atBuffer,msgBuffer),false);
+    await bufferFixture.cancelar(outroBuffer,msgBuffer);
+    const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);
+    const encerradoPorSaida = randomUUID();
+    await pendenciasAvaliacao.suprimir(encerradoPorSaida);
+    assert.equal(await pendenciasAvaliacao.reservar(encerradoPorSaida),false);
+    const convite = {atendimentoId:randomUUID(),atendenteId:randomUUID(),provedor:"evolution",instancia:"fixture",
+        telefone:"5511999990001",mensagemOriginalId:"avaliacao-fixture",opcoes:[{id:"fixture",nota:7,comentario:"Bom"}]};
+    const agora = new Date();
+    const entradaAvaliacao = {provedor:convite.provedor,instancia:convite.instancia,telefone:"551199990001",
+        mensagemId:"resposta-fixture",mensagemRespondidaId:convite.mensagemOriginalId,
+        conteudo:{tipo:"clique",origem:"botao",opcaoId:"fixture",rotulo:"Bom"}};
+    const anterior = {...convite,atendimentoId:randomUUID(),mensagemOriginalId:"convite-anterior",
+        iniciadoEm:new Date(+agora-60_000).toISOString()};
+    assert.equal(await pendenciasAvaliacao.reservar(anterior.atendimentoId),true);
+    await pendenciasAvaliacao.abrir(anterior);
+    assert.equal(await pendenciasAvaliacao.reservar(convite.atendimentoId),true);
+    await pendenciasAvaliacao.abrir({...convite,iniciadoEm:agora.toISOString()});
+    assert.equal((await pendenciasAvaliacao.vigente(entradaAvaliacao,agora)).atendimentoId,convite.atendimentoId);
+    assert.equal(await pendenciasAvaliacao.vigente(entradaAvaliacao,new Date(+agora+180*60_000)),null);
+    const reivindicacoes = await Promise.all([pendenciasAvaliacao.reivindicar(convite.atendimentoId),
+        pendenciasAvaliacao.reivindicar(convite.atendimentoId)]);
+    assert.equal(reivindicacoes.filter(Boolean).length,1);
+    await pendenciasAvaliacao.resolver(convite.atendimentoId,true);
+    assert.equal(await pendenciasAvaliacao.vigente(entradaAvaliacao,agora),null);
+    assert.equal(await pendenciasAvaliacao.vigente({...entradaAvaliacao,mensagemRespondidaId:null},agora),null);
+    const respostaFollowup = new RespostasFollowupPostgres(pool);
+    const leadRecusa = randomUUID();
+    await respostaFollowup.recusar(leadRecusa,convite.atendimentoId,convite.telefone);
+    assert.equal(await controle.recusou(leadRecusa),true);
     const regra = {
         id: randomUUID(),
         nome: "Fixture",

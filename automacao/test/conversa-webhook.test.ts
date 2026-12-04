@@ -30,8 +30,9 @@ test("vinculo usa o ID exato registrado por cada tradutor do CRM", () => {
   assert.equal(idEntradaCrm({...mensagem!, provedor:"meta"}), "m1");
 });
 
-function simular(opcao = "") {
+function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["buffer"]) {
   const passos: string[] = [];
+  const registros: unknown[] = [];
   const semEquipe = opcao.startsWith("transferir sem equipe");
   const rodizio = opcao.startsWith("transferir rodizio");
   const aviso = opcao === "transferir com aviso" || opcao === "transferir rodizio com aviso";
@@ -70,6 +71,8 @@ function simular(opcao = "") {
     }
     if (url.endsWith("/at1/mensagens-enviadas")) {
       passos.push("registro");
+      registros.push(corpo);
+      if (buffer) return {};
       if (opcao==="transferir lista sem escolha") {
         const dados = corpo as Record<string,unknown>;
         assert.equal(dados.tipo,"LISTA");
@@ -103,6 +106,7 @@ function simular(opcao = "") {
     return {choices:[{message:{content:saida},finish_reason:"stop"}]};
   }}, "https://modelo.invalid", "fixture");
   const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"interno"}, {
+    ...(buffer ? {buffer} : {}),
     http, modelos:{modeloRouter:"router",modeloInstitucional:"gpt-6-luna",modeloTriagem:"gpt-6-luna"},
     listas:{enviar:async (n,lista) => { assert.equal(n,telefone); listas.push(lista); passos.push("lista"); return "lista-aceite"; }},
     memoria:{historico:async () => [],registrarTurno:async () => { passos.push("memoria"); },
@@ -115,8 +119,26 @@ function simular(opcao = "") {
         return "aceite";
       }} },
   });
-  return {passos,processar,listas};
+  return {passos,processar,listas,registros};
 }
+
+test("duas entradas ficam no buffer; somente o lote gera resposta e registro", async () => {
+  const fila:MensagemRecebida[] = [];
+  const {passos,processar,registros} = simular("",{adicionar:async (at,m) => {
+    assert.equal(at,"at1");fila.push(m);
+  },cancelar:async()=>{}});
+  const proxima:MensagemRecebida = {...mensagem!,conteudo:{tipo:"texto",texto:"mais uma info"}};
+  assert.equal(await processar("entrada-1",mensagem!),"CONVERSA_AGUARDANDO_BUFFER");
+  assert.equal(await processar("entrada-2",proxima),"CONVERSA_AGUARDANDO_BUFFER");
+  assert.equal(fila.length,2);
+  assert.deepEqual(passos,[]);
+  const prepararTexto = async () => fila.map(m=>m.conteudo.tipo==="texto" ? m.conteudo.texto : "").join("\n");
+  assert.equal(await processar("job",proxima,undefined,{vigente:async()=>true,prepararTexto}),"ENVIADO_E_REGISTRADO");
+  assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
+  assert.equal((registros[0] as {chaveDeEnvio:string}).chaveDeEnvio,"conversa:job");
+  await assert.rejects(processar("job",proxima,undefined,{vigente:async()=>false,
+    prepararTexto:async()=>assert.fail("lote cancelado nao baixa midia")}),/BUFFER_LOTE_SUPERADO/);
+});
 
 test("repasse autenticado e repetido: um turno por identidade, reserva antes do envio e registro depois", async t => {
   const app = Fastify();

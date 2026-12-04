@@ -10,6 +10,7 @@ export class WhatsAppFollowup implements ProvedorFollowup {
   constructor(
     private readonly envio: EnvioWhatsApp,
     private readonly restricao: RestricaoNumeros,
+    private readonly quantidadeBotoes: 2 | 3 = 2,
   ) {}
 
   validar(pedido: PedidoMensagem): void {
@@ -23,7 +24,7 @@ export class WhatsAppFollowup implements ProvedorFollowup {
     if (!pedido.texto.trim() || pedido.texto.length > 1024)
       throw new Error("TEXTO_INTERATIVO_INVALIDO");
     if (
-      pedido.botoes.length !== 2 ||
+      pedido.botoes.length !== this.quantidadeBotoes ||
       pedido.botoes.some((b) => !b.id || !b.titulo || b.titulo.length > 20)
     )
       throw new Error("BOTOES_INVALIDOS");

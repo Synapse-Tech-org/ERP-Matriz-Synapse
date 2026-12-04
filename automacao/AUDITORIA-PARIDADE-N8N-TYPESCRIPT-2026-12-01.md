@@ -53,9 +53,9 @@ Nao autoriza cutover, push, deploy, mutacao no n8n nem reenvio de eventos.
 | EV-03 Transferencia `nglTw6N8vO6Pddr7` | Parcial: rodizio, destino disponivel, lista e clique, aviso configuravel e lembrete no CRM | Validar lista, clique, indisponibilidade e lembrete ponta a ponta. Faltam telemetria do fluxo, resumo/contexto operacional da transferencia e tratamento completo de disponibilidade fora do horario (inclui destino offline especifico, nao habilitado no TS). A opcao `Outros` atrelada a uma pessoa nao deve virar padrao para os filhos. |
 | EV-08 Avaliacao `tKAG5YpkDxzb2gPn` | Isolado: decisao basica da resposta | Faltam gatilho de finalizacao, toggle, envio de botoes, estado pendente Redis por lead/telefone, validacao e registro de nota, agradecimento, encerramento sem nota e limpeza do estado. Entrada TS hoje nao despacha o clique de avaliacao. |
 | EV-12 Busca ID `4ZCtNxasGfd6O1uG` | Substituido para repasse TypeScript por consulta exata de mensagem recebida e guarda EM_IA | O caminho legado por telefone/lead (incluindo alternativa de formato do telefone) nao equivale a essa consulta; os consumidores que nao nascem de um webhook devem resolver seu proprio atendimento. |
-| EV-13 Midias `nksMZg1fZma1w3A5` | Isolado: parsers reconhecem midias e ha extrator PDF | Faltam baixar por provedor, transcrever audio, descrever imagem, extrair documento no runtime e encaminhar conteudo ao buffer/agente. Validar tipos, limites e falhas. |
+| EV-13 Midias `nksMZg1fZma1w3A5` | Implementado localmente no agente: download por provedor, transcricao, descricao e extracao PDF | Validar comportamento real de cada provedor e erros em HML. Video e OCR ficam fora. |
 | EV-14 Fotos `coJzT7iKvN6AIol5` | Falta | Faltam busca/atualizacao/remocao da foto, chamada no primeiro contato e lote noturno com cursor; checar o que o CRM ja cobre nativamente antes de copiar chamadas legadas. |
-| EV-16 Buffer `9X5hZh0dr34H5vDl` | Isolado: cliente Redis em `buffer-redis.ts` | Worker responde por evento; faltam janela, agrupamento por atendimento, ultima execucao vence e limpeza segura. Fila pg-boss nao substitui o buffer de mensagens. |
+| EV-16 Buffer `9X5hZh0dr34H5vDl` | Implementado localmente: 10 s por padrao, reserva atomica de lote por atendimento no PostgreSQL (V16) | Validar Evolution com varias mensagens, outra conversa simultanea, redelivery e entrada durante processamento em HML. |
 
 ## Estrutural: rotinas, suporte e testes
 
@@ -114,14 +114,24 @@ Para portar: persistir o convite somente apos o aceite do envio, isolar por
 instancia/provedor, validar a idade e o botao, proteger contra duplicidade e
 registrar o desfecho no painel. Sem convite valido, a conversa segue normalmente.
 O tratamento deve vir antes da guarda `EM_IA`, pois o convite pertence a um
-atendimento que ja foi finalizado. Confirmar no CRM o contrato de gravacao
-idempotente da nota e os modelos de mensagem configurados.
+atendimento que ja foi finalizado.
+
+Avanco de 03/12/2026 (local, pendente de HML): webhook de finalizacao, convite
+via reserva proativa `AVALIACAO`, pendencia em PostgreSQL (V15) e resposta antes
+da IA estao ligados. O executor grava a nota no atendimento original pela API
+do CRM. A finalizacao feita por `#sair` ou pela recusa de follow-up nao envia
+pesquisa. Veja [configuracao e casos de homologacao](AVALIACAO-FOLLOWUP-HML.md).
+
+No EV-00 publicado da Estrutural, a recusa faz opt-out persistente por lead e
+encerra o atendimento. O TypeScript reconhece os IDs do comprovante do envio
+de follow-up e nao encerra um atendimento diferente do original. Nova
+interacao muda o ciclo normal, mas nao revoga um opt-out existente.
 
 ## Detalhe de paridade: comandos
 
 - `automacao.comando_reset` (print do CRM): o CRM ja usa esse literal para devolver
   atendimentos abertos para IA na entrada. Nao duplicar essa transicao no TS.
-  Falta ao TS reconhecer a configuracao, limpar sua memoria e enviar confirmacao.
+  Reconhecimento, limpeza da memoria e confirmacao validados em HML em 03/12/2026.
 - `#sair` na Estrutural: no caminho com equipe, o EV-01 confere o literal sem
   distinguir maiusculas, limpa a memoria da sessao, cancela follow-ups ainda
   nao enviados, desvincula o responsavel do lead, pede ao EV-03 outra lista e
@@ -130,7 +140,8 @@ idempotente da nota e os modelos de mensagem configurados.
   atual do lead sem apagar o dono do historico. A lista de `#sair` abre uma
   pendencia no PostgreSQL da automacao, sem Redis ou TTL; a escolha so altera
   um atendimento novo e elegivel do mesmo lead. A lista normal nao muda.
-  Validar envio, finalizacao, limpeza e clique ponta a ponta na HML.
+  Envio, encerramento do antigo e clique com transferencia ao segundo atendente
+  validados em HML. A limpeza interna nao foi inspecionada nos prints.
 
 ## Ordem recomendada
 

@@ -18,7 +18,10 @@ function lerConteudo(m: Record<string, unknown>): ConteudoRecebido | null {
   const formatos = { image: 'imagem', audio: 'audio', document: 'documento', video: 'video' } as const;
   for (const [campo, formato] of Object.entries(formatos)) {
     const item = objeto(m[campo]);
-    if (texto(item[campo + 'Url'])?.startsWith('https://') && !item.downloadError) return { tipo: 'midia', formato };
+    const url = texto(item[campo+'Url']);
+    const legenda = texto(item.caption)?.slice(0,1000);
+    if (url?.startsWith('https://') && !item.downloadError)
+      return {tipo:'midia',formato,referencia:{tipo:'z-api',url},...(legenda ? {legenda} : {})};
   }
   return null;
 }

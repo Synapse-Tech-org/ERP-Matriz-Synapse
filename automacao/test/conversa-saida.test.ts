@@ -28,6 +28,7 @@ function montar(falharEnvio = false) {
   };
   const turno = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"interno"},{
     pendencias,
+    suprimirAvaliacao:async id => {assert.equal(id,anterior);passos.push("suprimir avaliacao");},
     memoria:{historico:async()=>[],registrarTurno:async()=>{throw new Error("Nao deve usar IA");},
       resetar:async()=>{throw new Error("#sair usa a limpeza do ciclo, nao o reset");}},
     modelos:{modeloRouter:"router",modeloInstitucional:"inst",modeloTriagem:"triagem"},
@@ -73,7 +74,7 @@ function montar(falharEnvio = false) {
 test("#sair envia lista com atendente humano, finaliza e transfere somente o novo atendimento", async () => {
   const { turno,passos,opcao } = montar();
   assert.equal(await turno("saida",comando),"SAIR_AGUARDANDO_ESCOLHA_ATENDENTE");
-  assert.deepEqual(passos,["reserva","enviar","abrir","registro","finalizar","limpar"]);
+  assert.deepEqual(passos,["reserva","enviar","abrir","registro","suprimir avaliacao","finalizar","limpar"]);
   const opcaoId = opcao()!;
   const clique: MensagemRecebida = {...comando,mensagemId:"m2",
     conteudo:{tipo:"clique",origem:"lista",opcaoId,rotulo:"Ana"}};

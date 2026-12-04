@@ -8,6 +8,17 @@ export function explicarResultado(resultado: string): string {
     TIPO_IGNORADO: "O repasse nao trouxe uma mensagem ou interacao suportada pelo fluxo.",
     FORA_DO_PUBLICO: "O remetente nao pertence ao publico autorizado para esta automacao.",
     DUPLICADO: "A mensagem ja havia sido enfileirada ou processada. Ela nao sera executada novamente.",
+    CONVERSA_AGUARDANDO_BUFFER: "Mensagem guardada no buffer. A resposta sera registrada na execucao do lote.",
+    BUFFER_LOTE_AGREGADO: "Mensagens deste atendimento agrupadas para uma unica resposta.",
+    BUFFER_LOTE_SUPERADO: "Este lote perdeu a validade, por exemplo apos um comando de reset. Nao envie novamente.",
+    BUFFER_LIMITE_ATINGIDO: "A fila de mensagens deste atendimento atingiu o limite por lote.",
+    BUFFER_CONTEXTO_TRUNCADO: "O contexto do lote excedeu o limite; somente o trecho mais recente chegou a IA.",
+    MIDIA_PROCESSADA: "O arquivo foi interpretado e o texto entrou no contexto do atendimento.",
+    MIDIA_EXCEDE_LIMITE: "Arquivo maior que o limite permitido para o tipo. Nenhum texto foi extraido.",
+    MIDIA_URL_NAO_AUTORIZADA: "A origem do arquivo nao esta autorizada. O download foi bloqueado.",
+    MIDIA_LIMITE_POR_LOTE: "O lote ja atingiu o limite de arquivos processados.",
+    DOCUMENTO_NAO_PDF: "A extracao automatica aceita apenas PDF.",
+    PDF_SEM_TEXTO: "O PDF nao tem texto extraivel. PDF digitalizado exige OCR, que ainda nao esta ativo.",
     ENVIADO_REGISTRO_CRM_PENDENTE: "O provedor aceitou o envio, mas o registro no CRM falhou. Recuperar apenas o registro; nao reenviar a mensagem.",
     ENVIO_INCERTO: "Nao foi possivel comprovar o resultado do envio. Conferir o provedor antes de qualquer nova tentativa.",
     ENVIO_SEM_COMPROVANTE: "O codigo antigo nao diferencia rejeicao, falha de conexao e resposta sem ID. Confira o provedor antes de repetir.",
@@ -26,6 +37,8 @@ export function explicarResultado(resultado: string): string {
   };
   const codigo = resultado.replace(/ \(\d+\)$/, "");
   if (Object.hasOwn(textos,codigo)) return textos[codigo]!;
+  if (codigo.startsWith("MIDIA_") && codigo.endsWith("_TIMEOUT"))
+    return "Esta etapa de midia excedeu o tempo permitido. O lote ainda pode usar as outras mensagens.";
   const envio = /^PROVEDOR_(LISTA|TEXTO)_(.+)$/.exec(resultado);
   if (envio) {
     const tipo = envio[1] === "LISTA" ? "lista" : "mensagem de texto";

@@ -4,6 +4,8 @@ import type { AdaptadorEntrada, MensagemRecebida } from "./entrada.js";
 import { prefixoOpcaoAtendente } from "./agente/opcoes-transferencia.js";
 import { PREFIXO_ESCOLHA_SAIDA } from "./agente/lista-saida.js";
 import type { Descartes, MotivoDescarte } from "./descartes.js";
+import { finalizacaoAvaliavel, type FinalizacaoAvaliavel } from "./agente/fluxo-avaliacao.js";
+import { PREFIXO_AVALIACAO } from "./agente/avaliacao.js";
 
 export const rotaConversa = "/internal/v1/conversa/eventos";
 export interface EntradaConversa {
@@ -12,6 +14,8 @@ export interface EntradaConversa {
   numeros: ReadonlySet<string>;
   enfileirar(id: string, mensagem: MensagemRecebida): Promise<boolean>;
   registrarDescartes(descartes: Descartes): Promise<void>;
+  aceitaMidia?: boolean;
+  avaliacao?: { token:string; header:string; enfileirar: (evento:FinalizacaoAvaliavel) => Promise<void> };
 }
 
 // O CRM pode reenviar o lote ou reagrupar mensagens. A identidade e por mensagem,
@@ -26,6 +30,18 @@ export function idConversa(m: MensagemRecebida) {
 const hash = (s: string) => createHash("sha256").update(s).digest();
 
 export function registrarWebhookConversa(app: FastifyInstance, obter: () => EntradaConversa | undefined) {
+  app.post("/internal/v1/conversa/avaliacao/finalizacao", { bodyLimit:8192 }, async (req,reply) => {
+    const avaliacao = obter()?.avaliacao;
+    if (!avaliacao) return reply.code(503).send({codigo:"AVALIACAO_INDISPONIVEL"});
+    const token = req.headers[avaliacao.header];
+    if (typeof token !== "string" || !timingSafeEqual(hash(token),hash(avaliacao.token)))
+      return reply.code(401).send({codigo:"TOKEN_AVALIACAO_INVALIDO"});
+    const evento = finalizacaoAvaliavel(req.body);
+    if (!evento) return reply.code(204).send();
+    try { await avaliacao.enfileirar(evento); }
+    catch { return reply.code(503).send({codigo:"FILA_AVALIACAO_INDISPONIVEL"}); }
+    return reply.code(202).send();
+  });
   app.post(rotaConversa, { bodyLimit: 1024 * 1024 }, async (req, reply) => {
     const entrada = obter();
     if (!entrada?.token) return reply.code(503).send({ codigo: "CONVERSA_INDISPONIVEL" });
@@ -45,8 +61,12 @@ export function registrarWebhookConversa(app: FastifyInstance, obter: () => Entr
         // O executor valida a assinatura da escolha normal ou a pendencia do #sair.
         const cliqueAtendente = conteudo.tipo==="clique" && conteudo.origem==="lista" &&
           (conteudo.opcaoId.startsWith(prefixoOpcaoAtendente) || conteudo.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA));
+        const cliqueAvaliacao = conteudo.tipo==="clique" && conteudo.opcaoId.startsWith(PREFIXO_AVALIACAO);
+        const midiaSuportada = entrada.aceitaMidia && conteudo.tipo==="midia" && conteudo.formato!=="video";
         if (!entrada.numeros.has(m.telefone)) descartar("FORA_DO_PUBLICO");
-        else if (conteudo.tipo!=="texto" && !cliqueAtendente) descartar("TIPO_IGNORADO");
+        else if (conteudo.tipo!=="texto" && !cliqueAtendente && !cliqueAvaliacao && !midiaSuportada &&
+          !(conteudo.tipo==="clique" && conteudo.origem==="botao" && m.mensagemRespondidaId))
+          descartar("TIPO_IGNORADO");
         else if (!await entrada.enfileirar(idConversa(m), m)) descartar("DUPLICADO");
       }
     } catch {

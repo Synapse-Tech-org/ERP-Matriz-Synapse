@@ -4,7 +4,7 @@ import { FalhaIntegracao } from "../followup/http.js";
 const etapas = [
   "OPENAI_ROUTER", "OPENAI_INSTITUCIONAL", "OPENAI_TRIAGEM", "CRM_BUSCA_ATENDIMENTO",
   "CRM_FAQ", "CRM_MENSAGENS_SISTEMA", "CRM_EQUIPE", "CRM_CONFIGURACAO", "CRM_RESERVA_ENVIO",
-  "PROVEDOR_LISTA", "PROVEDOR_TEXTO",
+  "PROVEDOR_LISTA", "PROVEDOR_TEXTO", "PROVEDOR_BOTOES", "CRM_AVALIACAO_NOTA",
 ] as const;
 type Etapa = typeof etapas[number];
 const codigosLocais = new Set(["CIRCUITO_ABERTO", "CONEXAO_OU_RESPOSTA_INVALIDA", "RESPOSTA_VAZIA", "RESPOSTA_EXCEDE_LIMITE",
@@ -32,7 +32,7 @@ export function diagnosticoHttpConversa(codigo: string): boolean {
   return etapas.some(etapa=>codigo.startsWith(etapa+"_") && codigoSeguro(codigo.slice(etapa.length+1)));
 }
 
-export function diagnosticoEnvioConversa(tipo: "LISTA" | "TEXTO", erro: unknown): Error {
+export function diagnosticoEnvioConversa(tipo: "LISTA" | "TEXTO" | "BOTOES", erro: unknown): Error {
   const codigo = erro instanceof Error && codigoSeguro(erro.message) ? erro.message : "ENVIO_SEM_COMPROVANTE";
   return new Error("PROVEDOR_" + tipo + "_" + codigo);
 }
