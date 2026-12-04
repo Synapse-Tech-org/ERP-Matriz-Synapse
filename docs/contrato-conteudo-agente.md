@@ -23,3 +23,11 @@ A migration cadastra dois parâmetros vazios. Uma conta com permissão para edit
 - `automacao.mensagens_sistema` recebe `[{"chave":"BOAS_VINDAS","texto":"Olá, {{nome}}!","ativo":true}]`.
 
 Todos os campos do item são obrigatórios. Pergunta, resposta e texto devem conter conteúdo. Cada chave de mensagem deve ser única. Com `ativo:false`, o item fica salvo e sai da resposta interna. Uma gravação inválida recebe 422. As alterações passam a valer após salvar, sem redeploy.
+
+## Habilitação da saudação
+
+A chave `ia.saudacao.habilitada` é do tipo `BOOLEAN` e nasce com valor `false`.
+A gestão pode alterá-la em **Automação → Parâmetros avançados**. A Disbrel pode ativá-la
+na própria instância. A automação consulta `GET /internal/v1/automation-config/ia.saudacao.habilitada`
+com `X-Synapse-Token` e usa a string `valor` (`"true"` ou `"false"`) para decidir se envia a saudação.
+A configuração não dispara o envio por conta própria.
