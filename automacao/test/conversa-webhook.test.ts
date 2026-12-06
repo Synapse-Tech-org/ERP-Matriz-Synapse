@@ -31,7 +31,9 @@ test("vinculo usa o ID exato registrado por cada tradutor do CRM", () => {
 });
 
 function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["buffer"],
-  expediente?:{falharLembrete?:boolean; nominal?:"unico"|"ambiguo"|"id_inventado"; distribuiFora?:boolean; recusado?:boolean; semEquipe?:boolean}) {
+  expediente?:{falharLembrete?:boolean; nominal?:"unico"|"ambiguo"|"id_inventado"; distribuiFora?:boolean;
+    recusado?:boolean|"setor"; semEquipe?:boolean; catalogoSetores?:"ausente"|"falha";
+    escolhaSetor?:"valida"|"inventada"; configFora?:string}) {
   const passos: string[] = [];
   const registros: unknown[] = [];
   const semEquipe = opcao.startsWith("transferir sem equipe") || Boolean(expediente && (!expediente.distribuiFora || expediente.semEquipe));
@@ -40,6 +42,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
   let leituras = 0;
   let transferido = false;
   let chaveTransferencia: unknown;
+  let consultasSetores = 0;
   const listas: ListaConversa[] = [];
   const atendente = "11111111-1111-4111-8111-111111111111";
   const setorVendas = "22222222-2222-4222-8222-222222222222";
@@ -63,9 +66,8 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     if (url.endsWith("/atendentes/disponiveis")) return semEquipe ? [] : [{usuarioId:atendente,nome:"Ana"}];
     if (url.endsWith("/automation-config")) return {parametros:[
       {chave:"transferencia.por_lista",valor:String(!rodizio)},
-      ...(expediente?.distribuiFora ? [{chave:"ia.distribuicao.fora_expediente",valor:JSON.stringify({
-        ativa:true,setores:[{id:setorVendas,termos:["orcamento"]}],
-      })}] : []),
+      ...(expediente?.distribuiFora || expediente?.configFora ? [{chave:"ia.distribuicao.fora_expediente",
+        valor:expediente.configFora ?? '{"ativa":true}'}] : []),
       ...(expediente ? [{chave:"alerta.horario_cliente.inicio",valor:"08:00"},
         {chave:"alerta.horario_cliente.fim",valor:"18:00"},
         {chave:"alerta.horario_cliente.sex",valor:"fechado"},
@@ -86,7 +88,8 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
         : {atendenteId:atendente});
       passos.push("transferencia");
       if (expediente?.recusado && url.endsWith("/transferir-proximo-humano"))
-        throw new FalhaIntegracao("HTTP_409_SEM_ATENDENTE_ONLINE",409);
+        throw expediente.recusado === "setor" ? new FalhaIntegracao("HTTP_422",422)
+          : new FalhaIntegracao("HTTP_409_SEM_ATENDENTE_ONLINE",409);
       if (opcao==="transferir sem confirmacao") return {};
       chaveTransferencia = cabecalhos["Idempotency-Key"];
       transferido = true;
@@ -140,6 +143,15 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
           return {choices:[{finish_reason:"stop",message:{content:"Qual Ana voce procura?"}}]};
         }
       }
+      if (expediente?.escolhaSetor) {
+        assert.match(JSON.stringify(pedido.tools),/transferir_para_setor/);
+        const falas = JSON.stringify(pedido.messages);
+        assert.match(falas,/LISTA_DE_SETORES.*Vendas/);
+        assert.match(falas,/conversa anterior/);
+        const setorId = expediente.escolhaSetor === "valida" ? setorVendas : atendente;
+        return {choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",
+          function:{name:"transferir_para_setor",arguments:JSON.stringify({setorId})}}]}}]};
+      }
       const atendenteId = expediente?.nominal==="id_inventado" ? setorVendas : expediente?.nominal==="unico" ? atendente
         : semEquipe || expediente || rodizio || opcao==="transferir lista sem escolha" ? null : atendente;
       return {choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",
@@ -152,7 +164,12 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     http, modelos:{modeloRouter:"router",modeloInstitucional:"gpt-6-luna",modeloTriagem:"gpt-6-luna"},
     listas:{enviar:async (n,lista) => { assert.equal(n,telefone); listas.push(lista); passos.push("lista"); return "lista-aceite"; }},
     ...(expediente ? {agora:()=>new Date("2026-11-27T23:00:00Z")} : {}),
-    ...(expediente?.nominal ? {catalogoEquipe:{listarSetores:async()=>[],
+    ...(expediente?.nominal || expediente?.distribuiFora ? {catalogoEquipe:{listarSetores:async()=>{
+      consultasSetores++;
+      if (expediente.catalogoSetores==="falha") throw new Error("CRM_SETORES_INDISPONIVEIS");
+      if (expediente.catalogoSetores==="ausente") return [];
+      return [{id:setorVendas,nome:"Vendas"}];
+    },
       listarDestinosNominais:async()=>[{usuarioId:atendente,nome:"Ana Souza"},
         ...(expediente.nominal==="ambiguo" ? [{usuarioId:setorVendas,nome:"Ana Silva"}] : [])]}} : {}),
     memoria:{historico:async () => expediente ? [{type:"human",content:"conversa anterior"}] : [],registrarTurno:async () => { passos.push("memoria"); },
@@ -165,7 +182,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
         return "aceite";
       }} },
   });
-  return {passos,processar,listas,registros};
+  return {passos,processar,listas,registros,consultasSetores:()=>consultasSetores};
 }
 
 test("duas entradas ficam no buffer; somente o lote gera resposta e registro", async () => {
@@ -354,24 +371,29 @@ test("fora do expediente o modelo escolhe pelo nome em texto livre sem regex; am
   assert.ok(falha.passos.includes("registro"),"confirma a transferencia apesar da falha de lembrete");
 });
 
-test("fora do expediente, a politica ativa envia o setor ao CRM e registra o lembrete apos confirmar", async () => {
-  const m:MensagemRecebida = {...mensagem!,conteudo:{tipo:"texto",texto:"Quero um orcamento, preciso de um atendente"}};
-  const s = simular("transferir fora",undefined,{distribuiFora:true});
+test("fora do expediente, a IA recebe o catalogo e a transferencia nao exige IDs nem termos configurados", async () => {
+  const m:MensagemRecebida = {...mensagem!,conteudo:{tipo:"texto",texto:"Queria conversar com alguem sobre o valor antes de fechar"}};
+  const s = simular("transferir fora",undefined,{distribuiFora:true,escolhaSetor:"valida"});
   const etapas:string[] = [];
   assert.equal(await s.processar("job",m,e=>etapas.push(e)),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
   assert.ok(etapas.includes("TRANSFERENCIA_FORA_EXPEDIENTE_POR_SETOR"));
   assert.deepEqual(s.passos.slice(2),["transferencia","lembrete","reserva","canal","registro"]);
+  assert.equal(s.consultasSetores(),1);
 });
 
 test("setor indisponivel envia lista de fallback, sem atribuir no rodizio global", async () => {
   const m:MensagemRecebida = {...mensagem!,conteudo:{tipo:"texto",texto:"Quero um orcamento, preciso de um atendente"}};
-  const s = simular("transferir fora",undefined,{distribuiFora:true,recusado:true});
+  const s = simular("transferir fora",undefined,{distribuiFora:true,escolhaSetor:"valida",recusado:true});
   assert.equal(await s.processar("job",m),"LISTA_ATENDENTES_ENVIADA");
   assert.match(s.listas[0]!.texto,/atendente vinculado/);
   assert.deepEqual(s.passos.slice(2),["transferencia","reserva","lista","registro"]);
   const clique:MensagemRecebida = {...m,mensagemId:"clique1",conteudo:{tipo:"clique",origem:"lista",
     opcaoId:s.listas[0]!.opcoes[0]!.id,rotulo:"Ana"}};
   assert.equal(await s.processar("clique",clique),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
+  const setorDesativado = simular("transferir fora",undefined,{
+    distribuiFora:true,escolhaSetor:"valida",recusado:"setor",
+  });
+  assert.equal(await setorDesativado.processar("job",m),"LISTA_ATENDENTES_ENVIADA");
 });
 
 test("sem setor ou atendentes, o fallback nao tenta o rodizio global nem envia lista vazia", async () => {
@@ -379,6 +401,30 @@ test("sem setor ou atendentes, o fallback nao tenta o rodizio global nem envia l
   const s = simular("transferir fora",undefined,{distribuiFora:true,semEquipe:true});
   assert.equal(await s.processar("job",m),"FORA_EXPEDIENTE_FALLBACK_SEM_EQUIPE");
   assert.deepEqual(s.passos.slice(2),["reserva","canal","registro"]);
+  assert.equal(s.consultasSetores(),1);
+});
+
+test("sem setor claro, com ID inventado ou com falha no catalogo, oferece a lista sem transferir", async () => {
+  const casos = [{}, {escolhaSetor:"inventada"}, {catalogoSetores:"ausente"}, {catalogoSetores:"falha"}] as const;
+  for (const caso of casos) {
+    const s = simular("transferir fora",undefined,{distribuiFora:true,...caso});
+    const etapas:string[] = [];
+    assert.equal(await s.processar("job",mensagem!,e=>etapas.push(e)),"LISTA_ATENDENTES_ENVIADA");
+    assert.ok(!s.passos.includes("transferencia"));
+    assert.equal(s.consultasSetores(),1);
+    assert.equal(etapas.includes("TRANSFERENCIA_FORA_EXPEDIENTE_CATALOGO_INDISPONIVEL"),
+      "catalogoSetores" in caso && caso.catalogoSetores==="falha");
+  }
+});
+
+test("JSON invalido nao silencia a conversa e o institucional nao consulta setores", async () => {
+  const invalido = simular("",undefined,{configFora:'{"ativa":"true"}'});
+  const etapas:string[] = [];
+  assert.equal(await invalido.processar("job",mensagem!,e=>etapas.push(e)),"ENVIADO_E_REGISTRADO");
+  assert.ok(etapas.includes("DISTRIBUICAO_FORA_EXPEDIENTE_INVALIDA"));
+  const institucional = simular("",undefined,{distribuiFora:true});
+  assert.equal(await institucional.processar("job",mensagem!),"ENVIADO_E_REGISTRADO");
+  assert.equal(institucional.consultasSetores(),0);
 });
 
 test("aviso configurado e enviado e registrado so depois da transferencia confirmada", async () => {

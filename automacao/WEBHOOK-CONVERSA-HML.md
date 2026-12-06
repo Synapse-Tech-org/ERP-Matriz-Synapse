@@ -119,17 +119,20 @@ com a chave ligada, o executor bloqueia o rodizio por setor em vez de permitir u
 transferencia para fora do setor. Isso so pode ser liberado quando o CRM tratar o
 setor tambem na escolha do vinculado. Um 409 por falta de atendente nao vira rodizio global.
 
-A distribuicao fora do expediente nasce desligada. Para homologar, cadastre
-`ia.distribuicao.fora_expediente` no CRM (TEXT, padrao `{"ativa":false}`)
-com este formato, trocando o ID pelo do setor:
+A distribuicao fora do expediente nasce desligada. Para ativar, salve
+`{"ativa":true}` em `ia.distribuicao.fora_expediente` no CRM. Nao se cadastram
+IDs, nomes duplicados ou palavras-chave nessa configuracao. A automacao consulta
+os setores ativos e aptos a receber triagem a cada pedido de transferencia fora
+do expediente. A IA usa o assunto da conversa para escolher um setor desse
+catalogo. O executor valida o ID escolhido, e o CRM seleciona o atendente.
+Pedidos por atendente nominal continuam usando a ferramenta existente.
 
-`{"ativa":true,"setores":[{"id":"11111111-1111-4111-8111-111111111111","termos":["orcamento","compra"]}]}`
-
-Pode-se informar tambem `avisoFallback`. Nao ha toggle ou configuracao em ENV.
-Um setor inequivoco segue para o comando de rodizio por setor do CRM, que tenta
-o vinculado elegivel primeiro se seu toggle estiver ativo. Sem setor inequivoco ou
-se o CRM recusar por falta de destino, oferecemos a lista de disponiveis; se ela
-estiver vazia, enviamos somente o aviso. Nao se usa rodizio global como fallback.
+Pode-se informar `avisoFallback` para personalizar o aviso que acompanha a lista.
+Sem setor claro, catalogo indisponivel ou setor sem atendente elegivel, oferecemos
+a lista de atendentes disponiveis; se estiver vazia, enviamos apenas o aviso.
+Nao se usa rodizio global como fallback. O rodizio por setor continua bloqueado
+quando o vinculado esta ligado e o CRM nao garante que ele esteja no setor.
+Um JSON invalido desliga apenas esse roteamento e gera uma etapa de diagnostico.
 O backend atual ainda exige presenca online nessa operacao automatica. Atribuir
 ao vinculado ou ao setor sem exigir presenca depende de contrato novo no CRM.
 

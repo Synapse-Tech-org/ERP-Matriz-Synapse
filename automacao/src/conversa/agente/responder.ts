@@ -23,10 +23,12 @@ const MENSAGENS_CONTEXTO_PADRAO = 20;
 export async function responderAoCliente(deps:DependenciasResposta,
   modelos:Pick<ConfiguracaoModelo,"modeloRouter"|"modeloInstitucional"|"modeloTriagem">,
   turno:{telefone:string;mensagem:string;historico:unknown[];primeiraMensagem:boolean;respostasSeguidas:number;
-    contexto:Omit<DadosAtendimento,"faq"|"equipe"|"triagem">; transferir?: TransferirAtendimento;
+    contexto:Omit<DadosAtendimento,"faq"|"equipe"|"triagem"|"roteamentoSetor">; transferir?: TransferirAtendimento;
     prepararContexto?: (faq:Awaited<ReturnType<CatalogoFaq["listarAtivas"]>>, disponiveis:number) =>
       Pick<DadosAtendimento,"faq_horario"|"instrucao_operacional_transferencia">;
     listarDestinosNominais?: () => Promise<readonly Atendente[] | undefined>;
+    roteamentoSetor?: { listar: NonNullable<DadosAtendimento["roteamentoSetor"]>["listar"];
+      transferir: (id: string | undefined, equipe: readonly Atendente[]) => Promise<void> };
     registrar?: RegistrarDecisaoConversa }) {
   const [distribuicao,faq] = await Promise.all([deps.distribuicao.consultar(),deps.faq.listarAtivas()]);
   const p = distribuicao.politicas;
@@ -44,9 +46,17 @@ export async function responderAoCliente(deps:DependenciasResposta,
     if (destino !== null && !escolhido) throw new Error("DESTINO_TRANSFERENCIA_NAO_PERMITIDO");
     await turno.transferir!(destino, distribuicao.equipe, distribuicao.porLista, escolhido);
   });
+  const roteamento = turno.roteamentoSetor;
+  const roteamentoSetor = roteamento && {
+    listar: roteamento.listar,
+    transferir: async (id: string | undefined) => {
+      turno.registrar?.("FERRAMENTA_TRANSFERENCIA_ACIONADA");
+      await roteamento.transferir(id, distribuicao.equipe);
+    },
+  };
   const resposta = await deps.modelo.responderComBanco(deps.prompts,modelos,turno.mensagem,historico,{
     ...turno.contexto,...contexto,
-    faq,equipe:destinos,triagem:{porLista:distribuicao.porLista}
+    faq,equipe:destinos,triagem:{porLista:distribuicao.porLista},...(roteamentoSetor ? {roteamentoSetor} : {})
   },instrucoesDoTurno(p,turno.primeiraMensagem),transferir,turno.registrar);
   if ("transferencia" in resposta) return resposta;
   if (p.atraso) await esperar(p.atraso*1000);

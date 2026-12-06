@@ -19,6 +19,31 @@ export const ferramentaTransferencia = {
   },
 } as const;
 
+export const ferramentaTransferenciaSetor = {
+  type: "function",
+  function: {
+    name: "transferir_para_setor",
+    description: "Em pedido humano sem nome especifico, interprete o assunto da conversa e copie o ID do unico setor adequado em LISTA_DE_SETORES. Em caso de duvida, use transferir_atendimento com atendenteId null para oferecer alternativas.",
+    strict: true,
+    parameters: {
+      type: "object",
+      properties: { setorId: { type: "string" } },
+      required: ["setorId"],
+      additionalProperties: false,
+    },
+  },
+} as const;
+
+export function setorDaFerramenta(argumentos: unknown, setores: readonly { id: string }[]): string | undefined {
+  if (typeof argumentos !== "string") return undefined;
+  let dados: unknown;
+  try { dados = JSON.parse(argumentos); }
+  catch { return undefined; }
+  if (!dados || typeof dados !== "object" || Object.keys(dados).length !== 1 || !("setorId" in dados)) return undefined;
+  // O modelo sugere; somente o catalogo do CRM autoriza o destino.
+  return setores.find(setor => setor.id === dados.setorId)?.id;
+}
+
 export function destinoDaFerramenta(argumentos: unknown): string | null {
   if (typeof argumentos !== "string") throw new Error("TRANSFERENCIA_ARGUMENTOS_INVALIDOS");
   let dados: unknown;

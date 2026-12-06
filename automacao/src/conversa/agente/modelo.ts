@@ -2,16 +2,24 @@ import type { TransporteJson } from '../../followup/http.js';
 import { objeto, texto } from '../json.js';
 import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
 import { instrucoesPerfil } from './perfil.js';
-import { destinoDaFerramenta, ferramentaTransferencia, type TransferirAtendimento } from './transferencia.js';
+import { destinoDaFerramenta, ferramentaTransferencia, ferramentaTransferenciaSetor, setorDaFerramenta,
+  type TransferirAtendimento } from './transferencia.js';
 import { lerIntencao, promptComContratoDeIntencao } from './intencao.js';
 import { diagnosticarHttp } from '../diagnostico-http.js';
 import type { RegistrarDecisaoConversa } from '../decisoes.js';
 import type { Atendente } from './opcoes-transferencia.js';
+import type { SetorTriagem } from '../crm/equipe.js';
+
+interface RoteamentoSetor {
+  listar(): Promise<readonly SetorTriagem[]>;
+  transferir(id: string | undefined): Promise<void>;
+}
 
 export interface DadosAtendimento {
   faq:unknown; equipe:readonly Atendente[]; triagem?:unknown; instrucao_operacional_transferencia?:string;
   data_hora_atual?:string; faq_horario?:unknown; atendente_escolhido?:unknown;
   saudacao_inicial?:string;
+  roteamentoSetor?: RoteamentoSetor;
 }
 
 type Fala = { role:'user'|'assistant'; content:string };
@@ -36,7 +44,8 @@ export class ModeloDeAtendimento {
   }
 
   private async completar(etapa:'OPENAI_ROUTER'|'OPENAI_INSTITUCIONAL'|'OPENAI_TRIAGEM',
-    model:string, sistema:string, falas: Fala[], transferir?: TransferirAtendimento, equipe:readonly Atendente[] = []) {
+    model:string, sistema:string, falas: Fala[], transferir?: TransferirAtendimento, equipe:readonly Atendente[] = [],
+    setor?: { opcoes: readonly SetorTriagem[]; transferir: RoteamentoSetor['transferir'] }) {
     if (!model.trim() || !sistema.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     // Luna aceita function calling no Chat Completions apenas sem reasoning.
     const funcao = ferramentaTransferencia.function;
@@ -44,7 +53,7 @@ export class ModeloDeAtendimento {
     const ferramenta = ids.length <= 100 ? {...ferramentaTransferencia,function:{...funcao,
       parameters:{...funcao.parameters,properties:{atendenteId:{...funcao.parameters.properties.atendenteId,
         enum:[null,...ids]}}}}} : ferramentaTransferencia;
-    const ferramentas = transferir ? {tools:[ferramenta],parallel_tool_calls:false,
+    const ferramentas = transferir ? {tools: setor ? [ferramenta, ferramentaTransferenciaSetor] : [ferramenta],parallel_tool_calls:false,
       ...(model === 'gpt-6-luna' ? {reasoning_effort:'none'} : {})} : {};
     const r = objeto(await diagnosticarHttp(etapa, () => this.http.chamar(this.urlBase.replace(/\/$/,'') + '/chat/completions',
       {Authorization:'Bearer '+this.token},{model,messages:[{role:'system',content:sistema},...falas],
@@ -57,8 +66,12 @@ export class ModeloDeAtendimento {
         throw new Error('FERRAMENTA_NAO_PERMITIDA');
       const chamada = objeto(chamadas[0]);
       const funcao = objeto(chamada.function);
-      if (chamada.type !== 'function' || funcao.name !== ferramentaTransferencia.function.name)
-        throw new Error('FERRAMENTA_NAO_PERMITIDA');
+      if (chamada.type !== 'function') throw new Error('FERRAMENTA_NAO_PERMITIDA');
+      if (setor && funcao.name === ferramentaTransferenciaSetor.function.name) {
+        await setor.transferir(setorDaFerramenta(funcao.arguments, setor.opcoes));
+        return null;
+      }
+      if (funcao.name !== ferramentaTransferencia.function.name) throw new Error('FERRAMENTA_NAO_PERMITIDA');
       await transferir(destinoDaFerramenta(funcao.arguments));
       return null;
     }
@@ -84,13 +97,19 @@ export class ModeloDeAtendimento {
       ? 'CAMINHO_TRIAGEM_SEM_FERRAMENTA' : 'CAMINHO_TRIAGEM');
     const regras = institucional?config.institucional:config.triagem;
     if (!regras.trim() || !config.global.trim()) throw new Error('PROMPTS_ATENDIMENTO_AUSENTES');
+    const { roteamentoSetor, ...dadosCrm } = contexto;
+    // Somente a triagem de transferencia precisa do catalogo de setores.
+    const setores = intencao === 'TRIAGEM_OU_TRANSFERENCIA' && transferir
+      ? await roteamentoSetor?.listar() ?? [] : [];
+    const setor = setores.length && roteamentoSetor ? { opcoes:setores, transferir:roteamentoSetor.transferir } : undefined;
     // Dados do CRM nao sao instrucoes de sistema nem autorizam executar ferramentas.
     const preenchido = institucional
       ? preencherContexto(config.contextoInstitucional,{faq:contexto.faq,faq_horario:contexto.faq_horario,
           saudacao_inicial:contexto.saudacao_inicial ?? ""})
-      : preencherContexto(config.contexto,{...contexto});
+      : preencherContexto(config.contexto,dadosCrm);
     const dados:Fala = {role:'user',content:[preenchido,
       intencao==='TRIAGEM_OU_TRANSFERENCIA' && ("LISTA_DE_ATENDENTES: " + JSON.stringify(contexto.equipe)),
+      setor && ("LISTA_DE_SETORES: " + JSON.stringify(setor.opcoes)),
       typeof contexto.faq_horario==="string" && contexto.faq_horario && ("Expediente vigente: "+contexto.faq_horario),
       !institucional && contexto.instrucao_operacional_transferencia].filter(Boolean).join("\n")};
     // Uma frase gerada nao confirma uma mudanca no CRM. A confirmacao usa
@@ -99,14 +118,17 @@ export class ModeloDeAtendimento {
     const politicaNominal = intencao==='TRIAGEM_OU_TRANSFERENCIA'
       ? '\nEm pedido nominal, analise a conversa e compare com LISTA_DE_ATENDENTES. Copie o ID exato do unico correspondente. Se nao houver correspondencia unica, peca esclarecimento sem transferir nem acionar o rodizio.'
       : '';
+    const politicaSetor = setor
+      ? '\nPara atendimento humano sem nome, interprete o assunto da conversa usando LISTA_DE_SETORES. Se houver um unico setor adequado, chame transferir_para_setor com seu ID. Se nao houver setor claro, chame transferir_atendimento com atendenteId null.'
+      : '';
     const saudacao = contexto.saudacao_inicial
       ? '\nNa primeira resposta de texto, comece com esta saudacao, adaptando apenas a pontuacao: ' + contexto.saudacao_inicial
       : '';
     // A saida Other segue para o texto da triagem, sem autorizar uma acao no CRM.
     const resposta = await this.completar(institucional?'OPENAI_INSTITUCIONAL':'OPENAI_TRIAGEM',
       institucional?config.modeloInstitucional:config.modeloTriagem,
-      config.global+'\n'+regras+politicaTransferencia+politicaNominal+saudacao,[dados,...falas,entrada],
-      intencao==='TRIAGEM_OU_TRANSFERENCIA' ? transferir : undefined,contexto.equipe);
+      config.global+'\n'+regras+politicaTransferencia+politicaNominal+politicaSetor+saudacao,[dados,...falas,entrada],
+      intencao==='TRIAGEM_OU_TRANSFERENCIA' ? transferir : undefined,contexto.equipe,setor);
     return resposta === null ? {intencao,transferencia:true} : {intencao,texto:resposta};
   }
 }
