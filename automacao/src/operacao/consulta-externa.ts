@@ -2,11 +2,12 @@ import type { FastifyInstance } from "fastify";
 import type { ExecucaoResumo, FiltroExecucoes, RepositorioExecucoes } from "./contratos.js";
 import { autorizarTokenConsulta } from "./token-consulta.js";
 
-const fluxos = ["conversa-agente", "followup-typescript", "mensagens-sistematicas"] as const;
+const fluxos = ["conversa-agente", "followup-typescript", "mensagens-sistematicas", "classificacao-funil"] as const;
 const prefixos: Record<string, string> = {
   "conversa-agente": "ia_", "followup-typescript": "fu_", "mensagens-sistematicas": "ms_",
+  "classificacao-funil": "fn_",
 };
-const formatoId = "^(ia|fu|ms)_[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$";
+const formatoId = "^(ia|fu|ms|fn)_[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$";
 const idValido = new RegExp(formatoId);
 const codigoEtapa = /^(?:[A-Z_][A-Z0-9_]{1,110}(?: \([0-9]+\))?|PADRAO_UTILIZADO: [a-z0-9_.]{1,96})$/;
 const limite = { rateLimit: { max: 60, timeWindow: "1 minute" } };

@@ -63,8 +63,8 @@ test("migracoes registram checksum, nao reaplicam e recusam historico alterado",
   } as unknown as Pool;
   await aplicarMigracoes(pool);
   await aplicarMigracoes(pool);
-  assert.equal(aplicacoes, 16);
-  assert.deepEqual([...checksums.keys()], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.equal(aplicacoes, 17);
+  assert.deepEqual([...checksums.keys()], Array.from({ length: 17 }, (_, i) => i + 1));
   checksums.set(1, "checksum-adulterado");
   await assert.rejects(
     aplicarMigracoes(pool),

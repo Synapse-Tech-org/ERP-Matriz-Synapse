@@ -530,6 +530,7 @@ backlog e teste real precisam de autorização; 2xx não comprova envio de Whats
 | `MINIO_MEMORY_LIMIT` | `512M` | Limite do storage de mídia. |
 | `N8N_MEMORY_LIMIT` | `1G` | Limite provisório da Automação; revisar na E14a com a capacidade contratada. |
 | `AUTOMACAO_REPLICAS` | `0` | Zero nao inicia o servico TypeScript. Usar `1` somente na instancia autorizada para validar a base. |
+| `JEV_API_KEY` | vazio | Credencial da TypeSafe/JEV. A classificacao liga e desliga pelo CRM. Veja [EV-17](automacao/FUNIL-EV17.md). |
 | `AUTOMACAO_HABILITADA` | `false` | Chave geral da automacao TypeScript; nao controla o n8n. |
 | `AUTOMACAO_FOLLOWUP_HABILITADO` | `false` | Depende tambem da chave geral; nesta entrega nao ha fluxo implementado. |
 | `AUTOMACAO_CPU_LIMIT` | `1.0` | Orcamento unico provisorio de CPU do servico TypeScript. |

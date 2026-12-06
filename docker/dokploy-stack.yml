@@ -449,6 +449,7 @@ services:
       AUTOMACAO_REDIS_URL: ${AUTOMACAO_REDIS_URL:-redis://redis:6379}
       SYNAPSE_TENANT_CODIGO: ${SYNAPSE_TENANT_CODIGO:-}
       AUTOMACAO_SISTEMATICAS_HABILITADAS: ${AUTOMACAO_SISTEMATICAS_HABILITADAS:-false}
+      JEV_API_KEY: ${JEV_API_KEY:-}
       AUTOMACAO_NUMEROS_TESTE: ${AUTOMACAO_NUMEROS_TESTE:-}
       AUTOMACAO_CRM_URL: ${AUTOMACAO_CRM_URL:-http://synapse-backend-internal:8080}
       AUTOMACAO_TOKEN: ${AUTOMACAO_TOKEN:-}
@@ -624,6 +625,8 @@ services:
         target: /opt/automacao/migrations/V15__pendencia_avaliacao.sql
       - source: automacao-migracao-v16
         target: /opt/automacao/migrations/V16__buffer_conversa.sql
+      - source: automacao-migracao-v17
+        target: /opt/automacao/migrations/V17__classificacao_funil.sql
     networks:
       - synapse-internal
     deploy:
@@ -837,3 +840,5 @@ configs:
     file: ../automacao/banco/migrations/V15__pendencia_avaliacao.sql
   automacao-migracao-v16:
     file: ../automacao/banco/migrations/V16__buffer_conversa.sql
+  automacao-migracao-v17:
+    file: ../automacao/banco/migrations/V17__classificacao_funil.sql

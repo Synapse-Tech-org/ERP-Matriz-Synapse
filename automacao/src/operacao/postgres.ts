@@ -14,6 +14,7 @@ import { motivoSeguro } from "./diagnostico-followup.js";
 import { lerDecisoesConversa } from "../conversa/decisoes.js";
 import { ehCodigoMidia } from "../conversa/agrupar-mensagens.js";
 import { lerDescartes } from "../conversa/descartes.js";
+import { falhaFunil } from "../funil/ciclo.js";
 
 export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
   private readonly pool: Pool;
@@ -118,8 +119,10 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
     // Preserva a leitura do clone n8n. As rodadas TS possuem formato proprio,
     // sem simular serializacao interna de nodes ou depender da versao do n8n.
     return `SELECT ${s.campos} FROM ${this.schema}.execution_entity e${s.join}
-      UNION ALL SELECT (CASE fluxo WHEN 'mensagens-sistematicas' THEN 'ms_' WHEN 'conversa-agente' THEN 'ia_' ELSE 'fu_' END)||id::text,fluxo,
-        CASE fluxo WHEN 'mensagens-sistematicas' THEN 'Mensagens sistematicas' WHEN 'conversa-agente' THEN 'Conversa IA' ELSE 'Follow-up TypeScript' END,
+      UNION ALL SELECT (CASE fluxo WHEN 'mensagens-sistematicas' THEN 'ms_' WHEN 'conversa-agente' THEN 'ia_'
+        WHEN 'classificacao-funil' THEN 'fn_' ELSE 'fu_' END)||id::text,fluxo,
+        CASE fluxo WHEN 'mensagens-sistematicas' THEN 'Mensagens sistematicas' WHEN 'conversa-agente' THEN 'Conversa IA'
+        WHEN 'classificacao-funil' THEN 'Classifica\u00e7\u00e3o do funil' ELSE 'Follow-up TypeScript' END,
         status,iniciado_em,finalizado_em,CASE WHEN fluxo='conversa-agente' THEN 'webhook' ELSE 'schedule' END FROM automacao_infra.followup_rodada`;
   }
   async resumo(): Promise<{
@@ -194,6 +197,14 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
           ...(r.motivo && r.finalizado_em ? [{ nome:r.motivo, status:r.status==="error"?"erro" as const:"sucesso" as const,
             tentativas:1, duracaoMs:r.finalizado_em.getTime()-r.iniciado_em.getTime() }] : []),
         ] };
+    }
+    if (/^fn_[a-f0-9-]{36}$/i.test(id)) {
+      const { rows: [r] } = await this.pool.query("SELECT status,iniciado_em AS inicio,finalizado_em AS fim,resultados FROM automacao_infra.followup_rodada WHERE fluxo='classificacao-funil' AND id=$1", [id.slice(3)]);
+      if (!r) return null;
+      return { id, fluxoId: "classificacao-funil", fluxoNome: "Classifica\u00e7\u00e3o do funil", status: r.status,
+        iniciadoEm: r.inicio.toISOString(), finalizadoEm: r.fim?.toISOString() ?? null, modo: "schedule", detalhesDisponiveis: true,
+        etapas: Object.entries(r.resultados).map(([codigo, n]) => ({ nome: codigo + " (" + n + ")", duracaoMs: 0, tentativas: 1,
+          status: falhaFunil(codigo) ? "erro" : "sucesso" })) };
     }
     if (/^ms_[a-f0-9-]{36}$/i.test(id)) {
       const { rows: [r] } = await this.pool.query("SELECT status,iniciado_em AS inicio,finalizado_em AS fim,resultados FROM automacao_infra.followup_rodada WHERE fluxo='mensagens-sistematicas' AND id=$1", [id.slice(3)]);

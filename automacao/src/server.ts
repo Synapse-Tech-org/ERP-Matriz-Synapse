@@ -9,6 +9,7 @@ import { criarArmazemSessoesRedis } from "./operacao/sessoes-redis.js";
 import { carregarFollowup } from "./followup/configuracao.js";
 import { RuntimeFollowup } from "./followup/runtime.js";
 import { RuntimeSistematicas } from "./sistematicas/runtime.js";
+import { RuntimeFunil } from "./funil/runtime.js";
 import { codigoSeguro, iniciarConversa } from "./conversa/runtime.js";
 
 const arquivoEnv = resolve(process.cwd(), ".env");
@@ -25,6 +26,7 @@ if (followupConfig && banco?.schema !== "public")
   throw new Error("FOLLOWUP_EXIGE_SCHEMA_PUBLIC_DOS_CONTROLES_COMPARTILHADOS");
 let followup: RuntimeFollowup | undefined;
 let sistematicas: RuntimeSistematicas | undefined;
+let funil: RuntimeFunil | undefined;
 let conversa: Awaited<ReturnType<typeof iniciarConversa>> | undefined;
 const ativarConversa = configuracao.automacaoHabilitada && process.env.AUTOMACAO_CONVERSA_WEBHOOK_HABILITADO === "true";
 if (ativarConversa && !banco) throw new Error("CONVERSA_EXIGE_BANCO");
@@ -104,6 +106,21 @@ async function prepararBanco(): Promise<void> {
         return;
       }
     }
+    // A fila consulta o CRM; apenas a chave do CRM libera a classificacao.
+    if (configuracao.automacaoHabilitada && banco && process.env.SYNAPSE_TOKEN_INTERNO?.trim() && !encerrando && !funil) {
+      let candidato: RuntimeFunil | undefined;
+      try {
+        candidato = new RuntimeFunil(banco, process.env, codigo => app.log.warn({ codigo }));
+        await candidato.iniciar();
+        if (encerrando) await candidato.fechar();
+        else funil = candidato;
+      } catch {
+        app.log.warn({ codigo: "FUNIL_EXECUTOR_NAO_PRONTO" });
+        await candidato?.fechar();
+        if (!encerrando) { novaTentativa = setTimeout(() => void prepararBanco(), 10000); novaTentativa.unref(); }
+        return;
+      }
+    }
     app.log.info({ codigo: "BANCO_AUTOMACAO_PRONTO" });
   } catch {
     app.log.warn({ codigo: "BANCO_AUTOMACAO_AGUARDANDO_PROVISIONAMENTO" });
@@ -125,6 +142,7 @@ app.addHook("onClose", async () => {
   await conversa?.fechar();
   await followup?.fechar();
   await sistematicas?.fechar();
+  await funil?.fechar();
   await repositorio?.fechar();
 });
 
