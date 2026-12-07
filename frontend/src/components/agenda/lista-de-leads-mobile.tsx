@@ -2,7 +2,9 @@
 
 import { ChevronRight } from "lucide-react";
 
+import { BotaoLigarContato } from "@/components/telefonia/janela/botao-ligar-contato";
 import { AvatarIniciais } from "@/components/ui/avatar-iniciais";
+import { useAberturaDeLigacao } from "@/lib/telefonia/use-telefonia";
 import type { EtapaAtendimento } from "@/lib/lead/types";
 import type { UsuarioEquipe } from "@/lib/equipe/types";
 import type { LeadDaAgenda, StatusBasicoLead } from "@/lib/agenda/types";
@@ -37,6 +39,8 @@ function letraDoNome(nome: string): string {
 }
 
 export function ListaDeLeadsMobile({ leads, etapas, equipe, textos, onAbrirFicha }: Props) {
+  // Com a flag `telefonia`, cada linha ganha o botão Ligar ao lado (irmão do botão da linha).
+  const comLigar = useAberturaDeLigacao() !== null;
   const etapaPorId = new Map(etapas.map((etapa) => [etapa.id, etapa]));
   const nomePorAtendenteId = new Map(equipe.map((usuario) => [usuario.id, usuario.nome]));
   const grupos = new Map<string, LeadDaAgenda[]>();
@@ -66,7 +70,7 @@ export function ListaDeLeadsMobile({ leads, etapas, equipe, textos, onAbrirFicha
                   : undefined;
                 const subtitulo = [lead.empresa, lead.localizacao].filter(Boolean).join(" · ");
                 return (
-                  <li key={lead.id}>
+                  <li key={lead.id} className={comLigar ? "flex items-center gap-2" : undefined}>
                     <button
                       type="button"
                       onClick={() => onAbrirFicha(lead)}
@@ -118,6 +122,7 @@ export function ListaDeLeadsMobile({ leads, etapas, equipe, textos, onAbrirFicha
                       </span>
                       <ChevronRight className="size-(--tamanho-icone-interface) shrink-0 text-muted-foreground" aria-hidden />
                     </button>
+                    <BotaoLigarContato contato={lead} className="mr-5 shrink-0" />
                   </li>
                 );
               })}

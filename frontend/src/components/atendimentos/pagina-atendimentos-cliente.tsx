@@ -76,6 +76,7 @@ import { useConviteRecebido } from "@/lib/atendimento/use-convite-recebido";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { useTextos } from "@/lib/config/textos-provider";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
+import { podeAplicarEventoDeCliente } from "@/lib/gestao/revogar-cache-clientes";
 import { useMeuUsuario } from "@/lib/equipe/use-equipe";
 import { apiFetch } from "@/lib/api/http-client";
 import { listarContatosChat, abrirConversaDireta, criarGrupoChat } from "@/lib/chat-interno/api";
@@ -143,6 +144,7 @@ export function PaginaAtendimentosCliente({
   const [erroDeAbertura, setErroDeAbertura] = useState<string | null>(null);
   const [atendimentos, setAtendimentos] = useState<ItemInbox[]>([]);
   const [visaoAtendimento, setVisaoAtendimento] = useState<VisaoAtendimento | null>(null);
+  const [chaveDaLista, setChaveDaLista] = useState(0);
   const [conversaInternaSelecionadaId, setConversaInternaId] = useState<string | null>(null);
   const [leadParaAbrir, setLeadParaAbrir] = useState(leadInicialId);
   const [leadParaAbrirGatilho, setLeadParaAbrirGatilho] = useState(0);
@@ -466,6 +468,20 @@ export function PaginaAtendimentosCliente({
     };
   }, [atendimentoInicialId]);
 
+  useEffect(() => {
+    if (!atendimentoInicialId || !visaoInicial) return;
+    let cancelado = false;
+    queueMicrotask(() => {
+      if (cancelado) return;
+      // A navegação do aviso pode mudar só os parâmetros sem remontar a lista. A visão
+      // explícita do link substitui a aba/fila escolhida antes de abrir o atendimento.
+      setVisaoAtendimento(visaoInicial);
+      setFiltroOperacional(null);
+      setNomeFiltroOperacional(undefined);
+    });
+    return () => { cancelado = true; };
+  }, [atendimentoInicialId, visaoInicial]);
+
   const cartaoDaAbertura = useQuery({
     queryKey: ["atendimentos", "estado", atendimentoParaAbrirId],
     queryFn: () => obterEstadoAtendimento(atendimentoParaAbrirId as string),
@@ -666,7 +682,7 @@ export function PaginaAtendimentosCliente({
       atualizarPainelDeAtendimentos(cache, { atendimentoId: atendimentoRevogado, urgente: true });
     },
     (evento) => {
-      if (evento.tipo.startsWith("CHAT_INTERNO_") ? !chatInternoHabilitado : !acessoClientes) return;
+      if (evento.tipo.startsWith("CHAT_INTERNO_") ? !chatInternoHabilitado : !podeAplicarEventoDeCliente(cache, acessoClientes)) return;
       if (ehAvisoPainelOperacional(evento as unknown)) {
         atualizarPainelDeAtendimentos(cache, { chave: evento.eventoId });
         return;
@@ -835,7 +851,11 @@ export function PaginaAtendimentosCliente({
     ? estadoSelecionadoQuery.data
     : null;
   const conversa = acessoClientes ? estadoSelecionado?.cartao ?? null : null;
-  const conversaAberta = Boolean(conversa || conversaInternaId);
+  const suspensa = !acessoClientes && capacidades.bloqueioProvisorioDeClientes === true;
+  // A revalidação bloqueia os dados e ações, mas não desmonta a captura local. Uma
+  // revogação efetiva não tem essa marca e continua descartando a conversa protegida.
+  const conversaDoComposer = conversa ?? (suspensa ? estadoSelecionado?.cartao : null);
+  const conversaAberta = Boolean(conversaDoComposer || conversaInternaId);
   const respostaDaTela =
     conversa && respostaAlvo?.leadId === conversa.leadId ? respostaAlvo.mensagem : null;
   const encaminharDaTela =
@@ -959,11 +979,11 @@ export function PaginaAtendimentosCliente({
    */
   const revalidarEnvio = useCallback(async (): Promise<boolean> => {
     const atendimentoId = atendimentoSelecionadoId;
-    if (!atendimentoId) return false;
+    if (!atendimentoId || !acessoClientesAtual.current) return false;
     const selecaoDoEnvio = selecaoAtualRef.current;
     try {
       const snapshot = await reconciliador.sincronizar(atendimentoId);
-      if (selecaoAtualRef.current !== selecaoDoEnvio) return false;
+      if (!acessoClientesAtual.current || selecaoAtualRef.current !== selecaoDoEnvio) return false;
       const permitido = snapshot.cartao.atendimentoId === atendimentoId && snapshot.podeEnviar;
       if (cicloAtualRef.current === ciclo && snapshot.cartao.atendimentoId === atendimentoId) {
         setFalhaDeSincronizacao(null);
@@ -971,7 +991,7 @@ export function PaginaAtendimentosCliente({
       }
       return permitido;
     } catch (erro) {
-      if (selecaoAtualRef.current !== selecaoDoEnvio) return false;
+      if (!acessoClientesAtual.current || selecaoAtualRef.current !== selecaoDoEnvio) return false;
       if (ehFalhaTransitoria(erro)) {
         return reconciliador.ultimoSnapshot(atendimentoId)?.podeEnviar ?? false;
       }
@@ -981,7 +1001,15 @@ export function PaginaAtendimentosCliente({
     }
   }, [atendimentoSelecionadoId, ciclo, indisponibilizarAtendimento, reconciliador]);
 
-  const convite = useConviteRecebido(estadoSelecionado, revalidarEnvio);
+  const exibirAtivosAposAceite = useCallback((atendimentoId: string) => {
+    if (selecaoAtualRef.current.id !== atendimentoId || !acessoClientesAtual.current) return;
+    setVisaoAtendimento("ATIVOS");
+    setFiltroOperacional(null);
+    setNomeFiltroOperacional(undefined);
+    // A lista também guarda busca e filtros locais. Abra a fila padrão, sem remontar o chat.
+    setChaveDaLista((chave) => chave + 1);
+  }, []);
+  const convite = useConviteRecebido(estadoSelecionado, revalidarEnvio, exibirAtivosAposAceite);
 
   const tentarAtualizarConversa = useCallback(() => {
     const selecao = selecaoAtualRef.current;
@@ -1224,6 +1252,7 @@ export function PaginaAtendimentosCliente({
         </div>
       )}
       <ListaConversas
+        key={chaveDaLista}
         layoutV2={layoutV2}
         painelOperacionalPermitido={acessoPainel.permitido}
         filtroOperacional={acessoPainel.permitido ? filtroOperacional : null}
@@ -1236,7 +1265,7 @@ export function PaginaAtendimentosCliente({
         leadInicialGatilho={leadParaAbrirGatilho}
         visaoInicial={visaoInicial}
         visaoAtual={visaoAtendimento ?? undefined}
-        onVisaoAlterada={setVisaoAtendimento}
+        onVisaoAlterada={acessoClientes ? setVisaoAtendimento : undefined}
         onAtendimentosAtualizados={atualizarAtendimentos}
         onAbrirAtendimento={selecionarAtendimento}
         chatInternoHabilitado={chatInternoHabilitado}
@@ -1300,9 +1329,9 @@ export function PaginaAtendimentosCliente({
             )}
             <PainelConversaInterna conversaId={conversaInternaId} />
           </>
-        ) : conversa ? (
+        ) : conversaDoComposer ? (
           <>
-            <CabecalhoConversa
+            {conversa && <CabecalhoConversa
               utilitariasPrimeiro={layoutV2}
               convite={convite}
               conversa={conversa}
@@ -1330,20 +1359,26 @@ export function PaginaAtendimentosCliente({
                     }
                   : undefined
               }
-            />
+            />}
+            {suspensa && (
+              <div role="status" className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+                {textos.tempoReal.sincronizacaoCarregando}
+              </div>
+            )}
             <ZonaSoltarArquivos
+              className={suspensa ? "hidden" : undefined}
               accept={TIPOS_DE_ANEXO_ACEITOS_NO_ATENDIMENTO}
               disabled={
                 !atendimentoAtivo
                 || convite.pendente
-                || !janelaTextoLivreAberta(conversa.ultimaMensagemDoLeadEm)
+                || !janelaTextoLivreAberta(conversaDoComposer.ultimaMensagemDoLeadEm)
               }
               rotulo={textos.composer.anexoSoltar}
               onArquivos={({ aceitos, rejeitados }) =>
                 composerRef.current?.adicionarArquivos([...aceitos, ...rejeitados])
               }
             >
-              <ListaMensagens
+              {conversa && <ListaMensagens
                 key={conversa.atendimentoId}
                 mensagens={mensagensQuery.data}
                 cartoes={cartoesDoChatbot}
@@ -1374,25 +1409,27 @@ export function PaginaAtendimentosCliente({
                 janelaTextoLivreAberta={janelaTextoLivreAberta(
                   conversa.ultimaMensagemDoLeadEm,
                 ) || !exigeJanelaDeTextoLivre}
-              />
+              />}
               {atendimentoAtivo && !convite.pendente && capacidades.estado === "pronto" && !podeResponder ? (
                 <div className="shrink-0 bg-background px-4 pb-4 pt-3">
                   <div className="mx-auto max-w-[780px] rounded-xl border border-input bg-card p-3 text-center text-sm text-muted-foreground">
                     {textosGerais.gestao.acesso.responderIndisponivel}
                   </div>
                 </div>
-              ) : conversa.status !== "FINALIZADO" ? (
+              ) : conversaDoComposer.status !== "FINALIZADO" ? (
                 <Composer
+                  key={`composer:${conversaDoComposer.atendimentoId}`}
                   visualV2={layoutV2}
                   ref={composerRef}
-                  conversa={conversa}
+                  conversa={conversaDoComposer}
+                  suspenso={suspensa}
                   convite={convite}
                   resposta={respostaDaTela}
                   onCancelarResposta={() => setRespostaAlvo(null)}
                   onMensagemEnviada={aposMensagemEnviada}
                   bancoArquivosHabilitado={flags?.includes("banco_arquivos")}
                   onFalhasDeMidia={registrarFalhasDeMidia}
-                  podeEnviar={podeResponder && Boolean(estadoSelecionado?.podeEnviar)}
+                  podeEnviar={acessoClientes && podeResponder && Boolean(estadoSelecionado?.podeEnviar)}
                   onRevalidarEnvio={revalidarEnvio}
                 />
               ) : (
@@ -1435,6 +1472,7 @@ export function PaginaAtendimentosCliente({
       )}
 
       <DialogoNovoContato
+        layoutV2={layoutV2}
         aberto={novoContatoAberto && podeIniciarConversa}
         onFechar={() => setNovoContatoAberto(false)}
         onConfirmar={(pedido) => iniciarContato.mutate(pedido)}

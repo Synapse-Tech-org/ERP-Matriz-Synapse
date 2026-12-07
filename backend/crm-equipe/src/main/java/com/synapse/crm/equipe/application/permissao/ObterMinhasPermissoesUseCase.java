@@ -5,7 +5,6 @@ import org.springframework.stereotype.Service;
 
 import com.synapse.crm.equipe.domain.permissao.Capacidade;
 import com.synapse.crm.equipe.domain.permissao.ConfiguracaoDePermissoes;
-import com.synapse.crm.equipe.domain.permissao.PoliticaDeConcessao;
 import com.synapse.crm.equipe.domain.permissao.PoliticaDePermissoes;
 import com.synapse.crm.sharedkernel.identidade.PapelUsuario;
 
@@ -17,25 +16,21 @@ import com.synapse.crm.sharedkernel.identidade.PapelUsuario;
 public class ObterMinhasPermissoesUseCase {
 
     private final AtorDePermissoes atores;
-    private final ResolvedorDePermissoesEfetivas resolvedor;
-    private final PermissaoRepositorio repositorio;
 
-    public ObterMinhasPermissoesUseCase(AtorDePermissoes atores, ResolvedorDePermissoesEfetivas resolvedor,
-            PermissaoRepositorio repositorio) {
+    public ObterMinhasPermissoesUseCase(AtorDePermissoes atores) {
         this.atores = atores;
-        this.resolvedor = resolvedor;
-        this.repositorio = repositorio;
     }
 
     @PreAuthorize("isAuthenticated()")
     public Visoes.Minhas executar() {
-        PoliticaDeConcessao.Ator ator = atores.atual();
-        var flags = resolvedor.flagsHabilitadas();
+        var instantaneo = atores.instantaneoAtual();
+        var ator = instantaneo.ator();
+        var flags = instantaneo.flags();
         boolean acessaGestao = PoliticaDePermissoes.perfilFixo(ator.papel())
                 || (ator.papel() == PapelUsuario.SUBGESTOR && ator.efetivas().permite(Capacidade.EQUIPE_VER));
         boolean editaExcecoes = FuncionalidadeDeExcecoes.habilitada(flags)
                 && ator.efetivas().permite(Capacidade.EQUIPE_EXCECOES_ATENDENTES);
-        return new Visoes.Minhas(ator.id(), ator.papel(), repositorio.revisaoGlobal(),
+        return new Visoes.Minhas(ator.id(), ator.papel(), instantaneo.revisao(),
                 MontadorDeVisoes.capacidades(ator.papel(), ConfiguracaoDePermissoes.vazia(),
                         ConfiguracaoDePermissoes.vazia(), ator.efetivas(), flags, null, false),
                 acessaGestao, ListarPerfisDePermissaoUseCase.editaPerfis(ator), editaExcecoes);

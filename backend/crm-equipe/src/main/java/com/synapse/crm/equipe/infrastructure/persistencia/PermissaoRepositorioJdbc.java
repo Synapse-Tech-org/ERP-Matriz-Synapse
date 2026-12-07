@@ -206,14 +206,17 @@ class PermissaoRepositorioJdbc implements PermissaoRepositorio {
     }
 
     @Override
-    public Descartadas descartarExcecoesPorMudancaDePapel(UUID usuarioId, UUID autorId) {
+    public ExcecoesRecompostas recomporExcecoesPorMudancaDePapel(UUID usuarioId, UUID autorId) {
         Armazenado antes = excecoesDe(usuarioId);
+        ConfiguracaoDePermissoes depois = antes.configuracao().aposMudancaDePapel();
         jdbc.update("INSERT INTO permissao_usuario (usuario_id) VALUES (?) ON CONFLICT (usuario_id) DO NOTHING", usuarioId);
         jdbc.update("UPDATE permissao_usuario SET revisao = revisao + 1, atualizado_em = now(), atualizado_por = ? WHERE usuario_id = ?",
                 autorId, usuarioId);
-        // Todas, inclusive as de chave desconhecida: nenhum privilegio do papel anterior sobrevive.
+        // Limpa inclusive chaves desconhecidas: nenhum privilégio do papel anterior sobrevive.
         jdbc.update("DELETE FROM permissao_usuario_excecao WHERE usuario_id = ?", usuarioId);
-        return new Descartadas(antes.revisao(), antes.revisao() + 1, antes.configuracao());
+        inserirItens("INSERT INTO permissao_usuario_excecao (usuario_id, tipo, alvo, valor) VALUES (?, ?, ?, ?)",
+                usuarioId, depois);
+        return new ExcecoesRecompostas(antes.revisao(), antes.revisao() + 1, antes.configuracao(), depois);
     }
 
     @Override

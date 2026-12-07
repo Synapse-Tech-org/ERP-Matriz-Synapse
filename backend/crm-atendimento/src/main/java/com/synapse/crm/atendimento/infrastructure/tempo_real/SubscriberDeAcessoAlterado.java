@@ -13,6 +13,8 @@ import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
+import com.synapse.crm.sharedkernel.permissao.InformarRevisaoDePermissoes;
+
 /**
  * Em cada instancia: descarta as assinaturas de quem perdeu a sessao (papel mudou, desativado) e
  * avisa as abas abertas pela fila pessoal para recarregarem as permissoes sem F5.
@@ -29,11 +31,14 @@ class SubscriberDeAcessoAlterado implements MessageListener {
     private final RegistroDeAssinaturas registro;
     private final SimpMessagingTemplate template;
     private final ObjectMapper json;
+    private final InformarRevisaoDePermissoes revisoes;
 
-    SubscriberDeAcessoAlterado(RegistroDeAssinaturas registro, SimpMessagingTemplate template, ObjectMapper json) {
+    SubscriberDeAcessoAlterado(RegistroDeAssinaturas registro, SimpMessagingTemplate template, ObjectMapper json,
+            InformarRevisaoDePermissoes revisoes) {
         this.registro = registro;
         this.template = template;
         this.json = json;
+        this.revisoes = revisoes;
     }
 
     @Override
@@ -47,6 +52,8 @@ class SubscriberDeAcessoAlterado implements MessageListener {
         }
         boolean sessaoInvalidada = corpo.path("sessaoInvalidada").asBoolean(false);
         long revisao = corpo.path("revisao").asLong();
+        // Entre réplicas a leitura seguinte não pode usar o snapshot anterior a este aviso.
+        if (revisao > 0) revisoes.informar(revisao);
         for (JsonNode id : corpo.path("usuarios")) {
             UUID usuarioId;
             try {

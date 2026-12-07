@@ -60,6 +60,21 @@ class OpenApiIT extends PostgresIT {
     }
 
     @Test
+    void bancoDeArquivosTemSchemasIndependentesDosAtendimentos() throws Exception {
+        JsonNode openApi = JSON.readTree(http.getForObject("/v3/api-docs", String.class));
+        var listagem = operacao(openApi, "/api/v1/banco-arquivos", "get");
+        var envio = operacao(openApi, "/api/v1/banco-arquivos/{id}/enviar", "post");
+        assertThat(listagem.at("/responses/200/content").elements().next().at("/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/ListagemDeArquivosBanco");
+        assertThat(envio.at("/responses/200/content").elements().next().at("/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/EnvioDeArquivoBancoResposta");
+        assertThat(openApi.at("/components/schemas/EnvioDeArquivoBancoResposta/properties").fieldNames())
+                .toIterable().containsExactlyInAnyOrder("atendimentoId", "mensagemId");
+        assertThat(openApi.at("/components/schemas/EnvioResposta/properties/statusEntrega/type").asText())
+                .isEqualTo("string");
+    }
+
+    @Test
     void endpointsPublicosDaDocumentacaoRespondemSemToken() {
         assertThat(http.getForEntity("/swagger-ui/index.html", String.class).getStatusCode())
                 .isEqualTo(HttpStatus.OK);

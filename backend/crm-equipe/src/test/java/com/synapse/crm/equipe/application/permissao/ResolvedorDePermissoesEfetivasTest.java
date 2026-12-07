@@ -25,6 +25,8 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import com.synapse.crm.equipe.domain.permissao.Capacidade;
 import com.synapse.crm.equipe.domain.permissao.ConfiguracaoDePermissoes;
 import com.synapse.crm.sharedkernel.identidade.PapelUsuario;
+import com.synapse.crm.sharedkernel.identidade.UsuarioAutenticado;
+import com.synapse.crm.sharedkernel.identidade.UsuarioContext;
 import com.synapse.crm.sharedkernel.permissao.AcessoDeUsuariosAlterado;
 import com.synapse.crm.sharedkernel.permissao.ConsultaDeFuncionalidades;
 
@@ -77,6 +79,43 @@ class ResolvedorDePermissoesEfetivasTest {
 
         agora.set(agora.get().plusMillis(1));
         assertThat(resolvedor.de(ana).orElseThrow().efetivas().permite(Capacidade.TAGS_APLICAR)).isFalse();
+    }
+
+    @Test
+    void avisoEntreNosAntecipaRevalidacaoSemConsultaNoSubscriberNemRetornoDeRevisao() {
+        assertThat(resolvedor.de(ana).orElseThrow().revisao()).isEqualTo(1L);
+        when(repositorio.revisaoGlobal()).thenReturn(2L);
+        when(repositorio.contextoDe(ana)).thenReturn(Optional.of(contexto(false)));
+
+        resolvedor.informar(2L);
+        resolvedor.informar(1L);
+        verify(repositorio, times(1)).revisaoGlobal();
+
+        var revogado = resolvedor.de(ana).orElseThrow();
+        assertThat(revogado.revisao()).isEqualTo(2L);
+        assertThat(revogado.efetivas().permite(Capacidade.TAGS_APLICAR)).isFalse();
+    }
+
+    @Test
+    void minhasDevolveARevisaoDoSnapshotEModificaARespostaAoConferirOBanco() {
+        var usuarios = mock(UsuarioContext.class);
+        when(usuarios.atual()).thenReturn(new UsuarioAutenticado(ana, PapelUsuario.ATENDENTE, false));
+        var minhas = new ObterMinhasPermissoesUseCase(new AtorDePermissoes(usuarios, resolvedor));
+        assertThat(minhas.executar().revisao()).isEqualTo(1L);
+        when(repositorio.revisaoGlobal()).thenReturn(2L);
+        when(repositorio.contextoDe(ana)).thenReturn(Optional.of(contexto(false)));
+
+        // Outro nó salvou, mas o pedido ainda não conferiu a revisão: nunca etiquete o cache como 2.
+        var antiga = minhas.executar();
+        assertThat(antiga.revisao()).isEqualTo(1L);
+        assertThat(antiga.capacidades()).filteredOn(l -> l.capacidade() == Capacidade.TAGS_APLICAR)
+                .singleElement().satisfies(l -> assertThat(l.efetivo().permitido()).isTrue());
+
+        resolvedor.revalidarRevisaoDoBanco();
+        var nova = minhas.executar();
+        assertThat(nova.revisao()).isEqualTo(2L);
+        assertThat(nova.capacidades()).filteredOn(l -> l.capacidade() == Capacidade.TAGS_APLICAR)
+                .singleElement().satisfies(l -> assertThat(l.efetivo().permitido()).isFalse());
     }
 
     @Test

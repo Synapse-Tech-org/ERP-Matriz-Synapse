@@ -62,6 +62,16 @@ export interface EtapaAtendimento {
   nome: string;
   ordem: number;
   corVisual: string | null;
+  /** "Quando usar esta etapa" (E237): lido pela Automação para classificar o lead. */
+  descricao?: string | null;
+}
+
+/** Corpo do PUT /api/v1/etapas/{id}. `resultado` ausente preserva o atual; `descricao` "" limpa. */
+export interface AtualizacaoEtapa {
+  nome: string;
+  ordem: number;
+  corVisual: string | null;
+  descricao: string;
 }
 
 export type TipoCampoCustomizado = "TEXTO" | "NUMERO" | "DATA" | "BOOLEANO" | "LISTA";

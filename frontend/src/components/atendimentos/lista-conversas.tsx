@@ -5,9 +5,11 @@ import { useQuery } from "@tanstack/react-query";
 import { listarConversasChat } from "@/lib/chat-interno/api";
 import { previewUltimaMensagem } from "@/lib/chat-interno/mensagem-sistema";
 import { useEtapas } from "@/lib/lead/use-painel-lead";
-import { LayoutDashboard, MoreHorizontal, MoreVertical, Plus, Search, SlidersHorizontal, UserPlus, UsersRound, X } from "lucide-react";
+import { MoreHorizontal, Plus, Search, SlidersHorizontal, UserPlus, UsersRound, X } from "lucide-react";
 import { ListaFilaOperacional } from "./painel-operacional";
+import { AcoesDaListaV2 } from "./acoes-da-lista-v2";
 import { totalizarOperacional, useFilaOperacional, useSnapshotOperacional, type FiltroOperacional, type ConsultaFilaOperacional } from "@/lib/atendimento/painel-operacional";
+import { opcoesDaJanelaDeFiltros, type AcoesDaJanela } from "@/lib/atendimento/opcoes-da-janela-filtros";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +20,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { CentralDeAvisos } from "@/components/notificacoes/central-de-avisos";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Seletor } from "@/components/ui/seletor";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,6 +38,7 @@ import {
 import { useTextos } from "@/lib/config/textos-provider";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 import { useAuthStore } from "@/lib/auth/auth-store";
+import { useAberturaDeLigacao } from "@/lib/telefonia/use-telefonia";
 
 import { cn } from "@/lib/utils";
 import type { ChatContato } from "@/lib/chat-interno/types";
@@ -159,6 +161,7 @@ function ListaConversasComConsultaInterna(props: PropsDaLista) {
 /** Os hooks novos só existem quando o recurso foi efetivamente autorizado. */
 function ListaConversasComPainel(props: PropsDaLista) {
   const papel = useAuthStore(s => s.papel);
+  const usuarioId = useAuthStore(s => s.usuarioId);
   const [busca, setBusca] = useState("");
   const [buscaAplicada, setBuscaAplicada] = useState("");
   // Agrupamento técnico de digitação; não altera prazo/regra de atendimento.
@@ -168,9 +171,12 @@ function ListaConversasComPainel(props: PropsDaLista) {
   }, [busca]);
   const [etapa, setEtapa] = useState<string | null>(null);
   const visao = props.visaoAtual ?? props.visaoInicial ?? (papel === "ATENDENTE" || papel === "OPERADOR" ? "ATIVOS" : "TODOS");
+  // A lista pessoal inclui colaboração. A tabela da equipe continua agrupada só pelo responsável.
+  const filtroPessoal = usuarioId != null && props.filtroOperacional?.atendenteId === usuarioId;
   const filtro = useMemo(() => ({ recorte: visao === "TODOS" ? "EM_ABERTO" as const : visao,
-    ...props.filtroOperacional, busca: buscaAplicada, etapaId: etapa ?? undefined }),
-    [props.filtroOperacional, buscaAplicada, etapa, visao]);
+    ...props.filtroOperacional, incluirMinhasParticipacoes: filtroPessoal || undefined,
+    busca: buscaAplicada, etapaId: etapa ?? undefined }),
+    [props.filtroOperacional, filtroPessoal, buscaAplicada, etapa, visao]);
   const fila = useFilaOperacional(filtro, true);
   const snapshot = useSnapshotOperacional(true, filtro);
   const etapas = useEtapas();
@@ -222,6 +228,7 @@ function ListaConversasBase({
   consultaInterna,
 }: PropsDaLista & { consultaInterna?: ConsultaInterna }) {
   const catalogo = useTextos();
+  const abrirLigacao = useAberturaDeLigacao();
   const textos = catalogo.atendimentos;
   const papel = useAuthStore((estado) => estado.papel);
   const usuarioId = useAuthStore((estado) => estado.usuarioId);
@@ -256,6 +263,7 @@ function ListaConversasBase({
   );
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const buscaRef = useRef<HTMLInputElement>(null);
+  const tituloRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!layoutV2) return;
     function focarBusca(evento: KeyboardEvent) {
@@ -442,35 +450,81 @@ function ListaConversasBase({
       <SlidersHorizontal className="size-(--tamanho-icone-interface)" aria-hidden />
     </Button>
   );
+  // V1: o "+" de contato fica entre o menu e o chat interno. O V2 monta o header em AcoesDaListaV2.
   const botaoNovoContato = onNovoContato && (
     <Button type="button" data-slot="novo-atendimento" variant="outline" size="icon-sm" className="min-h-10 min-w-10"
       aria-label={textos.novoContato.botao} onClick={onNovoContato}>
-      {layoutV2
-        ? <Plus className="size-(--tamanho-icone-interface)" aria-hidden />
-        : <UserPlus className="size-(--tamanho-icone-interface)" aria-hidden />}
+      <UserPlus className="size-(--tamanho-icone-interface)" aria-hidden />
     </Button>
   );
 
-  // V2: a Visão geral do gestor tem botão próprio (azul, como o "+"); o título sai da tela.
-  const botaoVisaoGeral = layoutV2 && onVoltarPainel && (
-    <Button type="button" data-slot="lista-visao-geral" variant="outline" size="icon-sm" className="min-h-10 min-w-10"
-      aria-label={catalogo.painelOperacional.voltar} title={catalogo.painelOperacional.titulo} onClick={onVoltarPainel}>
-      <LayoutDashboard className="size-(--tamanho-icone-interface)" aria-hidden />
-    </Button>
+  // V2 (E236 §6): a janela Filtros reaproveita os filtros existentes; nada novo chega ao servidor.
+  const recorteBase = filtroOperacional?.recorte ?? (visao === "TODOS" ? "EM_ABERTO" : visao);
+  const filtrarPelaJanela = (mudanca: FiltroOperacional, nome?: string) =>
+    onFiltroOperacionalAlterado?.({ ...filtroOperacional, recorte: recorteBase, ...mudanca }, nome);
+  const acoesDaJanela: AcoesDaJanela = {
+    recorte: (recorte) => escolherVisao(recorte ?? (operacional ? "TODOS" : abas[0])),
+    sinal: (sinal) => filtrarPelaJanela({ recorte: recorteBase === "FINALIZADOS" ? "EM_ABERTO" : recorteBase, sinal: sinal ?? "TODOS" }),
+    atendente: (id, nome) => {
+      setFiltroAtendente(id);
+      if (operacional) filtrarPelaJanela({ atendenteId: id ?? undefined, entrada: false }, id ? nome : undefined);
+    },
+    entrada: (ligar) => filtrarPelaJanela({ atendenteId: undefined, entrada: ligar }, ligar ? catalogo.painelOperacional.entrada : undefined),
+  };
+  const cabecalhoV2 = layoutV2 && (
+    <AcoesDaListaV2
+      menu={{
+        // Condição do ⋯ antes do E236 (main, lista-conversas.tsx:473): com o painel, Finalizados já é aba.
+        mostrarFinalizados: !painelOperacionalPermitido || podeFinalizarEmLote || finalizadosSoNoMenu,
+        podeFinalizarEmLote,
+        finalizarDesabilitado: quantidadeFinalizavel.isLoading || quantidadeFinalizavel.data?.quantidade === 0,
+        onVerFinalizados: () => escolherVisao("FINALIZADOS"),
+        onFinalizarEmMassa: () => setFinalizacaoEmMassaAberta(true),
+      }}
+      filtros={mostrandoInternos ? undefined : {
+        aberto: filtrosAbertos,
+        onAbertoChange: setFiltrosAbertos,
+        ancora: tituloRef,
+        opcoes: () => opcoesDaJanelaDeFiltros({
+          textos: catalogo, operacional: Boolean(operacional), filtro: filtroOperacional,
+          totais: snapshotOperacional?.data ? totaisOperacionais : null,
+          limiteMinutos: snapshotOperacional?.data?.limiteMinutos, equipe: snapshotOperacional?.data?.equipe ?? [],
+          visao, abas, contagensLegadas: contagens ?? undefined,
+          atendentesLegados: temFiltroDeAtendente ? opcoesDeAtendente.map(([id, nome]) => [id, nome] as [string, string]) : [],
+          atendenteLegadoAtivo: filtroAtendenteDaConsulta,
+          acoes: acoesDaJanela,
+        }),
+        etapa: etapas.length > 0 ? {
+          valor: filtroEtapa ?? "",
+          opcoes: etapas.map(([id, nome]) => ({ valor: id, rotulo: nome })),
+          onChange: (valor) => setFiltroEtapa(valor || null),
+        } : undefined,
+        onLimpar: () => {
+          setFiltroEtapa(null);
+          setFiltroAtendente(null);
+          if (operacional) onFiltroOperacionalAlterado?.(null);
+        },
+      }}
+      grupos={chatInternoHabilitado ? {
+        onNovaConversa: () => { setNovaInternaAberta(true); onRecarregarContatos?.(); },
+        onNovoGrupo: () => { setNovoGrupoAberto(true); onRecarregarContatos?.(); },
+      } : undefined}
+      onPainel={onVoltarPainel}
+      onNovaLigacao={abrirLigacao ? () => abrirLigacao() : undefined}
+      onNovoAtendimento={onNovoContato}
+    />
   );
 
-  const menuDaLista = (!layoutV2 || !painelOperacionalPermitido || podeFinalizarEmLote || finalizadosSoNoMenu) && (
+  const menuDaLista = (
     <DropdownMenu>
               <DropdownMenuTrigger
                 data-slot="lista-conversas-menu"
                 className="inline-flex size-10 items-center justify-center rounded-[var(--raio-botao-md)] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={textos.finalizar.todosMenu}
               >
-                {layoutV2
-                  ? <MoreVertical className="size-(--tamanho-icone-interface)" aria-hidden />
-                  : <MoreHorizontal className="size-(--tamanho-icone-interface)" aria-hidden />}
+                <MoreHorizontal className="size-(--tamanho-icone-interface)" aria-hidden />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align={layoutV2 ? "start" : "end"}>
+              <DropdownMenuContent align="end">
                 {/* Ponto futuro de Registrar venda: este menu e o ciclo explicitamente selecionado.
                     Mantido sem item/atalho enquanto a acao manual estiver globalmente oculta. */}
                 <DropdownMenuItem onClick={() => escolherVisao("FINALIZADOS")}>
@@ -500,17 +554,14 @@ function ListaConversasBase({
   return (
     <div data-slot="lista-conversas" className={cn("flex h-full min-h-0 flex-col overflow-hidden border-r border-border bg-background", painelOperacionalPermitido && "bg-card", className)}>
       <div data-slot="lista-conversas-cabecalho" className="px-4 pt-4">
-        <div data-slot="lista-conversas-titulo" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          {layoutV2 ? <h1 className="sr-only">{catalogo.menu.itens.atendimentos}</h1>
-            : <h1 className={cn("min-w-0 break-words text-lg font-bold tracking-tight text-foreground", painelOperacionalPermitido && "text-sm text-primary")}>{onVoltarPainel
+        <div data-slot="lista-conversas-titulo" ref={tituloRef} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          {layoutV2 ? <><h1 className="sr-only">{catalogo.menu.itens.atendimentos}</h1>{cabecalhoV2}</> : <>
+          <h1 className={cn("min-w-0 break-words text-lg font-bold tracking-tight text-foreground", painelOperacionalPermitido && "text-sm text-primary")}>{onVoltarPainel
             ? <button type="button" onClick={onVoltarPainel} className="rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={catalogo.painelOperacional.voltar}>{catalogo.menu.itens.atendimentos}</button>
-            : catalogo.menu.itens.atendimentos}</h1>}
+            : catalogo.menu.itens.atendimentos}</h1>
           <div data-slot="lista-conversas-acoes" className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1">
-            {layoutV2 && menuDaLista}
-            {layoutV2 && <CentralDeAvisos mostrarContagem />}
-            {layoutV2 && botaoFiltros}
-            {!layoutV2 && menuDaLista}
-            {!layoutV2 && botaoNovoContato}
+            {menuDaLista}
+            {botaoNovoContato}
             {chatInternoHabilitado && (
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -540,9 +591,9 @@ function ListaConversasBase({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {botaoVisaoGeral}
-            {layoutV2 ? botaoNovoContato : botaoFiltros}
+            {botaoFiltros}
           </div>
+          </>}
         </div>
         <div data-slot="lista-conversas-busca" className="relative mt-3">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-(--tamanho-icone-interface) -translate-y-1/2 text-muted-foreground" />
@@ -560,13 +611,14 @@ function ListaConversasBase({
           {filtroOperacional.recorte && filtroOperacional.recorte !== "EM_ABERTO" && <button type="button" className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-primary" aria-label={catalogo.painelOperacional.remover.replace("{filtro}", ({ NOVAS: catalogo.painelOperacional.novas, ATIVOS: catalogo.painelOperacional.ativos, PENDENTES: catalogo.painelOperacional.pendentes, POTENCIAIS: catalogo.painelOperacional.potenciais, SEM_RESPOSTA: catalogo.painelOperacional.comAtraso, FINALIZADOS: catalogo.painelOperacional.finalizados })[filtroOperacional.recorte])} onClick={() => onFiltroOperacionalAlterado?.({ ...filtroOperacional, recorte: "EM_ABERTO" })}>{({ NOVAS: catalogo.painelOperacional.novas, ATIVOS: catalogo.painelOperacional.ativos, PENDENTES: catalogo.painelOperacional.pendentes, POTENCIAIS: catalogo.painelOperacional.potenciais, SEM_RESPOSTA: catalogo.painelOperacional.comAtraso, FINALIZADOS: catalogo.painelOperacional.finalizados })[filtroOperacional.recorte]}<X className="size-3" aria-hidden /></button>}
           {(filtroOperacional.atendenteId || filtroOperacional.entrada) && <button type="button" className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-primary" aria-label={catalogo.painelOperacional.remover.replace("{filtro}", nomeFiltroOperacional ?? catalogo.painelOperacional.entrada)} onClick={() => onFiltroOperacionalAlterado?.({ ...filtroOperacional, atendenteId: undefined, entrada: undefined })}>{nomeFiltroOperacional ?? catalogo.painelOperacional.entrada}<X className="size-3" aria-hidden /></button>}
           {filtroOperacional.sinal && filtroOperacional.sinal !== "TODOS" && <button type="button" className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-primary" onClick={() => onFiltroOperacionalAlterado?.({ ...filtroOperacional, sinal: "TODOS" })} aria-label={catalogo.painelOperacional.remover.replace("{filtro}", filtroOperacional.sinal === "NOVAS" ? catalogo.painelOperacional.novas : catalogo.painelOperacional.comAtraso)}>{filtroOperacional.sinal === "NOVAS" ? catalogo.painelOperacional.novas : catalogo.painelOperacional.comAtraso}<X className="size-3" aria-hidden /></button>}
-          {layoutV2 && (etapas.length > 0 || temFiltroDeAtendente) && (
+          {layoutV2 && (
             <button
               type="button"
+              data-slot="lista-adicionar-filtro"
               aria-label={textos.lista.adicionarFiltro}
               title={textos.lista.adicionarFiltro}
               aria-expanded={filtrosAbertos}
-              onClick={() => setFiltrosAbertos((abertos) => !abertos)}
+              onClick={() => setFiltrosAbertos(true)}
               className="grid size-7 shrink-0 place-items-center rounded-full border border-dashed border-primary/30 bg-card text-primary hover:border-primary hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Plus className="size-4" aria-hidden />
@@ -623,7 +675,7 @@ function ListaConversasBase({
         </TabsList>
       </Tabs>
 
-      {!mostrandoInternos && filtrosAbertos && (etapas.length > 0 || temFiltroDeAtendente) && (
+      {!layoutV2 && !mostrandoInternos && filtrosAbertos && (etapas.length > 0 || temFiltroDeAtendente) && (
         <div className="flex flex-wrap gap-2 border-b border-border px-4 py-2 text-xs">
           {etapas.length > 0 && (
             <Seletor

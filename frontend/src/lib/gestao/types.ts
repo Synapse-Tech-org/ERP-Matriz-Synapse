@@ -12,6 +12,14 @@ export const NIVEIS: readonly Nivel[] = ["SEM_ACESSO", "VER", "EDITAR", "GERENCI
  */
 export const FLAG_EXCECOES = "gestao_excecoes";
 
+/**
+ * Id esperado do módulo Telefonia no catálogo de permissões (E236 §7). O catálogo vem do backend
+ * (GET /api/v1/gestao/permissoes/catalogo, api.ts:18) e ainda não publica este módulo: o front só tem texto, ícone e
+ * posição prontos, e o esconde com a flag `telefonia` desligada. Id inferido do mockup
+ * (GestaoV2.dc.html:527), sujeito ao backend.
+ */
+export const MODULO_TELEFONIA = "telefonia";
+
 export interface ModuloDoCatalogo {
   id: string;
   nivelMinimoPermitido: Nivel;

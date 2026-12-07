@@ -11,6 +11,7 @@ interface Cenario {
   estado: EstadoDasCapacidades;
   negadas: ReadonlySet<string>;
   alcancaTodos?: boolean;
+  bloqueioProvisorioDeClientes?: true;
 }
 
 const PADRAO: Cenario = { estado: "pronto", negadas: new Set() };
@@ -22,12 +23,14 @@ export function definirCapacidadesDeTeste(opcoes: {
   estado?: EstadoDasCapacidades;
   negadas?: string[];
   alcancaTodos?: boolean;
+  bloqueioProvisorioDeClientes?: true;
   onRecarregar?: () => void;
 }) {
   cenario = {
     estado: opcoes.estado ?? "pronto",
     negadas: new Set(opcoes.negadas ?? []),
     alcancaTodos: opcoes.alcancaTodos,
+    bloqueioProvisorioDeClientes: opcoes.bloqueioProvisorioDeClientes,
   };
   recarregar = opcoes.onRecarregar ?? (() => {});
 }
@@ -52,6 +55,7 @@ export function capacidadesDoCenario(atual: Cenario): Capacidades {
   const alcancaTodos = atual.alcancaTodos ?? ["SUBGESTOR", "GESTOR", "ADMINISTRADOR"].includes(papelAtual() ?? "GESTOR");
   return {
     estado: atual.estado,
+    bloqueioProvisorioDeClientes: atual.bloqueioProvisorioDeClientes,
     pode: (capacidade) => pronto && !atual.negadas.has(capacidade),
     alcancaTodos: pronto && alcancaTodos,
     recarregar: () => recarregar(),

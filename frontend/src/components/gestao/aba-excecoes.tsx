@@ -55,7 +55,7 @@ import {
   type TextosGestao,
 } from "./apoio";
 import { BarraDeAlteracoes } from "./barra-de-alteracoes";
-import { AcessosDeConversa, acessosDeConversaVisiveis } from "./acessos-de-conversa";
+import { LinhasDeAcessoDeConversa, acessosDeConversaVisiveis, atendimentosNaLinhaDeClientes } from "./acessos-de-conversa";
 import { DialogoDeCopia } from "./dialogo-de-copia";
 import { SeloUsuarioTeste } from "./selo-usuario-teste";
 
@@ -365,6 +365,7 @@ function DetalheDoUsuario({
     });
 
   const modulos = catalogo.modulos.filter((m) => {
+    if (m.id === "atendimentos" && atendimentosNaLinhaDeClientes(catalogo, detalhe.capacidades)) return false;
     if (m.id === "chat_interno" && catalogo.capacidades.every((c) => c.modulo !== m.id || ehAcessoDeConversa(c.id))) return false;
     if (!termo) return true;
     const r = rotuloDoModulo(textos, m.id);
@@ -372,7 +373,7 @@ function DetalheDoUsuario({
     return catalogo.capacidades.some((c) => c.modulo === m.id && !ehAcessoDeConversa(c.id)
       && normalizar(`${rotuloDaCapacidade(textos, c.id)} ${c.id}`).includes(termo));
   });
-  const acessosVisiveis = acessosDeConversaVisiveis(catalogo, termo, textos);
+  const acessosVisiveis = acessosDeConversaVisiveis(catalogo, detalhe.capacidades, termo, textos);
 
   return (
     <section aria-label={u.nome} className="overflow-hidden rounded-2xl border border-border bg-card">
@@ -429,20 +430,8 @@ function DetalheDoUsuario({
         </p>
       )}
 
-      {acessosVisiveis.length > 0 && <div className="space-y-2 border-b border-border p-4">
-        <AcessosDeConversa capacidades={acessosVisiveis} gravadas={detalhe.capacidades} simulacao={simUsuario}
-          editavel={editavel} textos={textos} onAcao={onAcao}
-          avaliarAcao={(id, valor) => avaliar(alternarAcao(rascunho, id, valor, perfil))}
-          onRestaurarAcao={(id) => editavel && id in rascunho.acoes && avaliar(restaurarAcao(rascunho, id)) === null
-            ? () => onRestaurarAcao(id)
-            : undefined} />
-        {modulos.some((m) => m.id === "atendimentos") && acessosVisiveis.some((c) => c.id === "clientes.acessar") && (
-          <p className="text-xs text-muted-foreground">{textos.permissoes.acessosDeConversa.nivelAtendimentos}</p>
-        )}
-      </div>}
-
       {/* relative: o sr-only (absolute) do cabeçalho não pode escapar do recorte e alargar a página. */}
-      {modulos.length > 0 && <div className="relative overflow-x-auto">
+      {(modulos.length > 0 || acessosVisiveis.length > 0) && <div className="relative overflow-x-auto">
         <table className="w-full min-w-[44rem] text-sm">
           <thead className="bg-muted/50 text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
             <tr>
@@ -453,6 +442,16 @@ function DetalheDoUsuario({
             </tr>
           </thead>
           <tbody>
+            <LinhasDeAcessoDeConversa catalogo={catalogo} capacidades={acessosVisiveis} gravadas={detalhe.capacidades}
+              simulacao={simUsuario} perfil={simPerfil} papel={papel} editavel={editavel} textos={textos} termo={termo}
+              avaliarAcao={(id, valor) => avaliar(alternarAcao(rascunho, id, valor, perfil))}
+              avaliarNivel={(nivel) => avaliar(aplicarNivel(rascunho, catalogo, papel, "atendimentos", nivel, perfil))}
+              onAcao={onAcao} onNivel={(nivel) => onNivel("atendimentos", nivel)}
+              onRestaurarAcao={(id) => editavel && id in rascunho.acoes && avaliar(restaurarAcao(rascunho, id)) === null
+                ? () => onRestaurarAcao(id)
+                : undefined}
+              onRestaurarNivel={editavel && "atendimentos" in rascunho.niveis
+                && avaliar(restaurarNivel(rascunho, "atendimentos")) === null ? () => onRestaurarNivel("atendimentos") : undefined} />
             {modulos.map((m) => {
               const Icone = ICONE_DO_MODULO[m.id] ?? Info;
               const r = rotuloDoModulo(textos, m.id);

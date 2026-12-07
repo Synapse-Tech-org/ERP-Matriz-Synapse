@@ -20,32 +20,40 @@ import com.synapse.crm.app.config.FlywayValidacaoNoBootConfig;
 class BancoArquivosMigracaoIT extends PostgresIT {
 
     @Test
-    void bootPreservaV126DeConfiguracoesEInstalaBancoDeArquivos() throws SQLException {
+    void bootPreservaHistoricoDaMainEInstalaBancoDeArquivos() throws SQLException {
         var dataSource = criarBancoIsolado();
         var jdbc = new JdbcTemplate(dataSource);
-        flywayAte(dataSource, "126").migrate();
+        flywayAte(dataSource, "129").migrate();
 
-        String consultaV126 = "SELECT script, checksum, success FROM flyway_schema_history WHERE version = '126'";
-        var historicoV126 = jdbc.queryForMap(consultaV126);
-        assertThat(historicoV126).containsEntry("script", "V126__configuracoes_gerais_fim_do_expediente.sql");
+        String consultaHistoricoDaMain = """
+                SELECT script, checksum, success FROM flyway_schema_history
+                WHERE version IN ('126', '127', '128', '129')
+                ORDER BY installed_rank
+                """;
+        var historicoDaMain = jdbc.queryForList(consultaHistoricoDaMain);
+        assertThat(historicoDaMain).extracting(linha -> linha.get("script")).containsExactly(
+                "V126__configuracoes_gerais_fim_do_expediente.sql",
+                "V127__parametros_mensagens_sistematicas.sql",
+                "V128__presenca_operacional_gestao.sql",
+                "V129__conteudo_do_agente.sql");
         UUID legado = jdbc.queryForObject("""
                 INSERT INTO arquivo_banco (nome, tipo, url)
                 VALUES ('legado.pdf', 'PDF', 'fixture/legado.pdf') RETURNING id
                 """, UUID.class);
 
-        var flyway = flywayAte(dataSource, "129");
+        var flyway = flywayAte(dataSource, "132");
         new FlywayValidacaoNoBootConfig().validarSchemaSemMigrarNoBoot().migrate(flyway);
         flyway.validate();
 
-        assertThat(jdbc.queryForMap(consultaV126)).isEqualTo(historicoV126);
+        assertThat(jdbc.queryForList(consultaHistoricoDaMain)).isEqualTo(historicoDaMain);
         assertThat(jdbc.queryForList("""
                 SELECT script FROM flyway_schema_history
-                WHERE version IN ('127', '128', '129') AND success
+                WHERE version IN ('130', '131', '132') AND success
                 ORDER BY installed_rank
                 """, String.class)).containsExactly(
-                "V127__parametros_mensagens_sistematicas.sql",
-                "V128__banco_de_arquivos.sql",
-                "V129__formatos_de_anexo_no_banco_de_arquivos.sql");
+                "V130__banco_de_arquivos.sql",
+                "V131__formatos_de_anexo_no_banco_de_arquivos.sql",
+                "V132__pastas_dinamicas_do_banco_de_arquivos.sql");
         assertThat(jdbc.queryForObject("SELECT url FROM arquivo_banco WHERE id = ?", String.class, legado))
                 .isEqualTo("fixture/legado.pdf");
         assertThat(jdbc.queryForObject(
@@ -56,7 +64,7 @@ class BancoArquivosMigracaoIT extends PostgresIT {
     void instalaUnicamenteGeralEMigraArquivosAtivosExcluidosELegados() throws SQLException {
         var dataSource = criarBancoIsolado();
         var jdbc = new JdbcTemplate(dataSource);
-        flywayAte(dataSource, "130").migrate();
+        flywayAte(dataSource, "131").migrate();
 
         UUID ativo = jdbc.queryForObject("""
                 INSERT INTO arquivo_banco (nome, tipo, url, pasta, mime_type, tamanho_bytes, descricao_metadados)
@@ -77,7 +85,7 @@ class BancoArquivosMigracaoIT extends PostgresIT {
                 """;
         var antes = jdbc.queryForList(consultaArquivos);
 
-        Flyway flyway = flywayAte(dataSource, "131");
+        Flyway flyway = flywayAte(dataSource, "132");
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
         flyway.validate();
 

@@ -1957,6 +1957,9 @@
         "corVisual" : {
           "type" : "string"
         },
+        "descricao" : {
+          "type" : "string"
+        },
         "id" : {
           "format" : "uuid",
           "type" : "string"

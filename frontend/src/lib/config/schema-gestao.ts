@@ -16,6 +16,10 @@ const MODULOS_PADRAO: Record<string, { rotulo: string; descricao: string }> = {
     "rotulo": "Chat interno",
     "descricao": "Conversas internas da equipe"
   },
+  "telefonia": {
+    "rotulo": "Telefonia",
+    "descricao": "Ligações, ramais e gravações"
+  },
   "contatos": {
     "rotulo": "Contatos e leads",
     "descricao": "Ficha e dados dos contatos"
@@ -78,8 +82,8 @@ const CAPACIDADES_PADRAO: Record<string, string> = {
   "cancelamentos.ver": "Consultar cancelamentos de agendamentos",
   "relatorios.ver": "Consultar histórico de atendimentos",
   "relatorios.exportar": "Exportar CSV de atendimentos",
-  "clientes.acessar": "Atendimento ao cliente",
-  "chat_interno.usar": "Chat interno",
+  "clientes.acessar": "Atendimento ao Cliente",
+  "chat_interno.usar": "Chat Interno",
   "atendimentos.ver": "Ver conversas",
   "atendimentos.painel_operacional": "Visualizar painel operacional de Atendimentos",
   "atendimentos.responder": "Responder mensagens",
@@ -102,6 +106,7 @@ const CAPACIDADES_PADRAO: Record<string, string> = {
   "banco_arquivos.ver": "Consultar, visualizar e baixar arquivos",
   "banco_arquivos.criar": "Enviar arquivos ao banco",
   "banco_arquivos.editar": "Editar informações e visibilidade dos arquivos",
+  "banco_arquivos.gerenciar_pastas": "Criar e renomear pastas do banco",
   "banco_arquivos.excluir": "Excluir e restaurar arquivos",
   "banco_arquivos.enviar": "Enviar arquivos pelo atendimento",
   "mensagens_rapidas.usar": "Usar mensagens rápidas",
@@ -464,7 +469,10 @@ export const GestaoTextosSchema = z.object({
         "comAcesso": z.string().default("Com acesso"),
         "clientes": z.string().default("Acesso a clientes e leads, limitado à carteira e às permissões já existentes."),
         "interno": z.string().default("Abrir e enviar mensagens nas conversas internas autorizadas."),
-        "nivelAtendimentos": z.string().default("O nível abaixo regula as ações de atendimento. Para bloquear todas as conversas com clientes, selecione Sem acesso em Atendimento ao cliente."),
+        "configuracao": z.string().default("Configuração"),
+        "bloqueado": z.string().default("Acesso bloqueado."),
+        "nivelInativo": z.string().default("Nível configurado: {nivel}. Não se aplica enquanto o acesso estiver bloqueado."),
+        "acoes": z.string().default("Ações de atendimento"),
       }).prefault({}),
       "alcance": z.object({
         "MEUS": z.string().default("Meus"),

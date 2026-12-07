@@ -6,12 +6,14 @@ import { usePathname } from "next/navigation";
 import { SinalizadorShellPronto } from "@/components/auth/sinalizador-shell-pronto";
 import { AvisoContaTeste } from "@/components/auth/aviso-conta-teste";
 import { NavegacaoInferior } from "@/components/shell/navegacao-inferior";
+import { ProvedorDeLigacao } from "@/components/telefonia/janela/provedor-de-ligacao";
 import { Sidebar } from "@/components/shell/sidebar";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { ProvedorConversaEmTelaCheia, useConversaEmTelaCheia } from "@/lib/navegacao/conversa-em-tela-cheia";
 import { useTelaEstreita } from "@/lib/navegacao/tela-estreita";
 import { cn } from "@/lib/utils";
 import { useFuncionalidadesHabilitadas } from "@/lib/config/use-funcionalidades";
+import { FLAG_TELEFONIA } from "@/lib/telefonia/use-telefonia";
 import { useDensidadeDasListas } from "@/lib/config/preferencia-densidade";
 import { usePreferenciasAparencia } from "@/lib/config/preferencias-aparencia";
 import { fonteFrontendV2 } from "@/lib/config/fonte-frontend-v2";
@@ -26,9 +28,23 @@ const ROTAS_GESTAO_V2 = new Set(["/gestao", "/campanhas", "/automacao", "/admini
 export function ShellComSidebar({ children }: { children: React.ReactNode }) {
   return (
     <ProvedorConversaEmTelaCheia>
-      <ShellInterno>{children}</ShellInterno>
+      <LigacaoNoShell>
+        <ShellInterno>{children}</ShellInterno>
+      </LigacaoNoShell>
     </ProvedorConversaEmTelaCheia>
   );
+}
+
+/**
+ * Janela de ligação (E236 §5) acima das rotas: a ligação não cai ao trocar de página. Só com a flag
+ * `telefonia`; a consulta de flags é a mesma do shell (mesma chave, sem requisição a mais) e não
+ * roda com o token provisório da troca de senha.
+ */
+function LigacaoNoShell({ children }: { children: React.ReactNode }) {
+  const precisaTrocarSenha = useAuthStore((estado) => estado.precisaTrocarSenha);
+  const funcionalidades = useFuncionalidadesHabilitadas(!precisaTrocarSenha);
+  const ligada = !precisaTrocarSenha && (funcionalidades.data?.includes(FLAG_TELEFONIA) ?? false);
+  return <ProvedorDeLigacao ligada={ligada}>{children}</ProvedorDeLigacao>;
 }
 
 function ShellInterno({ children }: { children: React.ReactNode }) {

@@ -12,7 +12,8 @@ import { useTextos } from "@/lib/config/textos-provider";
 import { useFuncionalidadesHabilitadas } from "@/lib/config/use-funcionalidades";
 import { visivelNaEquipe } from "@/lib/equipe/papel";
 import { useEquipe } from "@/lib/equipe/use-equipe";
-import { FLAG_EXCECOES, type MinhasPermissoes, type Papel } from "@/lib/gestao/types";
+import { FLAG_EXCECOES, MODULO_TELEFONIA, type MinhasPermissoes, type Papel } from "@/lib/gestao/types";
+import { FLAG_TELEFONIA } from "@/lib/telefonia/use-telefonia";
 import { useMinhasPermissoes, usePerfis, usePermissoesDaEquipe } from "@/lib/gestao/use-gestao";
 
 import visual from "./gestao-v2.module.css";
@@ -76,9 +77,11 @@ function Conteudo({ textos, minhas }: { textos: TextosGestao; minhas: MinhasPerm
   const funcionalidades = useFuncionalidadesHabilitadas();
   const layoutV2 = funcionalidades.data?.includes("gestao_layout_v2") === true;
   const excecoesHabilitadas = funcionalidades.data?.includes(FLAG_EXCECOES) === true;
+  const telefoniaLigada = funcionalidades.data?.includes(FLAG_TELEFONIA) === true;
   const geralVisivel = pode(minhas, "automacao.ver");
   const aba = normalizarAba(parametros.get("aba"), excecoesHabilitadas, geralVisivel);
   const perfilDaUrl = parametros.get("perfil") as Papel | null;
+  const moduloDaUrl = parametros.get("modulo");
   const usuarioDaUrl = parametros.get("usuario");
   const [sujo, setSujo] = useState(false);
   const [novoAberto, setNovoAberto] = useState(false);
@@ -176,17 +179,26 @@ function Conteudo({ textos, minhas }: { textos: TextosGestao; minhas: MinhasPerm
           <AbaPermissoes
             layoutV2={layoutV2}
             excecoesPorPerfil={permissoes.data}
-            key={perfilDaUrl ?? "padrao"}
+            key={`${perfilDaUrl ?? "padrao"}:${moduloDaUrl ?? ""}`}
             textos={textos}
             minhas={minhas}
             papelInicial={perfilDaUrl === "ATENDENTE" || perfilDaUrl === "OPERADOR" || perfilDaUrl === "SUBGESTOR" || perfilDaUrl === "GESTOR" ? perfilDaUrl : undefined}
+            moduloInicial={moduloDaUrl ?? undefined}
+            telefoniaLigada={telefoniaLigada}
             onSujoChange={setSujo}
           />
         )}
         {aba === "excecoes" && (
           <AbaExcecoes key={usuarioDaUrl ?? "padrao"} textos={textos} minhas={minhas} usuarioInicial={usuarioDaUrl ?? undefined} onSujoChange={setSujo} />
         )}
-        {aba === "geral" && <AbaConfiguracoesGerais textos={textos} editavel={pode(minhas, "automacao.editar_parametros")} />}
+        {aba === "geral" && (
+          <AbaConfiguracoesGerais
+            textos={textos}
+            editavel={pode(minhas, "automacao.editar_parametros")}
+            // Mesmo destino do mockup (GestaoV2.dc.html:760): perfil Atendente com o módulo Telefonia aberto.
+            telefonia={telefoniaLigada ? { onAbrirPerfis: () => navegar("permissoes", { perfil: "ATENDENTE", modulo: MODULO_TELEFONIA }) } : undefined}
+          />
+        )}
       </main>
       {confirmacao.dialogo}
     </div>

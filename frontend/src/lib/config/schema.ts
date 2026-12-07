@@ -9,6 +9,7 @@ import { PainelOperacionalTextosSchema } from "./schema-painel-operacional";
 import { RelatoriosTextosSchema } from "./schema-relatorios";
 import { CancelamentosTextosSchema, TEXTOS_CANCELAMENTOS } from "./schema-cancelamentos";
 import { AgendaConsultasTextosSchema } from "./schema-agenda-consultas";
+import { TelefoniaTextosSchema, TEXTOS_TELEFONIA } from "./schema-telefonia";
 
 /**
  * Espelha tema.json (backend/crm-app/src/main/resources/tema.json), gerado a partir de
@@ -169,7 +170,11 @@ export const TextosSchema = z.object({
     mais: z.string(),
     maisTitulo: z.string(),
     fecharMais: z.string(),
-    itens: z.record(z.string(), z.string()).transform((v): Record<string, string> => ({ cancelamentos: TEXTOS_CANCELAMENTOS.titulo, ...v })),
+    itens: z.record(z.string(), z.string()).transform((v): Record<string, string> => ({
+      cancelamentos: TEXTOS_CANCELAMENTOS.titulo,
+      telefonia: TEXTOS_TELEFONIA.titulo,
+      ...v,
+    })),
   }),
   rodape: z.object({
     trocarConta: z.string(),
@@ -506,6 +511,12 @@ export const TextosSchema = z.object({
       busca: z.string(),
       filtros: z.string(),
       adicionarFiltro: z.string().default("Adicionar filtro"),
+      maisOpcoes: z.string().default("Mais opções"),
+      menuTitulo: z.string().default("Atendimentos"),
+      configuracoes: z.string().default("Configurações de atendimento"),
+      gruposInternos: z.string().default("Grupos internos"),
+      novoGrupoInterno: z.string().default("Novo grupo interno"),
+      painel: z.string().default("Painel de atendimentos"),
       carregarMais: z.string(),
       carregandoMais: z.string(),
       desatualizada: z.string().default("Não foi possível atualizar a lista. Mostrando a última versão disponível."),
@@ -529,7 +540,24 @@ export const TextosSchema = z.object({
       cancelar: z.string(),
       confirmar: z.string(),
       erro: z.string(),
+      whatsapp: z.string().default("WhatsApp"),
+      fechar: z.string().default("Fechar"),
     }),
+    janelaFiltros: z.object({
+      titulo: z.string().default("Filtros"),
+      situacao: z.string().default("Situação"),
+      atendente: z.string().default("Atendente"),
+      etapa: z.string().default("Etapa"),
+      emIa: z.string().default("Em IA"),
+      humano: z.string().default("Em atendimento humano"),
+      esquecidos: z.string().default("Esquecidos +1 hora"),
+      novosHoje: z.string().default("Leads novos hoje"),
+      semSuporte: z.string().default("Ainda não disponível: o servidor não filtra por este critério."),
+      semPainel: z.string().default("Disponível para quem acessa o painel de atendimentos."),
+      semPerfil: z.string().default("Indisponível para o seu perfil."),
+      semRespostaGenerico: z.string().default("Sem resposta acima do limite"),
+      vazio: z.string().default("Nenhum atendente para filtrar."),
+    }).prefault({}),
     abertura: z.object({
       erroAcesso: z.string(),
       erroNaoEncontrado: z.string(),
@@ -575,6 +603,11 @@ export const TextosSchema = z.object({
       convidarVazio: z.string(),
       convidarSucesso: z.string(),
       convidarErro: z.string(),
+      convidarJaExistente: z.string().default("Já existe um convite válido. O atendente pode aceitá-lo em Pendentes."),
+      convidarErroPermissao: z.string().default("Você não tem permissão para convidar neste atendimento."),
+      convidarErroAtendimento: z.string().default("Este atendimento não está mais disponível para você."),
+      convidarErroConflito: z.string().default("Verifique se o atendimento ainda está aberto e se o atendente já participa."),
+      convidarErroDestino: z.string().default("Este atendente não pode receber o convite. Escolha outra pessoa."),
       // Convite com seleção e confirmação: opcionais com default para catálogos já publicados.
       convidarResponsavel: z.string().default("Responsável"),
       convidarParticipantesAtuais: z.string().default("Já participam"),
@@ -1907,6 +1940,19 @@ export const TextosSchema = z.object({
       disponibilidade: z.object({ titulo: z.string(), descricao: z.string(), rotuloAtual: z.string(), contagem: z.string(), vazio: z.string(), erro: z.string() }),
       recursosIa: z.object({ titulo: z.string(), resumo: z.string(), resumoDescricao: z.string(), preenchimento: z.string(), preenchimentoDescricao: z.string(), ativado: z.string(), desativado: z.string(), gatilho: z.string(), quantidade: z.string() }),
       avancado: z.object({ titulo: z.string(), descricao: z.string(), abrir: z.string(), fechar: z.string() }),
+      classificacaoFunil: z.object({
+        titulo: z.string(), ajuda: z.string(), tempo: z.string(), unidade: z.string(), etapasTitulo: z.string(),
+        etapasAjuda: z.string(), quandoUsar: z.string(), contador: z.string(), somenteGestor: z.string(),
+        semEtapas: z.string(), erroEtapas: z.string(),
+      }).default({
+        titulo: "Classificação do funil",
+        ajuda: "A Automação (n8n) classifica o lead na etapa do funil. O tempo é a inatividade do cliente antes de classificar.",
+        tempo: "Tempo de inatividade", unidade: "minutos", etapasTitulo: "Quando usar cada etapa",
+        etapasAjuda: "A Automação lê estas descrições para escolher a etapa do lead.",
+        quandoUsar: "Quando usar esta etapa", contador: "{atual}/{maximo}",
+        somenteGestor: "Só gestores e administradores editam as descrições das etapas.",
+        semEtapas: "Nenhuma etapa cadastrada no funil.", erroEtapas: "Não foi possível carregar as etapas.",
+      }),
       abas: z.object({ geral: z.string(), followUp: z.string(), fidelizacao: z.string() }),
       regras: z.object({ novo: z.string(), novoFollowUp: z.string(), novaMensagem: z.string(), followUpContagemSingular: z.string(), followUpsContagem: z.string(), mensagemContagemSingular: z.string(), mensagensContagem: z.string(), editar: z.string(), ativar: z.string(), desativar: z.string(), excluir: z.string(), confirmarExclusao: z.string(), cancelar: z.string(), ativo: z.string(), inativo: z.string(), vazio: z.string(), vazioFollowUp: z.string(), vazioFidelizacao: z.string(), erro: z.string(), erroSalvar: z.string(), unidadeHora: z.string(), unidadeHoras: z.string(), unidadeDia: z.string(), unidadeDias: z.string(), tempo: z.string(), dias: z.string(), diasSemContato: z.string(), mensagem: z.string(), preview: z.string(), previewNome: z.string(), placeholderAjuda: z.string(), mensagemNovaFollowUp: z.string(), mensagemNovaFidelizacao: z.string(), visualizacaoWhatsapp: z.string(), online: z.string(), hoje: z.string(), horario: z.string(), composer: z.string(), previewVazio: z.string(), badgeFollowUp: z.string(), badgeFidelizacao: z.string(), gatilhoFollowUp: z.string(), gatilhoFidelizacao: z.string() }),
       fidelizacao: z.object({
@@ -1928,6 +1974,7 @@ export const TextosSchema = z.object({
   }),
   gestao: GestaoTextosSchema,
   cancelamentos: CancelamentosTextosSchema,
+  telefonia: TelefoniaTextosSchema,
   relatorios: RelatoriosTextosSchema,
   campanhas: CampanhasTextosSchema,
   setores: SetoresTextosSchema,

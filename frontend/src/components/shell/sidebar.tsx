@@ -21,6 +21,7 @@ import {
   FileText,
   PanelLeftClose,
   PanelLeftOpen,
+  Phone,
   Settings,
   Sparkles,
   ShieldCheck,
@@ -71,6 +72,7 @@ interface ItemDeMenu extends ItemDeMenuBase {
 const ICONES_MENU: Record<string, React.ComponentType<{ className?: string }>> = {
   atendimentos: Headset,
   dashboard: TrendingUp,
+  telefonia: Phone,
   agenda: BookUser,
   agendaConsultas: CalendarClock,
   cancelamentos: CalendarClock,
@@ -101,12 +103,13 @@ const ITENS_RECURSOS_V2 = [
   "mensagensRapidas", "templatesWhatsApp", "mensagensProgramadas", "lembretes", "bancoArquivos", "tags",
 ].flatMap((chave) => ITENS_MENU_SIDEBAR.filter((item) => item.chave === chave));
 const ITENS_PRINCIPAIS_V2 = ITENS_MENU_SIDEBAR.filter((item) => !ITENS_RECURSOS_V2.includes(item));
-const ITENS_PRINCIPAIS_CLINICA = ["atendimentos", "agendaConsultas", "cancelamentos", "dashboard", "agenda"]
+const ITENS_PRINCIPAIS_CLINICA = ["atendimentos", "agendaConsultas", "cancelamentos", "dashboard", "telefonia", "agenda"]
   .flatMap((chave) => ITENS_PRINCIPAIS_V2.filter((item) => item.chave === chave));
 
 const ICONES_SIDEBAR_V2: Partial<Record<string, [NomeIconeFrontendV2, NomeIconeFrontendV2]>> = {
   atendimentos: ["chat-smile-2-line", "chat-smile-2-fill"],
   dashboard: ["arrow-right-up-line", "arrow-right-up-fill"],
+  telefonia: ["phone-line", "phone-fill"],
   agenda: ["contacts-book-3-line", "contacts-book-3-fill"],
   agendaConsultas: ["calendar-2-line", "calendar-2-line"],
   cancelamentos: ["calendar-close-line", "calendar-close-fill"],

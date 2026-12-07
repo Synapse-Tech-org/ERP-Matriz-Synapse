@@ -12,6 +12,7 @@ import {
   Headset,
   Lock,
   Megaphone,
+  Phone,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -45,6 +46,8 @@ export function preencher(texto: string, valores: Record<string, string | number
 
 export const ICONE_DO_MODULO: Record<string, ComponentType<{ className?: string }>> = {
   atendimentos: Headset,
+  // Pronto para quando o catálogo do backend publicar o módulo (E236 §7; hoje Modulo.java não tem).
+  telefonia: Phone,
   contatos: BookUser,
   tags: Tag,
   banco_arquivos: Folder,

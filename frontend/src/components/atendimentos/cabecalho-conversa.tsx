@@ -31,6 +31,7 @@ import { useAuthStore } from "@/lib/auth/auth-store";
 import { useTextos } from "@/lib/config/textos-provider";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 import { useLead } from "@/lib/lead/use-painel-lead";
+import { useAberturaDeLigacao } from "@/lib/telefonia/use-telefonia";
 import {
   aprovarPedido,
   entrarAtendimento,
@@ -159,6 +160,7 @@ export function CabecalhoConversa({
   const feedbackDaParticipacao = convite?.feedback ?? feedbackParticipacao;
   const finalizado = conversa.status === "FINALIZADO";
   const telefone = lead.data?.telefone ?? null;
+  const abrirLigacao = useAberturaDeLigacao();
   const nomeDoLead = lead.data?.nome ?? conversa.leadNome;
   const canal =
     conversa.canalTipo === "WHATSAPP"
@@ -432,7 +434,34 @@ export function CabecalhoConversa({
       </DropdownMenuItem>
     ) : undefined,
   });
-  if (telefone) {
+  if (telefone && abrirLigacao) {
+    // Flag `telefonia`: o telefone abre a janela de ligação com o lead já selecionado (E236 §5).
+    const ligarParaLead = () => abrirLigacao({
+      nome: nomeDoLead,
+      numero: telefone,
+      canal: "fixo",
+      ramal: null,
+      ehLead: true,
+      leadId: conversa.leadId,
+      descricao: lead.data?.empresa ?? conversa.leadEmpresa ?? null,
+    });
+    const rotuloLigar = catalogo.telefonia.janela.entrada.ligarParaLead;
+    acoes.push({
+      id: "telefone",
+      prioridade: PRIORIDADE_TELEFONE,
+      inline: (
+        <Button type="button" variant="ghost" size="icon" data-slot="ligar-para-lead" aria-label={rotuloLigar} title={rotuloLigar} onClick={ligarParaLead}>
+          <Phone className={iconeUtilitario} aria-hidden />
+        </Button>
+      ),
+      itemDeMenu: (
+        <DropdownMenuItem onClick={ligarParaLead}>
+          <Phone className={iconeUtilitario} aria-hidden />
+          {rotuloLigar}
+        </DropdownMenuItem>
+      ),
+    });
+  } else if (telefone) {
     acoes.push({
       id: "telefone",
       prioridade: PRIORIDADE_TELEFONE,
@@ -575,7 +604,9 @@ export function CabecalhoConversa({
         participantes={participantes}
         aberto={convidarAberto && podeColaborar}
         onFechar={() => setConvidarAberto(false)}
-        onSucesso={() => setFeedbackParticipacao({ tipo: "sucesso", texto: textos.convidarSucesso })}
+        onSucesso={({ jaExistia }) => setFeedbackParticipacao({
+          tipo: "sucesso", texto: jaExistia ? textos.convidarJaExistente : textos.convidarSucesso,
+        })}
       />
       <DialogoTagsDoLead
         leadId={conversa.leadId}

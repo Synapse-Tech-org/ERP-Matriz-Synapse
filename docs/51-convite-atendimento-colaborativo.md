@@ -188,3 +188,63 @@ perfil/exceção efetiva do convidado, ativo e com permissão para responder. A 
 direto verificam a mesma política (docs/47 §15). O convite duplicado mantém a idempotência
 existente. Aceitar dá participação `CONVITE` sem alterar responsável/lead; não dá visão global.
 O rodízio e os endpoints internos da automação não incluem o Operador.
+
+## 8. Entrega, reaproveitamento e navegação do convite
+
+O índice de pedidos pendentes é único por atendimento e destinatário, inclusive para
+`SOLICITACAO`. Antes da correção, uma solicitação já aberta podia impedir o `INSERT`
+do convite. O retorno consultava qualquer pedido pendente: devolvia HTTP 200 com
+`jaExistia=true` e `pedidoId` da solicitação, sem publicar aviso de convite e sem
+criar o cartão pessoal em Pendentes. A ausência de uma linha nova por si só não
+distingue esse defeito de um reaproveitamento legítimo ou de um POST recusado.
+
+Se alguém autorizado convida explicitamente o autor de uma solicitação pendente,
+a mesma linha passa atomicamente a `CONVITE`, com validade a partir do novo ato.
+O `pedidoId` é preservado, `jaExistia=false` identifica a criação do convite e o
+aviso pessoal é publicado depois do commit. O ato anterior de pedir entrada continua
+na timeline; a conversão não aprova, não insere participante e não troca o responsável.
+Uma repetição de convite vigente devolve o mesmo ID com `jaExistia=true`, sem alterar
+o prazo ou duplicar linha/notificação. A interface indica **Pendentes** para localizar
+o pedido já existente e explica recusas sem reproduzir detalhes técnicos da API.
+
+Abrir pelo aviso aplica a visão Pendentes mesmo com Atendimentos já aberto. Depois do
+aceite local, o snapshot autorizado deve confirmar a participação antes de mostrar
+Ativos e liberar a colaboração. O recorte normal de Pendentes ainda pode incluir a
+conversa por outros critérios, mas ela deixa de ser um convite pendente. A leitura REST
+da fila recupera convites vigentes mesmo se o evento foi recebido enquanto a sessão
+estava desconectada. As regras de visibilidade, RLS e propriedade comercial são mantidas.
+
+Em nova ocorrência, correlacione o horário do clique e o status do `POST /convidar`
+com `jaExistia`, `pedidoId`, tipo, estado e horário do pedido; omita tokens, conteúdo e
+dados de cliente. A correção foi reproduzida com dados sintéticos; não há captura HTTP
+do clique relatado na Estrutural em 01/12/2026. Não exige migration ou variável no Dokploy.
+
+## 9. Aceite com filtros e reconexão enquanto se escreve ou grava
+
+Ao confirmar a participação pelo snapshot autorizado, o aceite abre a fila padrão de
+Ativos. Filtros e busca da fila anterior são limpos, mas o chat continua selecionado.
+A consulta da participação não espera a atualização da lista paginada nem da ficha.
+Ativos continua vindo da API, sujeito ao recorte e à autorização existentes.
+
+Se a reconexão exigir revalidar permissões, o cabeçalho, o histórico e as ações de cliente
+ficam indisponíveis até a confirmação. O composer da conversa selecionada permanece montado
+sem expor seus controles, mantendo rascunho e gravação em memória. O bloqueio de envio é
+mantido durante a espera. Em revogação efetiva ou troca de ciclo, a captura antiga é encerrada;
+ela nunca é enviada por conta própria ou associada a outra conversa. Sem mudança em RLS,
+responsável, periodicidade das consultas ou configuração do Dokploy.
+
+## 10. Ativos filtrados pelo próprio nome
+
+A lista lateral do painel operacional usava o responsável comercial como filtro exclusivo.
+Um participante já aceito podia abrir o atendimento, mas não encontrá-lo ao selecionar o
+próprio nome em Ativos, porque aceitar não troca o responsável. O teste anterior validava
+somente a fila sem esse filtro após o aceite.
+
+Na lista lateral, o filtro pelo próprio nome agora inclui os atendimentos em andamento
+em que o usuário é participante ativo. A API de fila e o snapshot dos contadores aceitam
+`incluirMinhasParticipacoes=true` e só aplicam a opção se `atendenteId` for o usuário
+autenticado. Convites pendentes, participações encerradas e atendimentos finalizados
+de terceiros não entram por essa opção. Buscas, etapa, cursor, Specification e RLS se mantêm.
+A tabela da equipe, sua expansão e o filtro pelo nome de outra pessoa continuam por
+responsável. Um atendimento compartilhado não muda de dono nem é duplicado no total da equipe.
+Para a correção da lista filtrada, frontend e backend precisam estar na versão corrigida.

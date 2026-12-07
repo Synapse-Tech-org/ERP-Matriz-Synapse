@@ -171,7 +171,8 @@ test("Dashboard com a paleta da referência e geometria nativa 1920×1080", asyn
   await expect(page.getByTestId(`kpi-${textos.dashboard.kpis.atendimentos}`)).toHaveText("84");
   await expect(page.locator('[data-slot="sidebar-slot"]')).toHaveCSS("width", "88px");
   await expect(page.locator('[data-slot="sidebar-logo"]')).toHaveCSS("width", "44px");
-  await expect(page.locator('[data-slot="dashboard-busca"]')).toHaveCSS("width", "360px");
+  // A sidebar V2 também monta a busca (sidebar.tsx, `sidebar-busca`); a medida de 360px é a do cabeçalho.
+  await expect(page.locator('[data-slot="dashboard-acoes-topo"] [data-slot="dashboard-busca"]')).toHaveCSS("width", "360px");
   await expect(page.locator('[data-slot="dashboard-selo-novo"]')).toHaveCount(3);
   await expect(page.getByTestId("serie-vendasFechadas").locator(".recharts-rectangle").first()).toHaveCSS("fill", "rgb(22, 163, 74)");
   await expect(page.getByRole("heading", { name: textos.dashboard.titulo, exact: true })).toHaveCSS("font-size", "30px");
