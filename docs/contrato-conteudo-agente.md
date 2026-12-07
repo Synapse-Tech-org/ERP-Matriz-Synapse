@@ -23,3 +23,19 @@ A migration cadastra dois parâmetros vazios. Uma conta com permissão para edit
 - `automacao.mensagens_sistema` recebe `[{"chave":"BOAS_VINDAS","texto":"Olá, {{nome}}!","ativo":true}]`.
 
 Todos os campos do item são obrigatórios. Pergunta, resposta e texto devem conter conteúdo. Cada chave de mensagem deve ser única. Com `ativo:false`, o item fica salvo e sai da resposta interna. Uma gravação inválida recebe 422. As alterações passam a valer após salvar, sem redeploy.
+
+## Parâmetros de saudação e distribuição
+
+Os três parâmetros são editáveis em **Automação → Parâmetros avançados** por uma conta
+autorizada. A automação lê as chaves em `GET /internal/v1/automation-config` ou lê uma chave
+por vez em `GET /internal/v1/automation-config/{chave}`, com `X-Synapse-Token`.
+
+| Chave | Tipo | Valor inicial | Uso na automação |
+| --- | --- | --- | --- |
+| `ia.saudacao.habilitada` | `BOOLEAN` | `false` | Liga a saudação por horário na primeira resposta da IA. O executor define as faixas horárias. |
+| `ia.distribuicao.por_setor` | `BOOLEAN` | `false` | Liga a triagem por setor. O executor oferece setores ativos que recebem da triagem e passa o `setorId` selecionado ao rodízio do CRM. |
+| `ia.distribuicao.fora_expediente` | `TEXT` | `{"ativa":false}` | Guarda a configuração de encaminhamento fora do expediente, com setores, termos de identificação e aviso de indisponibilidade definidos pelo executor. Se o encaminhamento falhar, o executor pode oferecer a lista de atendentes disponíveis. |
+
+O campo `valor` da API é sempre uma string. Compare os booleanos com `"true"` e interprete
+o texto de `fora_expediente` como JSON. Salvar os parâmetros configura a instância. A decisão
+de oferecer opções, encaminhar ou enviar a saudação pertence ao executor.
