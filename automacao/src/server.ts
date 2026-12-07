@@ -5,6 +5,7 @@ import { carregarConfiguracao } from "./config.js";
 import { carregarBanco } from "./operacao/configuracao.js";
 import { RepositorioExecucoesPostgres } from "./operacao/postgres.js";
 import { IdentidadeCrm } from "./operacao/identidade.js";
+import { CatalogoFunilCrm } from "./operacao/funil-crm.js";
 import { criarArmazemSessoesRedis } from "./operacao/sessoes-redis.js";
 import { carregarFollowup } from "./followup/configuracao.js";
 import { RuntimeFollowup } from "./followup/runtime.js";
@@ -58,6 +59,7 @@ const app = criarAplicacao(
   },
   {
     identidade: crmUrl ? new IdentidadeCrm(crmUrl) : undefined,
+    funil: crmUrl ? new CatalogoFunilCrm(crmUrl) : undefined,
     armazemSessoes: sessoesRedis?.armazem,
     prompts: repositorio,
     cookieSeguro: process.env.AUTOMACAO_PAINEL_COOKIE_SECURE !== "false",

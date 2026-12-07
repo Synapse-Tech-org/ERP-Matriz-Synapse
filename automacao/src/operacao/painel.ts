@@ -13,6 +13,8 @@ import {
 } from "./identidade.js";
 import { SessoesPainel, type ArmazemSessoes } from "./sessoes.js";
 import { registrarConsultaExterna } from "./consulta-externa.js";
+import type { CatalogoFunil } from "./funil-crm.js";
+import { registrarRotasFunil } from "./funil-rotas.js";
 import {
   registrarConsultasOperacao,
   type DependenciasOperacao,
@@ -24,6 +26,7 @@ declare module "fastify" {
   }
 }
 export interface ConfiguracaoPainel {
+  funil?: CatalogoFunil | undefined;
   prompts?: {listarPrompts(): Promise<Parametro[]>; salvarPrompt(chave:string,valor:string,usuario:string):Promise<void>} | undefined;
   identidade?: ProvedorIdentidade | undefined;
   armazemSessoes?: ArmazemSessoes | undefined;
@@ -138,6 +141,8 @@ export function registrarPainel(
         return { encerrada: true };
       });
       registrarConsultasOperacao(scope, config, deps);
+      if (painel.funil && sessoes)
+        registrarRotasFunil(scope, painel.funil, id => sessoes.tokenParaCrm(id));
       const permitidas = new Set<string>([...Object.values(chavesPrompt), ...Object.keys(camposPerfil)]);
       scope.get("/prompts", async (req, reply) => {
         if (!painel.prompts) return reply.code(503).send();

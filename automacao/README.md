@@ -152,6 +152,13 @@ Usa APIs EXISTENTES: `POST /api/v1/auth/login`, `GET /api/v1/me` e
 com `automacao.ver`, `clientes.acessar`, `atendimentos.ver` no alcance `TODOS`.
 Evita expor historico global a quem ve somente atendimentos proprios.
 
+Em **Etapas do funil**, gestores e administradores podem criar, editar e excluir
+as etapas e seus criterios. O servidor usa a sessao do usuario para consultar
+e alterar o catalogo em `/api/v1/etapas` do CRM. Nao ha cadastro paralelo, nova
+variavel de ambiente ou uso da conta tecnica para essas operacoes.
+Em **Prompts da IA**, o administrador edita os seis prompts e o perfil da
+assistente. O conteudo continua salvo no banco da Automacao.
+
 Senha nao e persistida; JWT fica somente no servidor. Navegador recebe cookie
 HttpOnly/Secure/SameSite=Strict. Sessoes em memoria, maximo 100, expiram junto
 ao access token (teto 24h) e revalidam permissoes a cada 30s. Reinicio exige novo
