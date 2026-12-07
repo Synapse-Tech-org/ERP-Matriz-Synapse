@@ -1940,6 +1940,19 @@ export const TextosSchema = z.object({
       disponibilidade: z.object({ titulo: z.string(), descricao: z.string(), rotuloAtual: z.string(), contagem: z.string(), vazio: z.string(), erro: z.string() }),
       recursosIa: z.object({ titulo: z.string(), resumo: z.string(), resumoDescricao: z.string(), preenchimento: z.string(), preenchimentoDescricao: z.string(), ativado: z.string(), desativado: z.string(), gatilho: z.string(), quantidade: z.string() }),
       avancado: z.object({ titulo: z.string(), descricao: z.string(), abrir: z.string(), fechar: z.string() }),
+      classificacaoFunil: z.object({
+        titulo: z.string(), ajuda: z.string(), tempo: z.string(), unidade: z.string(), etapasTitulo: z.string(),
+        etapasAjuda: z.string(), quandoUsar: z.string(), contador: z.string(), somenteGestor: z.string(),
+        semEtapas: z.string(), erroEtapas: z.string(),
+      }).default({
+        titulo: "Classificação do funil",
+        ajuda: "A Automação (n8n) classifica o lead na etapa do funil. O tempo é a inatividade do cliente antes de classificar.",
+        tempo: "Tempo de inatividade", unidade: "minutos", etapasTitulo: "Quando usar cada etapa",
+        etapasAjuda: "A Automação lê estas descrições para escolher a etapa do lead.",
+        quandoUsar: "Quando usar esta etapa", contador: "{atual}/{maximo}",
+        somenteGestor: "Só gestores e administradores editam as descrições das etapas.",
+        semEtapas: "Nenhuma etapa cadastrada no funil.", erroEtapas: "Não foi possível carregar as etapas.",
+      }),
       abas: z.object({ geral: z.string(), followUp: z.string(), fidelizacao: z.string() }),
       regras: z.object({ novo: z.string(), novoFollowUp: z.string(), novaMensagem: z.string(), followUpContagemSingular: z.string(), followUpsContagem: z.string(), mensagemContagemSingular: z.string(), mensagensContagem: z.string(), editar: z.string(), ativar: z.string(), desativar: z.string(), excluir: z.string(), confirmarExclusao: z.string(), cancelar: z.string(), ativo: z.string(), inativo: z.string(), vazio: z.string(), vazioFollowUp: z.string(), vazioFidelizacao: z.string(), erro: z.string(), erroSalvar: z.string(), unidadeHora: z.string(), unidadeHoras: z.string(), unidadeDia: z.string(), unidadeDias: z.string(), tempo: z.string(), dias: z.string(), diasSemContato: z.string(), mensagem: z.string(), preview: z.string(), previewNome: z.string(), placeholderAjuda: z.string(), mensagemNovaFollowUp: z.string(), mensagemNovaFidelizacao: z.string(), visualizacaoWhatsapp: z.string(), online: z.string(), hoje: z.string(), horario: z.string(), composer: z.string(), previewVazio: z.string(), badgeFollowUp: z.string(), badgeFidelizacao: z.string(), gatilhoFollowUp: z.string(), gatilhoFidelizacao: z.string() }),
       fidelizacao: z.object({
