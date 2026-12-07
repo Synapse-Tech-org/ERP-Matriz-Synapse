@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api/http-client";
 
 import type {
+  AtualizacaoEtapa,
   AtualizacaoLead,
   CampoCustomizado,
   CanalResumo,
@@ -93,6 +94,10 @@ export function listarTimeline(leadId: string, pagina: number): Promise<PaginaTi
 
 export function listarEtapas(): Promise<EtapaAtendimento[]> {
   return apiFetch<EtapaAtendimento[]>("/api/v1/etapas");
+}
+
+export function atualizarEtapa(id: string, dados: AtualizacaoEtapa): Promise<EtapaAtendimento> {
+  return apiFetch<EtapaAtendimento>(`/api/v1/etapas/${id}`, { method: "PUT", body: JSON.stringify(dados) });
 }
 
 export function listarCamposCustomizados(): Promise<CampoCustomizado[]> {

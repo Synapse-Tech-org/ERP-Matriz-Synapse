@@ -2701,6 +2701,19 @@
       "abrir": "Abrir parâmetros avançados",
       "fechar": "Fechar parâmetros avançados"
     },
+    "classificacaoFunil": {
+      "titulo": "Classificação do funil",
+      "ajuda": "A Automação (n8n) classifica o lead na etapa do funil. O tempo é a inatividade do cliente antes de classificar.",
+      "tempo": "Tempo de inatividade",
+      "unidade": "minutos",
+      "etapasTitulo": "Quando usar cada etapa",
+      "etapasAjuda": "A Automação lê estas descrições para escolher a etapa do lead.",
+      "quandoUsar": "Quando usar esta etapa",
+      "contador": "{atual}/{maximo}",
+      "somenteGestor": "Só gestores e administradores editam as descrições das etapas.",
+      "semEtapas": "Nenhuma etapa cadastrada no funil.",
+      "erroEtapas": "Não foi possível carregar as etapas."
+    },
     "abas": {
       "geral": "Geral",
       "followUp": "Follow-up",

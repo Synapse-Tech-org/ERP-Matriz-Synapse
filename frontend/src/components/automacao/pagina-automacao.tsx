@@ -45,6 +45,7 @@ import { useAtualizarDisponibilidadeParaIa, useEquipe } from "@/lib/equipe/use-e
 import type { StatusPresenca } from "@/lib/equipe/types";
 import { cn } from "@/lib/utils";
 
+import { CHAVES_CLASSIFICACAO_DO_FUNIL, ClassificacaoDoFunil } from "./classificacao-do-funil";
 import { MolduraAutomacaoV2, type AbaAutomacaoV2 } from "./moldura-automacao-v2";
 import { ObservacoesDasConsultas } from "./observacoes-das-consultas";
 import { ConfirmacoesDasConsultas } from "./confirmacoes-das-consultas";
@@ -272,7 +273,7 @@ function GeralAutomacao({ textos, visualV2 = false }: { textos: Textos; visualV2
   const podeEditarParametros = capacidades.pode("automacao.editar_parametros");
   const preenchimento = parametros.data?.find((p) => p.chave === "ia.preenchimento_automatico");
   // As chaves de Gestão › Configurações gerais são editadas lá; aqui ficariam em dois lugares.
-  const parametrosAvancados = parametros.data?.filter((p) => !p.chave.startsWith("clinica.") && !pertenceAsConfiguracoesGerais(p.chave) && (!visualV2 || ![
+  const parametrosAvancados = parametros.data?.filter((p) => !p.chave.startsWith("clinica.") && !pertenceAsConfiguracoesGerais(p.chave) && !CHAVES_CLASSIFICACAO_DO_FUNIL.includes(p.chave) && (!visualV2 || ![
     "automacao.habilitada", "automacao.saudacao", "ia.distribuicao.por_botoes", "ia.preenchimento_automatico",
     "ia.transferir_apos_mensagens", "ia.distribuicao.perguntar_preferencia", "ia.distribuicao.atendente_vinculado",
   ].includes(p.chave)));
@@ -298,6 +299,7 @@ function GeralAutomacao({ textos, visualV2 = false }: { textos: Textos; visualV2
         </section>
       </div>
 
+      <ClassificacaoDoFunil parametros={parametros.data ?? []} podeEditar={podeEditarParametros} />
       {visualV2 && <RegrasDeComportamento parametros={parametros.data ?? []} podeEditar={podeEditarParametros} />}
       <details className="group rounded-xl border bg-card" data-slot="automacao-cartao">
         <summary className="flex cursor-pointer list-none items-center gap-3 p-5 [&::-webkit-details-marker]:hidden">

@@ -124,10 +124,15 @@ class EtapasAutomacaoInternalController {
             @Schema(description = "UUID de uma etapa já existente no catálogo.", requiredMode = Schema.RequiredMode.REQUIRED)
                     @NotNull UUID etapaId) {}
 
-    record EtapaCatalogoResposta(UUID id, String nome, short ordem, String corVisual, ResultadoEtapa resultado) {
+    /**
+     * Contrato da Automacao: so muda por acrescimo. {@code descricao} (E237) e o "Quando usar esta
+     * etapa"; etapa sem descricao sai com {@code null} explicito, nunca omitida.
+     */
+    record EtapaCatalogoResposta(
+            UUID id, String nome, short ordem, String corVisual, ResultadoEtapa resultado, String descricao) {
         static EtapaCatalogoResposta de(EtapaAtendimento etapa) {
             return new EtapaCatalogoResposta(
-                    etapa.id(), etapa.nome(), etapa.ordem(), etapa.corVisual(), etapa.resultado());
+                    etapa.id(), etapa.nome(), etapa.ordem(), etapa.corVisual(), etapa.resultado(), etapa.descricao());
         }
     }
 }

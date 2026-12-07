@@ -38,6 +38,9 @@ class EtapaEntity {
     @Column(name = "resultado", nullable = false)
     private ResultadoEtapa resultado;
 
+    @Column(name = "descricao")
+    private String descricao;
+
     protected EtapaEntity() {
         // exigido pelo JPA
     }
@@ -52,9 +55,10 @@ class EtapaEntity {
         this.ordem = etapa.ordem();
         this.corVisual = etapa.corVisual();
         this.resultado = etapa.resultado();
+        this.descricao = etapa.descricao();
     }
 
     EtapaAtendimento paraDominio() {
-        return new EtapaAtendimento(id, nome, ordem, corVisual, resultado);
+        return new EtapaAtendimento(id, nome, ordem, corVisual, resultado, descricao);
     }
 }

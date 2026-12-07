@@ -426,3 +426,43 @@ Checklist do n8n para esta etapa:
 - [ ] `origemTipo`/`origemRegraId`/`origemExecucaoId` em toda mensagem, inclusive `RESPOSTA_IA`.
 - [ ] Nó que consome `follow_ups_temporary` também reserva antes de enviar.
 - [ ] Conferir `/envios-proativos/pendentes` periodicamente, sem reenvio automático.
+
+## 10. E237 — classificação do funil: duas chaves e descrição das etapas (06/12/2026)
+
+Contrato fechado com a Automação (n8n). O CRM **só guarda e expõe**; nenhuma regra de
+classificação roda no CRM. Os dois endpoints mudam **só por acréscimo**: nenhum campo existente
+muda de nome, tipo ou ordem (`internal-v1-snapshot.json` ganhou apenas
+`EtapaCatalogoResposta.descricao`).
+
+| Contrato | Mudança |
+|---|---|
+| `GET /internal/v1/automation-config` | Dois itens novos em `parametros[]`, no formato das outras chaves. `valor` é sempre string. |
+| `GET /internal/v1/etapas` | Campo novo `descricao` no fim de cada objeto, depois de `resultado`. Etapa sem descrição devolve `null` explícito. |
+
+| Chave | `tipo` | Valor inicial | Faixa | Uso pela Automação |
+|---|---|---|---|---|
+| `funil.classificacao.habilitada` | `BOOLEAN` | `"false"` | — | Liga a classificação. Compare com `"true"`. |
+| `funil.classificacao.inatividade_minutos` | `INT` | `"5"` | 1 a 1440, `unidade` `minutos` | Inatividade do cliente antes de classificar. |
+
+As chaves nascem pela V135 com `ON CONFLICT (chave) DO NOTHING`; a descrição nasce pela V136 com
+todas as etapas em `NULL`. **Depois do deploy nada muda em nenhuma instância até alguém ligar a chave.**
+
+Onde a gestão edita: **Automação → aba Geral → card "Classificação do funil"** (no layout v2,
+`gestao_layout_v2`: Automação → Assistente de IA → Parâmetros), logo abaixo de "Recursos de IA" e
+acima de "Parâmetros avançados": toggle, tempo de inatividade e "Quando usar cada etapa". Capturas
+em `docs/automacao/capturas/` (`classificacao-do-funil-desligada.png`,
+`classificacao-do-funil-ligada.png`, `aba-geral-com-classificacao.png`). A chave e o tempo exigem `automacao.editar_parametros`;
+a descrição da etapa usa o `PUT /api/v1/etapas/{id}` que já existia, restrito a `GESTOR` e
+`ADMINISTRADOR`. Sem tela também dá para ligar por API:
+`PUT /api/v1/automacao/config/funil.classificacao.habilitada` com `{"valor":"true"}`.
+
+Regras da descrição: até 1.000 caracteres depois de remover espaços das pontas; vazio ou só
+espaços grava `NULL`; `descricao` ausente no PUT preserva o valor atual; acima de 1.000 é recusado
+com 400 Problem Details. O banco repete a regra num `CHECK`.
+
+Checklist do n8n para esta etapa:
+
+- [ ] Ler `funil.classificacao.habilitada` e só classificar com `"true"`.
+- [ ] Converter `funil.classificacao.inatividade_minutos` de string para inteiro.
+- [ ] Ler `descricao` de `/internal/v1/etapas` tratando `null` como "sem orientação".
+- [ ] Mover o lead pela rota que já existe, `POST /internal/v1/leads/{leadId}/etapa`.
