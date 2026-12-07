@@ -10,12 +10,14 @@ import jakarta.validation.constraints.NotNull;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -154,7 +156,10 @@ class TransferenciaAutomacaoInternalController {
             summary = "Transferir para o próximo humano",
             description = "Seleciona no servidor o primeiro atendente disponível por menor carga, maior tempo desde o último recebimento e id; não aceita destinatário no corpo. O corpo é opcional e aceita apenas `setorId`: restringe o rodízio aos disponíveis daquele setor (setor desligado, inexistente, inativo ou que não recebe da triagem é recusado com 422 e `motivo`); sem corpo ou sem `setorId` o comportamento é o de sempre. Com a chave de atendente vinculado ligada, o vinculado elegível recebe antes do rodízio.",
             responses = {
-                @ApiResponse(responseCode = "200", description = "Atendimento transferido."),
+                @ApiResponse(responseCode = "200", description = "Atendimento transferido.",
+                        content = @Content(schema = @Schema(implementation = ComandosAutomacaoUseCase.TransferenciaResposta.class))),
+                @ApiResponse(responseCode = "202", description = "Só com a chave `ia.distribuicao.fila_aguardando_humano` ligada: ninguém online, o atendimento ficou na fila e será distribuído pelo CRM. Avise o cliente apenas quando `primeiraVez` for `true`.",
+                        content = @Content(schema = @Schema(implementation = ComandosAutomacaoUseCase.AguardandoHumanoResposta.class))),
                 @ApiResponse(responseCode = "400", description = "Idempotency-Key ausente ou inválido."),
                 @ApiResponse(responseCode = "401", description = "X-Synapse-Token ausente ou inválido."),
                 @ApiResponse(responseCode = "404", description = "Atendimento inexistente."),
@@ -162,14 +167,19 @@ class TransferenciaAutomacaoInternalController {
                 @ApiResponse(responseCode = "422", description = "`setorId` informado não pode ser usado; o corpo traz `motivo` (SETORES_DESLIGADOS, SETOR_INEXISTENTE, SETOR_INATIVO ou SETOR_NAO_RECEBE_DA_TRIAGEM).")
             })
     @PostMapping("/{id}/transferir-proximo-humano")
-    ComandosAutomacaoUseCase.TransferenciaResposta transferirProximoHumano(
+    // Object na assinatura: com a interface, o OpenAPI passaria a descrever o 200 de sempre como composicao dela.
+    ResponseEntity<Object> transferirProximoHumano(
             @Parameter(description = "Identificador do atendimento.", required = true) @PathVariable UUID id,
             @Parameter(description = "Chave única da operação; repetições devolvem a mesma resposta.", required = true)
                     @RequestHeader("Idempotency-Key") String chave,
             @RequestBody(required = false) TransferirProximoHumanoRequisicao requisicao) {
         UUID setorId = requisicao == null ? null : requisicao.setorId();
-        return ContextoDeServico.buscarComo(
+        var resposta = ContextoDeServico.buscarComo(
                 "transferir-proximo-humano", () -> comandos.transferirProximoHumano(id, chave, setorId));
+        HttpStatus status = resposta instanceof ComandosAutomacaoUseCase.AguardandoHumanoResposta
+                ? HttpStatus.ACCEPTED
+                : HttpStatus.OK;
+        return ResponseEntity.status(status).<Object>body(resposta);
     }
 
     @Operation(

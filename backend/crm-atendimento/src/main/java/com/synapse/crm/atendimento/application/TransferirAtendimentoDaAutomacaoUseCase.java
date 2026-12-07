@@ -1,5 +1,7 @@
 package com.synapse.crm.atendimento.application;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -7,8 +9,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.synapse.crm.atendimento.application.filahumano.FilaAguardandoHumanoRepositorio;
 import com.synapse.crm.atendimento.domain.atendimento.Atendimento;
 import com.synapse.crm.equipe.application.disponibilidade.ListarAtendentesDisponiveisUseCase;
 import com.synapse.crm.equipe.domain.disponibilidade.AtendenteDisponivelParaIa;
@@ -34,18 +38,24 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
     private final AtendenteParaTransferenciaRepositorio destinos;
     private final TransferirAtendimentoUseCase transferir;
     private final VinculoDoLeadRepositorio vinculos;
+    private final FilaAguardandoHumanoRepositorio fila;
+    private final Clock relogio;
 
     public TransferirAtendimentoDaAutomacaoUseCase(
             ListarAtendentesDisponiveisUseCase listarDisponiveis,
             AtendimentoRepositorio atendimentos,
             AtendenteParaTransferenciaRepositorio destinos,
             TransferirAtendimentoUseCase transferir,
-            VinculoDoLeadRepositorio vinculos) {
+            VinculoDoLeadRepositorio vinculos,
+            FilaAguardandoHumanoRepositorio fila,
+            Clock relogio) {
         this.listarDisponiveis = listarDisponiveis;
         this.atendimentos = atendimentos;
         this.destinos = destinos;
         this.transferir = transferir;
         this.vinculos = vinculos;
+        this.fila = fila;
+        this.relogio = relogio;
     }
 
     @PreAuthorize("hasRole('SERVICO')")
@@ -65,11 +75,65 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
     public Atendimento executarNoSetor(UUID atendimentoId, UUID setorId) {
         atendimentos.bloquearDistribuicaoDaAutomacao();
 
-        AtendenteDisponivelParaIa destino = vinculadoElegivel(atendimentoId)
-                .or(() -> primeiroDoRodizio(setorId))
+        AtendenteDisponivelParaIa destino = escolherDestino(atendimentoId, setorId)
                 .orElseThrow(() -> semDestino(atendimentoId, setorId));
 
         return transferir.executarPelaAutomacao(atendimentoId, destino.usuarioId());
+    }
+
+    /**
+     * O pedido do endpoint: transfere como {@link #executarNoSetor} e, quando ninguem esta online e a chave
+     * {@code ia.distribuicao.fila_aguardando_humano} esta ligada, guarda o atendimento na fila em vez de recusar.
+     * Com a chave desligada o resultado e as recusas sao os de {@link #executarNoSetor}.
+     */
+    @PreAuthorize("hasRole('SERVICO')")
+    @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER)
+    public ResultadoDaDistribuicao executarOuAguardar(UUID atendimentoId, UUID setorId) {
+        atendimentos.bloquearDistribuicaoDaAutomacao();
+
+        Optional<AtendenteDisponivelParaIa> destino = escolherDestino(atendimentoId, setorId);
+        if (destino.isPresent()) {
+            return new ResultadoDaDistribuicao.Transferido(
+                    transferir.executarPelaAutomacao(atendimentoId, destino.get().usuarioId()));
+        }
+        NenhumAtendenteDisponivelException recusa = semDestino(atendimentoId, setorId);
+        if (!podeAguardar(atendimentoId, recusa.motivo())) {
+            throw recusa;
+        }
+        return enfileirar(atendimentoId, setorId);
+    }
+
+    /**
+     * Quem receberia este atendimento agora: o vinculado elegivel e, sem ele, o primeiro do rodizio. Unica escolha
+     * de destino, usada pelo endpoint e pela fila; exige o lock de distribuicao da Automacao.
+     */
+    @PreAuthorize("hasRole('SERVICO')")
+    @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER, propagation = Propagation.MANDATORY)
+    public Optional<AtendenteDisponivelParaIa> escolherDestino(UUID atendimentoId, UUID setorId) {
+        return vinculadoElegivel(atendimentoId).or(() -> primeiroDoRodizio(setorId));
+    }
+
+    /**
+     * So entra na fila quem foi recusado por ninguem estar online; os outros motivos sao configuracao da equipe.
+     * Quem ja esta na fila continua nela mesmo que o motivo do momento seja outro.
+     */
+    private boolean podeAguardar(UUID atendimentoId, MotivoSemAtendente motivo) {
+        return fila.habilitada()
+                && motivo != MotivoSemAtendente.NAO_DETERMINADO
+                && atendimentos.situacaoParaDiagnostico(atendimentoId)
+                        .filter(AtendimentoRepositorio.SituacaoParaDiagnostico::aguardandoNaIa)
+                        .isPresent()
+                && (motivo == MotivoSemAtendente.SEM_ATENDENTE_ONLINE
+                        || fila.entradaAtivaDesde(atendimentoId).isPresent());
+    }
+
+    private ResultadoDaDistribuicao.AguardandoHumano enfileirar(UUID atendimentoId, UUID setorId) {
+        var entrada = fila.entrar(atendimentoId, setorId, Instant.now(relogio));
+        if (entrada.primeiraVez()) {
+            log.info("[FILA_AGUARDANDO_HUMANO] entrou atendimentoId={} setorId={}", atendimentoId, setorId);
+        }
+        return new ResultadoDaDistribuicao.AguardandoHumano(
+                atendimentoId, entrada.aguardandoDesde(), entrada.primeiraVez());
     }
 
     private Optional<AtendenteDisponivelParaIa> vinculadoElegivel(UUID atendimentoId) {
