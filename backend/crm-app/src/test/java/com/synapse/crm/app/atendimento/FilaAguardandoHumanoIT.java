@@ -103,6 +103,9 @@ class FilaAguardandoHumanoIT extends PostgresIT {
                 "SELECT valor FROM configuracao_automacao WHERE chave = ?", String.class, CHAVE_SEQUENCIAL);
         jdbc.update("DELETE FROM fila_aguardando_humano");
         jdbc.update("UPDATE usuario SET status_presenca = 'OFFLINE'");
+        jdbc.update("UPDATE disponibilidade_atendente_ia SET disponivel_para_ia = FALSE");
+        // "Ninguem online" exige alguem no rodizio e offline; sem este, o motivo depende do que outro IT deixou no banco.
+        atendente("base", "OFFLINE", null);
         configurar(CHAVE_SEQUENCIAL, false);
         ligarVinculado(false);
         ligarSetores(false);
