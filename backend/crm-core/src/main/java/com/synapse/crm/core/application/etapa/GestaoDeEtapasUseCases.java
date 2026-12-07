@@ -36,10 +36,10 @@ public class GestaoDeEtapasUseCases {
     @PreAuthorize(SO_GESTOR)
     @Transactional
     public EtapaAtendimento criar(
-            String nome, short ordem, String corVisual, ResultadoEtapa resultado) {
+            String nome, short ordem, String corVisual, ResultadoEtapa resultado, String descricao) {
         ResultadoEtapa resultadoEfetivo =
                 resultado == null ? ResultadoEtapa.EM_ANDAMENTO : resultado;
-        return etapas.salvar(EtapaAtendimento.nova(nome, ordem, corVisual, resultadoEfetivo));
+        return etapas.salvar(EtapaAtendimento.nova(nome, ordem, corVisual, resultadoEfetivo, descricao));
     }
 
     @PreAuthorize(SO_GESTOR)
@@ -49,9 +49,10 @@ public class GestaoDeEtapasUseCases {
             String nome,
             short ordem,
             String corVisual,
-            ResultadoEtapa resultado) {
+            ResultadoEtapa resultado,
+            String descricao) {
         return etapas.porId(id)
-                .map(existente -> etapas.salvar(existente.com(nome, ordem, corVisual, resultado)));
+                .map(existente -> etapas.salvar(existente.com(nome, ordem, corVisual, resultado, descricao)));
     }
 
     @PreAuthorize(SO_GESTOR)

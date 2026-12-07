@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.synapse.crm.core.application.etapa.GestaoDeEtapasUseCases;
+import com.synapse.crm.core.domain.etapa.DescricaoDeEtapaInvalidaException;
 import com.synapse.crm.core.domain.etapa.EtapaAtendimento;
 import com.synapse.crm.core.domain.etapa.ResultadoEtapa;
 
@@ -70,7 +71,8 @@ class EtapaController {
                         requisicao.nome(),
                         requisicao.ordem(),
                         requisicao.corVisual(),
-                        requisicao.resultado()));
+                        requisicao.resultado(),
+                        requisicao.descricao()));
     }
 
     @Operation(
@@ -90,7 +92,8 @@ class EtapaController {
                         requisicao.nome(),
                         requisicao.ordem(),
                         requisicao.corVisual(),
-                        requisicao.resultado())
+                        requisicao.resultado(),
+                        requisicao.descricao())
                 .map(EtapaResposta::de)
                 .orElseThrow(
                         () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Etapa nao encontrada"));
@@ -120,6 +123,14 @@ class EtapaController {
         return problema;
     }
 
+    /** Mesmo status do {@code @Size} da requisicao: entrada invalida e 400 com Problem Details. */
+    @ExceptionHandler(DescricaoDeEtapaInvalidaException.class)
+    ProblemDetail aoRecusarDescricao(DescricaoDeEtapaInvalidaException erro) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, erro.getMessage());
+        problema.setTitle("Descricao de etapa invalida");
+        return problema;
+    }
+
     record EtapaRequisicao(
             @Schema(description = "Nome exibido no funil.", example = "Em negociação", requiredMode = Schema.RequiredMode.REQUIRED)
                     @NotBlank @Size(max = 80) String nome,
@@ -131,13 +142,20 @@ class EtapaController {
                             description = "Resultado comercial; ausente cria etapa em andamento e preserva o valor na edição.",
                             example = "GANHO",
                             requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-                    ResultadoEtapa resultado) {}
+                    ResultadoEtapa resultado,
+            @Schema(
+                            description = "Quando usar esta etapa, lido pela Automação. Até 1.000 caracteres sem os espaços "
+                                    + "das pontas; vazio limpa; ausente preserva o valor na edição.",
+                            example = "Cliente pediu orçamento e enviou as medidas.",
+                            maxLength = EtapaAtendimento.DESCRICAO_MAXIMO,
+                            requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+                    String descricao) {}
 
     record EtapaResposta(
-            UUID id, String nome, short ordem, String corVisual, ResultadoEtapa resultado) {
+            UUID id, String nome, short ordem, String corVisual, ResultadoEtapa resultado, String descricao) {
         static EtapaResposta de(EtapaAtendimento etapa) {
             return new EtapaResposta(
-                    etapa.id(), etapa.nome(), etapa.ordem(), etapa.corVisual(), etapa.resultado());
+                    etapa.id(), etapa.nome(), etapa.ordem(), etapa.corVisual(), etapa.resultado(), etapa.descricao());
         }
     }
 }

@@ -9,6 +9,8 @@ import { useAtualizarParametroAutomacao } from "@/lib/automacao/use-automacao";
 import type { ParametroAutomacao } from "@/lib/automacao/types";
 import { useTextos } from "@/lib/config/textos-provider";
 
+import { DescricoesDasEtapas } from "./descricoes-das-etapas";
+
 export const CHAVE_CLASSIFICACAO_HABILITADA = "funil.classificacao.habilitada";
 export const CHAVE_CLASSIFICACAO_INATIVIDADE = "funil.classificacao.inatividade_minutos";
 /** Editadas neste card; ficam fora dos "Parâmetros avançados" para não existirem em dois lugares. */
@@ -52,6 +54,7 @@ export function ClassificacaoDoFunil({ parametros, podeEditar }: ClassificacaoDo
       </div>
       {atualizar.isError && <p role="alert" className="mt-1.5 text-xs text-destructive">{textos.erroSalvar}</p>}
       <TempoDeInatividade key={inatividade.valor} parametro={inatividade} habilitado={ligada && podeEditar} />
+      <DescricoesDasEtapas />
     </section>
   );
 }

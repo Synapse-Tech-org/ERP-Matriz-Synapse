@@ -21,6 +21,8 @@ const TEXTOS = {
 };
 
 vi.mock("@/lib/config/textos-provider", () => ({ useTextos: () => TEXTOS }));
+// A lista de etapas tem teste próprio (descricoes-das-etapas.test.tsx) e precisa de QueryClient.
+vi.mock("./descricoes-das-etapas", () => ({ DescricoesDasEtapas: () => null }));
 vi.mock("@/lib/automacao/use-automacao", () => ({
   useAtualizarParametroAutomacao: () => ({ mutate: atualizarParametro, isPending: false, isError: false }),
 }));
