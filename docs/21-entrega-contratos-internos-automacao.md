@@ -466,3 +466,54 @@ Checklist do n8n para esta etapa:
 - [ ] Converter `funil.classificacao.inatividade_minutos` de string para inteiro.
 - [ ] Ler `descricao` de `/internal/v1/etapas` tratando `null` como "sem orientação".
 - [ ] Mover o lead pela rota que já existe, `POST /internal/v1/leads/{leadId}/etapa`.
+
+## 11. E238 — fila "aguardando humano" na distribuição (07/12/2026)
+
+Chave `ia.distribuicao.fila_aguardando_humano` (`BOOLEAN`, valor inicial `"false"`, V137), lida em
+`GET /internal/v1/automation-config` como as outras `ia.distribuicao.*`. **Com a chave desligada o endpoint
+responde exatamente como antes.**
+
+Com a chave ligada, `POST /internal/v1/atendimentos/{id}/transferir-proximo-humano` passa a ter um terceiro
+resultado, só para o motivo `SEM_ATENDENTE_ONLINE` em atendimento `EM_IA` sem atendente:
+
+| Situação | Chave desligada | Chave ligada |
+|---|---|---|
+| Há atendente elegível | `200` | `200`, igual |
+| Ninguém online | `409` com `motivo=SEM_ATENDENTE_ONLINE` | `202` e o atendimento entra na fila |
+| Outros motivos, atendimento com atendente ou finalizado, `setorId` inválido | `409` / `422` | iguais |
+
+```json
+{
+  "resultado": "AGUARDANDO_HUMANO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "aguardandoDesde": "2026-12-07T01:14:09.512Z",
+  "primeiraVez": true
+}
+```
+
+- `primeiraVez=true` só na chamada que colocou o atendimento na fila. **Envie a mensagem ao cliente apenas
+  nesse caso.**
+- Nova chamada para quem já está na fila devolve `202`, `primeiraVez=false` e o mesmo `aguardandoDesde`. Não
+  duplica nem perde a posição; um `setorId` diferente substitui o setor guardado. Isso vale mesmo que, naquele
+  momento, o motivo seja outro.
+- **Use uma `Idempotency-Key` nova a cada tentativa.** O `202` fica gravado na chave: repetir a mesma chave
+  devolve a resposta original, inclusive `primeiraVez=true`, sem reavaliar nada. O `409` continua não ficando
+  gravado.
+- O CRM distribui sozinho: em ordem de entrada, no setor pedido, pelo mesmo caminho do endpoint (atendente
+  vinculado elegível e depois rodízio), quando um atendente fica online e também a cada
+  `synapse.atendimento.fila-aguardando-humano.intervalo-ms` (padrão 15000). Cada rodada processa no máximo
+  `synapse.atendimento.fila-aguardando-humano.limite-por-rodada` itens (padrão 50). Não há limite por
+  atendente.
+- O CRM não envia mensagem ao cliente nem lembrete. Atendimento finalizado ou assumido por alguém sai da fila.
+- Log no backend: `[FILA_AGUARDANDO_HUMANO]`, só com identificadores e tempo de espera.
+- Desligar a chave para a distribuição e não apaga a fila: quem ainda estiver esperando, sem atendente, volta
+  a ser distribuído se ela for religada.
+
+Checklist do n8n **antes** de ligar a chave:
+
+- [ ] Tratar `202` como sucesso, sem repetir a chamada como se fosse erro.
+- [ ] Mandar a mensagem ao cliente só com `primeiraVez=true`.
+- [ ] Gerar `Idempotency-Key` nova por tentativa (não uma fixa por atendimento).
+- [ ] Remover o lembrete provisório e o plantão criados para o `409` de ninguém online.
+- [ ] Rever o fluxo de `ia.distribuicao.fora_expediente`: com a fila ligada, "ninguém online" deixa de chegar
+  como falha, então o que o workflow fazia na falha não dispara mais.

@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -109,24 +110,38 @@ public class ComandosAutomacaoUseCase {
 
     @PreAuthorize("hasRole('SERVICO')")
     @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER)
-    public TransferenciaResposta transferirProximoHumano(UUID atendimentoId, String chave) {
+    public ProximoHumanoResposta transferirProximoHumano(UUID atendimentoId, String chave) {
         return transferirProximoHumano(atendimentoId, chave, null);
     }
 
     /**
      * Mesmo comando, com o setor opcional (D3a). O setor entra na impressao digital da requisicao: reutilizar a chave
      * com outro setor e conflito, nao replay. Sem setor, a impressao digital e a de sempre (vazia).
+     *
+     * <p>Entrar na fila "aguardando humano" e um desfecho concluido: fica gravado na chave como a transferencia, e o
+     * retry devolve a mesma resposta. As recusas (409) continuam desfazendo a reserva junto com a transacao.
      */
     @PreAuthorize("hasRole('SERVICO')")
     @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER)
-    public TransferenciaResposta transferirProximoHumano(UUID atendimentoId, String chave, UUID setorId) {
+    public ProximoHumanoResposta transferirProximoHumano(UUID atendimentoId, String chave, UUID setorId) {
         return executar(
                 chave,
                 "TRANSFERIR_PROXIMO_HUMANO",
                 atendimentoId,
                 setorId == null ? "" : "setor=" + setorId,
-                TransferenciaResposta.class,
-                () -> TransferenciaResposta.de(transferir.executarNoSetor(atendimentoId, setorId)));
+                this::lerRespostaDoProximoHumano,
+                () -> {},
+                () -> ProximoHumanoResposta.de(transferir.executarOuAguardar(atendimentoId, setorId)));
+    }
+
+    private ProximoHumanoResposta lerRespostaDoProximoHumano(String gravada) {
+        try {
+            return json.readTree(gravada).has("resultado")
+                    ? desserializar(gravada, AguardandoHumanoResposta.class)
+                    : desserializar(gravada, TransferenciaResposta.class);
+        } catch (JsonProcessingException erro) {
+            throw new IllegalStateException("resposta idempotente ilegivel", erro);
+        }
     }
 
     @PreAuthorize("hasRole('SERVICO')")
@@ -235,11 +250,29 @@ public class ComandosAutomacaoUseCase {
             Class<T> tipoResposta,
             Runnable validarAntesDaReserva,
             Supplier<T> efeito) {
+        return executar(
+                chave,
+                operacao,
+                atendimentoId,
+                requisicao,
+                (Function<String, T>) gravada -> desserializar(gravada, tipoResposta),
+                validarAntesDaReserva,
+                efeito);
+    }
+
+    private <T> T executar(
+            String chave,
+            String operacao,
+            UUID atendimentoId,
+            String requisicao,
+            Function<String, T> lerResposta,
+            Runnable validarAntesDaReserva,
+            Supplier<T> efeito) {
         exigirChave(chave);
         String hash = hash(operacao + "\n" + atendimentoId + "\n" + requisicao);
         var existente = idempotencia.buscar(chave);
         if (existente.isPresent()) {
-            return resolverReserva(existente.get(), chave, operacao, atendimentoId, hash, tipoResposta);
+            return resolverReserva(existente.get(), chave, operacao, atendimentoId, hash, lerResposta);
         }
 
         // A tabela de idempotencia referencia atendimento por FK. Validar antes da reserva evita
@@ -253,14 +286,14 @@ public class ComandosAutomacaoUseCase {
         } catch (RuntimeException erro) {
             var corrida = idempotencia.buscar(chave);
             if (corrida.isPresent()) {
-                return resolverReserva(corrida.get(), chave, operacao, atendimentoId, hash, tipoResposta);
+                return resolverReserva(corrida.get(), chave, operacao, atendimentoId, hash, lerResposta);
             }
             throw erro;
         }
         IdempotenciaDeComandoAutomacao.Reserva reserva = idempotencia.reservar(
                 chave, operacao, atendimentoId, hash);
         if (!reserva.nova()) {
-            return resolverReserva(reserva, chave, operacao, atendimentoId, hash, tipoResposta);
+            return resolverReserva(reserva, chave, operacao, atendimentoId, hash, lerResposta);
         }
 
         T resultado = efeito.get();
@@ -274,7 +307,7 @@ public class ComandosAutomacaoUseCase {
             String operacao,
             UUID atendimentoId,
             String hash,
-            Class<T> tipoResposta) {
+            Function<String, T> lerResposta) {
         if (!reserva.operacao().equals(operacao)
                 || !reserva.atendimentoId().equals(atendimentoId)
                 || !reserva.hashDaRequisicao().equals(hash)) {
@@ -283,7 +316,7 @@ public class ComandosAutomacaoUseCase {
         if (reserva.respostaJson() == null) {
             throw new IllegalStateException("reserva de Idempotency-Key sem resposta concluida");
         }
-        return desserializar(reserva.respostaJson(), tipoResposta);
+        return lerResposta.apply(reserva.respostaJson());
     }
 
     private static void exigirChave(String chave) {
@@ -333,11 +366,35 @@ public class ComandosAutomacaoUseCase {
         }
     }
 
-    public record TransferenciaResposta(UUID atendimentoId, UUID atendenteId, String status) {
+    public record TransferenciaResposta(UUID atendimentoId, UUID atendenteId, String status)
+            implements ProximoHumanoResposta {
         static TransferenciaResposta de(Atendimento atendimento) {
             return new TransferenciaResposta(
                     atendimento.id(), atendimento.atendenteId(), atendimento.status().name());
         }
+    }
+
+    /** Corpo do "proximo humano": transferido (200) ou guardado na fila (202). */
+    public sealed interface ProximoHumanoResposta permits TransferenciaResposta, AguardandoHumanoResposta {
+
+        private static ProximoHumanoResposta de(ResultadoDaDistribuicao resultado) {
+            return switch (resultado) {
+                case ResultadoDaDistribuicao.Transferido transferido ->
+                        TransferenciaResposta.de(transferido.atendimento());
+                case ResultadoDaDistribuicao.AguardandoHumano espera -> new AguardandoHumanoResposta(
+                        AguardandoHumanoResposta.AGUARDANDO_HUMANO,
+                        espera.atendimentoId(),
+                        espera.aguardandoDesde(),
+                        espera.primeiraVez());
+            };
+        }
+    }
+
+    /** @param primeiraVez a Automacao avisa o cliente so quando {@code true} */
+    public record AguardandoHumanoResposta(
+            String resultado, UUID atendimentoId, Instant aguardandoDesde, boolean primeiraVez)
+            implements ProximoHumanoResposta {
+        static final String AGUARDANDO_HUMANO = "AGUARDANDO_HUMANO";
     }
 
     /** Resumo sem historico ou dados de contato, suficiente para o workflow confirmar a transicao. */

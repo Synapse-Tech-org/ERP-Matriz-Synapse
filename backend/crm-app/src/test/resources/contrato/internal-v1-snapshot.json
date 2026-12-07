@@ -659,6 +659,15 @@
               }
             }
           },
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AguardandoHumanoResposta"
+                }
+              }
+            }
+          },
           "400" : { },
           "401" : { },
           "403" : { },
@@ -1626,6 +1635,25 @@
     }
   },
   "schemas" : {
+    "AguardandoHumanoResposta" : {
+      "properties" : {
+        "aguardandoDesde" : {
+          "format" : "date-time",
+          "type" : "string"
+        },
+        "atendimentoId" : {
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "primeiraVez" : {
+          "type" : "boolean"
+        },
+        "resultado" : {
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
     "AniversariantesResposta" : {
       "properties" : {
         "habilitado" : {

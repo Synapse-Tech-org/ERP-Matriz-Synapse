@@ -41,7 +41,13 @@ public interface AtendimentoRepositorio {
      */
     Optional<SituacaoParaDiagnostico> situacaoParaDiagnostico(UUID atendimentoId);
 
-    record SituacaoParaDiagnostico(String status, boolean comAtendente, boolean leadComResponsavel) {}
+    record SituacaoParaDiagnostico(String status, boolean comAtendente, boolean leadComResponsavel) {
+
+        /** Ainda na IA e sem dono: a unica situacao em que a fila "aguardando humano" vale. */
+        public boolean aguardandoNaIa() {
+            return "EM_IA".equals(status) && !comAtendente;
+        }
+    }
 
     /**
      * Atendimentos em atendimento humano que o contexto RLS do usuario atual alcanca.

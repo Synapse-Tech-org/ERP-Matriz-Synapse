@@ -61,6 +61,12 @@ public interface PainelDeAtendimentosRepositorio {
         throw new UnsupportedOperationException("filtro de atendente não implementado");
     }
 
+    /** Os leads com atendimento esperando na fila "aguardando humano", paginados como {@link #listarPaginado}. */
+    default List<CartaoAtendimento> listarAguardandoHumano(UUID usuarioId, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite) {
+        throw new UnsupportedOperationException("filtro aguardando humano não implementado");
+    }
+
     /**
      * Quantos cartoes {@link #listar} devolveria para a mesma visao — os badges das abas (E17b §Bloco
      * 6). Mesma assinatura, mesma decisao de "meu" vs. "de todos" por visao; o adaptador reaproveita

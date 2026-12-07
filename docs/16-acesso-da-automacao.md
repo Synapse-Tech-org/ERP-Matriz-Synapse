@@ -143,6 +143,9 @@ no CRUD administrativo, sem deploy; a Estrutural permanece em `false` por padrã
 O rodízio permanece estrito a atendimentos `EM_IA`; ele nunca reembaralha uma
 conversa que já está com humano. Ambas as ações registram
 `AUTOMACAO` na timeline e auditoria, sem usuário técnico ou UUID fictício.
+Com a chave `ia.distribuicao.fila_aguardando_humano` ligada (nasce desligada) e ninguém online, o rodízio
+responde `202` e o CRM distribui depois; o corpo e o uso de `primeiraVez` estão em
+`docs/21-entrega-contratos-internos-automacao.md`, seção 11.
 
 Para encerrar um único atendimento, use `POST /internal/v1/atendimentos/{id}/finalizar` sem corpo.
 O CRM marca o atendimento e o lead como `FINALIZADO`, prepara a avaliação individual já prevista
