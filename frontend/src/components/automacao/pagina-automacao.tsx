@@ -220,14 +220,22 @@ function normalizarAba(valor: string | null, visualV2: boolean): AbaAutomacaoV2 
   return "geral";
 }
 
+const CHAVE_FILA_AGUARDANDO_HUMANO = "ia.distribuicao.fila_aguardando_humano";
+
 function RegrasDeComportamento({ parametros, podeEditar }: {
   parametros: ParametroAutomacao[];
   podeEditar: boolean;
 }) {
-  const regras = [
+  const textos = useTextos().automacao;
+  const filaDeEspera = parametros.some((p) => p.chave === CHAVE_FILA_AGUARDANDO_HUMANO)
+    ? [{ chave: CHAVE_FILA_AGUARDANDO_HUMANO, quando: textos.filaAguardandoHumano.quando,
+        acao: textos.filaAguardandoHumano.titulo, ajuda: textos.filaAguardandoHumano.ajuda }]
+    : [];
+  const regras: { chave: string; quando: string; acao: string; ajuda?: string }[] = [
     { chave: "ia.transferir_apos_mensagens", quando: "A conversa atinge o limite de mensagens", acao: "Sugerir transferência para um atendente" },
     { chave: "ia.distribuicao.perguntar_preferencia", quando: "Antes de transferir", acao: "Perguntar por preferência de atendente" },
     { chave: "ia.distribuicao.atendente_vinculado", quando: "O contato já tem um atendente vinculado", acao: "Priorizar o atendente vinculado, se estiver disponível" },
+    ...filaDeEspera,
   ];
   const disponiveis = regras.flatMap((regra) => {
     const parametro = parametros.find((p) => p.chave === regra.chave);
@@ -247,11 +255,12 @@ function RegrasDeComportamento({ parametros, podeEditar }: {
       </div>
       <fieldset disabled={!podeEditar} className={estilos.comportamento}>
         <legend className="sr-only">Regras de comportamento</legend>
-        {disponiveis.map(({ chave, quando, acao, parametro }) => (
+        {disponiveis.map(({ chave, quando, acao, ajuda, parametro }) => (
           <div className={estilos.comportamentoLinha} key={chave}>
             <span>{quando}</span>
             <span aria-hidden>→</span>
             <div><strong>{acao}</strong>
+              {ajuda && <p className="mt-1 text-xs text-muted-foreground">{ajuda}</p>}
               <LinhaParametro key={parametro.valor} parametro={parametro} editavel={podeEditar} textosOcultos />
             </div>
           </div>
@@ -276,6 +285,7 @@ function GeralAutomacao({ textos, visualV2 = false }: { textos: Textos; visualV2
   const parametrosAvancados = parametros.data?.filter((p) => !p.chave.startsWith("clinica.") && !pertenceAsConfiguracoesGerais(p.chave) && !CHAVES_CLASSIFICACAO_DO_FUNIL.includes(p.chave) && (!visualV2 || ![
     "automacao.habilitada", "automacao.saudacao", "ia.distribuicao.por_botoes", "ia.preenchimento_automatico",
     "ia.transferir_apos_mensagens", "ia.distribuicao.perguntar_preferencia", "ia.distribuicao.atendente_vinculado",
+    CHAVE_FILA_AGUARDANDO_HUMANO,
   ].includes(p.chave)));
 
   return (
