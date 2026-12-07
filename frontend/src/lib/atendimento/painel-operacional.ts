@@ -7,7 +7,7 @@ import { useAuthStore } from "@/lib/auth/auth-store";
 import { useMinhasPermissoes } from "@/lib/gestao/use-gestao";
 
 export type FilaOperacional = "EM_ABERTO" | "NOVAS" | "ATIVOS" | "PENDENTES" | "SEM_RESPOSTA" | "FINALIZADOS" | "POTENCIAIS";
-export type SinalOperacional = "TODOS" | "NOVAS" | "SEM_RESPOSTA";
+export type SinalOperacional = "TODOS" | "NOVAS" | "SEM_RESPOSTA" | "AGUARDANDO_HUMANO";
 export interface FiltroOperacional {
   recorte?: FilaOperacional;
   atendenteId?: string;
@@ -39,8 +39,15 @@ export interface ConversaOperacional {
   canalTipo?: string | null;
   /** Campo aditivo; ausente em respostas antigas equivale a não mostrar a marca. */
   convitePendente?: boolean;
+  /** Desde quando espera na fila "aguardando humano"; ausente fora dela ou com a chave desligada. */
+  aguardandoHumanoDesde?: string | null;
 }
-interface PaginaOperacional { itens: ConversaOperacional[]; proximoCursor: string | null }
+interface PaginaOperacional {
+  itens: ConversaOperacional[];
+  proximoCursor: string | null;
+  /** Presente e verdadeiro só com a fila "aguardando humano" ligada na instância. */
+  filaAguardandoHumano?: boolean;
+}
 /** Estado mínimo consumido pela lista; não inventa variantes do resultado discriminado do Query. */
 export type ConsultaFilaOperacional = Pick<ReturnType<typeof useFilaOperacional>,
   "data" | "isLoading" | "isError" | "refetch" | "hasNextPage" | "isFetchingNextPage" | "fetchNextPage">;
