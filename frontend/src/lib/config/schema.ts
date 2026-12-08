@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cores } from "./cores-de-destaque";
 import { DarwinTextosSchema } from "./schema-darwin";
 
 import { CampanhasTextosSchema } from "./schema-campanhas";
@@ -107,6 +108,9 @@ const TemaBaseSchema = z.object({
   sombraPrimaria: z.string(),
 
   logoUrl: z.string().nullable(),
+
+  // Não é cor nem vira variável CSS: nome da cor de destaque de quem ainda não escolheu uma (E240).
+  corDestaquePadrao: z.enum(cores).optional(),
 });
 
 export const TemaSchema = TemaBaseSchema.transform((tema) => ({

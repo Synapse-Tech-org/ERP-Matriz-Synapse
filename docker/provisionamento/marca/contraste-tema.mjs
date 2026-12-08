@@ -7,6 +7,12 @@
 /** Chaves que o tema da Disbrel pode ter além das do tema.json padrão. */
 export const CHAVES_OPCIONAIS_ALEM_DO_PADRAO = ["sidebarTextoForte", "mensagemFalhaTexto"];
 
+/** Cores de destaque da interface. Repete `frontend/src/lib/config/cores-de-destaque.ts` (um teste compara). */
+export const CORES_DE_DESTAQUE = ["azul", "indigo", "petroleo", "verde", "ambar", "vermelho"];
+
+/** Chaves opcionais que NÃO são cor: cada uma só aceita um dos valores listados. */
+export const CHAVES_OPCIONAIS_COM_VALOR_FIXO = { corDestaquePadrao: CORES_DE_DESTAQUE };
+
 /** Valor que o frontend usa quando o tema não traz `sidebarTextoForte` (comportamento histórico). */
 export const SIDEBAR_TEXTO_FORTE_PADRAO = "#FFFFFF";
 
@@ -180,7 +186,11 @@ export function validarEstrutura(tema, padrao) {
   if (tema === null || typeof tema !== "object" || Array.isArray(tema)) {
     return ["o tema deve ser um objeto JSON"];
   }
-  const esperadas = new Set([...Object.keys(padrao), ...CHAVES_OPCIONAIS_ALEM_DO_PADRAO]);
+  const esperadas = new Set([
+    ...Object.keys(padrao),
+    ...CHAVES_OPCIONAIS_ALEM_DO_PADRAO,
+    ...Object.keys(CHAVES_OPCIONAIS_COM_VALOR_FIXO),
+  ]);
   for (const chave of Object.keys(padrao)) {
     if (!(chave in tema)) problemas.push(`chave ausente: ${chave}`);
   }
@@ -198,6 +208,11 @@ export function validarEstrutura(tema, padrao) {
   }
   for (const chave of CHAVES_OPCIONAIS_ALEM_DO_PADRAO) {
     if (chave in tema && !parseCor(tema[chave])) problemas.push(`${chave}: "${tema[chave]}" não é uma cor`);
+  }
+  for (const [chave, aceitos] of Object.entries(CHAVES_OPCIONAIS_COM_VALOR_FIXO)) {
+    if (chave in tema && !aceitos.includes(tema[chave])) {
+      problemas.push(`${chave}: "${tema[chave]}" não é um dos valores aceitos (${aceitos.join(", ")})`);
+    }
   }
   return problemas;
 }

@@ -255,3 +255,20 @@ describe("TemaSchema", () => {
     expect(() => TemaSchema.parse(tema)).toThrow();
   });
 });
+
+describe("TemaSchema — corDestaquePadrao (E240)", () => {
+  const padrao = () => carregarJson("../backend/crm-app/src/main/resources/tema.json");
+
+  it("aceita o tema sem o token, e o padrão do classpath continua sem ele", () => {
+    expect(padrao()).not.toHaveProperty("corDestaquePadrao");
+    expect(TemaSchema.parse(padrao()).corDestaquePadrao).toBeUndefined();
+  });
+
+  it.each(["azul", "indigo", "petroleo", "verde", "ambar", "vermelho"])("aceita %s", (cor) => {
+    expect(TemaSchema.parse({ ...padrao(), corDestaquePadrao: cor }).corDestaquePadrao).toBe(cor);
+  });
+
+  it.each(["roxo", "Vermelho", "#8E0000", "", null])("recusa %j", (valor) => {
+    expect(TemaSchema.safeParse({ ...padrao(), corDestaquePadrao: valor }).success).toBe(false);
+  });
+});

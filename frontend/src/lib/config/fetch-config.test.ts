@@ -55,6 +55,14 @@ describe("configuração raiz tolerante a versões desalinhadas", () => {
     );
   });
 
+  it("não transforma corDestaquePadrao em variável CSS: é o nome de uma preferência, não uma cor", () => {
+    const base = carregarJson("tema.json");
+    const comToken = temaParaCssVariaveis(TemaSchema.parse({ ...base, corDestaquePadrao: "vermelho" }));
+
+    expect(comToken).toBe(temaParaCssVariaveis(TemaSchema.parse(base)));
+    expect(comToken).not.toContain("cor-destaque-padrao");
+  });
+
   it("buscarTextos aceita o catálogo anterior às E158 e E159", async () => {
     const catalogo = carregarJson("textos.json");
     const atendimentos = catalogo.atendimentos as Record<string, unknown>;

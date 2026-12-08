@@ -7,6 +7,8 @@ export interface LinhaDeContraste extends ParDeContraste {
 }
 export type Tema = Record<string, string | null>;
 export const CHAVES_OPCIONAIS_ALEM_DO_PADRAO: string[];
+export const CORES_DE_DESTAQUE: string[];
+export const CHAVES_OPCIONAIS_COM_VALOR_FIXO: Record<string, string[]>;
 export const SIDEBAR_TEXTO_FORTE_PADRAO: string;
 export const PARES: ParDeContraste[];
 export function parseCor(texto: unknown): Cor | null;
