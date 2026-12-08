@@ -6,10 +6,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   CHAVES_OPCIONAIS_ALEM_DO_PADRAO,
+  CORES_DE_DESTAQUE,
   calcularContraste,
   distanciaPrimarioErro,
   validarTema,
 } from "../../../../docker/provisionamento/marca/contraste-tema.mjs";
+import { cores } from "./cores-de-destaque";
 import { temaParaCssVariaveis } from "./fetch-config";
 import { TemaSchema } from "./schema";
 
@@ -137,5 +139,38 @@ describe("a validação de tema reprova de verdade (a proteção que não pode s
     const linhas = calcularContraste({ ...base, textoForte: "#000000", fundoSuperficie: "#FFFFFF" });
     expect(linhas.find((l) => l.id === "C1")!.razao).toBeCloseTo(21, 5);
     expect(linhas.find((l) => l.id === "P3")!.razao).toBeCloseTo(12.74, 2);
+  });
+});
+
+describe("tema C da Disbrel (E240): o vermelho aplicado hoje, com a cor de destaque padrão", () => {
+  const C = carregar("docker/provisionamento/instancias/disbrel/tema-c-vermelho-8e0000.json");
+
+  it("é aceito pelo schema do frontend e pela validação do script, com os 30 pares aprovados", () => {
+    expect(TemaSchema.parse(C).corDestaquePadrao).toBe("vermelho");
+    expect(validarTema(C, PADRAO)).toEqual([]);
+    expect(calcularContraste(C).filter((linha) => linha.ok)).toHaveLength(30);
+  });
+
+  it("usa #8E0000 como primária e #4A0000 na sidebar", () => {
+    expect(C.corPrimaria).toBe("#8E0000");
+    expect(C.fundoSidebar).toBe("#4A0000");
+  });
+
+  it("sem o token o tema continua válido", () => {
+    expect(validarTema(sem(C, "corDestaquePadrao"), PADRAO)).toEqual([]);
+  });
+
+  it.each(["roxo", "Vermelho", "#8E0000", ""])("o script reprova corDestaquePadrao %j", (valor) => {
+    expect(validarTema({ ...C, corDestaquePadrao: valor }, PADRAO)).toEqual([
+      `corDestaquePadrao: "${valor}" não é um dos valores aceitos (azul, indigo, petroleo, verde, ambar, vermelho)`,
+    ]);
+  });
+
+  it("o script e o frontend aceitam exatamente a mesma lista de cores", () => {
+    expect(CORES_DE_DESTAQUE).toEqual([...cores]);
+  });
+
+  it("o tema.json padrão (Estrutural) não ganhou o token", () => {
+    expect(PADRAO).not.toHaveProperty("corDestaquePadrao");
   });
 });
