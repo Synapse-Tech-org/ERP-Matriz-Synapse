@@ -234,6 +234,28 @@ synapse:
     # Configuracao da instancia: filhos de outro pais trocam somente esta variavel.
     ddi-padrao: ${TELEFONE_DDI_PADRAO:55}
 
+  # Telefonia, fase 1 (E239): softphone SIP da linha fixa (FS PBX). Tudo opcional: vazio ou invalido, as rotas
+  # /api/v1/telefonia respondem 503 TELEFONIA_NAO_CONFIGURADA e o boot segue normal. O token e segredo: so no
+  # Dokploy, nunca no repositorio. Runbook: docs/telefonia/fase-1-softphone.md.
+  telefonia:
+    fspbx-url-base: ${TELEFONIA_FSPBX_URL_BASE:}
+    fspbx-domain-uuid: ${TELEFONIA_FSPBX_DOMAIN_UUID:}
+    fspbx-token: ${TELEFONIA_FSPBX_TOKEN:}
+    sip-wss-url: ${TELEFONIA_SIP_WSS_URL:}
+    sip-dominio: ${TELEFONIA_SIP_DOMINIO:}
+    ice-servers: ${TELEFONIA_ICE_SERVERS:}
+    sip-dtmf: ${TELEFONIA_SIP_DTMF:RFC2833}
+    discagem-prefixo: ${TELEFONIA_DISCAGEM_PREFIXO:}
+    timeout-conexao: ${TELEFONIA_FSPBX_TIMEOUT_CONEXAO:3s}
+    timeout-consulta: ${TELEFONIA_FSPBX_TIMEOUT_CONSULTA:8s}
+    max-resposta-bytes: 262144
+    max-paginas: 20
+    concorrencia: 4
+    credenciais-por-minuto: 10
+    circuito-minimo: 5
+    circuito-limiar: 50
+    circuito-espera: 30s
+
   openapi:
     title: ${SYNAPSE_OPENAPI_TITLE:Synapse CRM API}
     description: ${SYNAPSE_OPENAPI_DESCRIPTION:API REST da Base PAI do Synapse CRM}

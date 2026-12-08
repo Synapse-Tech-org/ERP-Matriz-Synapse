@@ -31,24 +31,30 @@ public class SerializadorAuditavel {
      * uso {@code @Auditable} sobre uma entidade nova — e revise a lista de campos com cuidado: e
      * exatamente aqui que um segredo deixa de vazar.
      */
-    private static final Map<String, Set<String>> ALLOWLIST = Map.of(
-            "CANCELAMENTO", Set.of("id", "recebidoEm", "repetido"),
-            "LEAD_DARWIN", Set.of("leadId", "origem", "camposAlterados"),
-            "TAG", Set.of("id", "nome", "cor", "icone"),
+    private static final Map<String, Set<String>> ALLOWLIST = Map.ofEntries(
+            Map.entry("CANCELAMENTO", Set.of("id", "recebidoEm", "repetido")),
+            Map.entry("LEAD_DARWIN", Set.of("leadId", "origem", "camposAlterados")),
+            Map.entry("TAG", Set.of("id", "nome", "cor", "icone")),
             // papel/ativo entram na Gestao (docs/47): mudanca de papel e desativacao precisam de antes/depois.
-            "USUARIO", Set.of("id", "nome", "email", "telefone", "cargo", "fotoReferencia", "papel", "ativo", "usuarioTeste"),
+            Map.entry("USUARIO", Set.of("id", "nome", "email", "telefone", "cargo", "fotoReferencia", "papel", "ativo",
+                    "usuarioTeste")),
             // Resumo da gravacao; o antes/depois completo vai atomicamente para permissao_historico.
-            "PERMISSAO", Set.of("papel", "usuarioId", "operacao", "revisaoAnterior", "revisao", "excecoes"),
+            Map.entry("PERMISSAO", Set.of("papel", "usuarioId", "operacao", "revisaoAnterior", "revisao", "excecoes")),
             // Finalizacao em massa: filtros, escopo e resultado. Sem nome de lead, telefone nem mensagem.
-            "FINALIZACAO_EM_MASSA", Set.of("id", "solicitanteId", "atendenteIds", "periodoInicio", "periodoFim", "fuso",
-                    "status", "encontrados", "finalizados", "ignorados", "falhas", "criadaEm", "concluidaEm"),
+            Map.entry("FINALIZACAO_EM_MASSA", Set.of("id", "solicitanteId", "atendenteIds", "periodoInicio",
+                    "periodoFim", "fuso", "status", "encontrados", "finalizados", "ignorados", "falhas", "criadaEm",
+                    "concluidaEm")),
             // Encaminhar do Chat Interno ao cliente (docs/61): so identificadores, tipo e efeito. Nunca o texto
             // da mensagem, o nome do cliente nem o telefone.
-            "CHAT_INTERNO_ENCAMINHAMENTO_CLIENTE", Set.of("id", "usuarioId", "conversaId", "mensagemInternaId",
-                    "atendimentoId", "leadId", "mensagemExternaId", "tipo", "transferiuOLead", "conviteCriado"),
+            Map.entry("CHAT_INTERNO_ENCAMINHAMENTO_CLIENTE", Set.of("id", "usuarioId", "conversaId",
+                    "mensagemInternaId", "atendimentoId", "leadId", "mensagemExternaId", "tipo", "transferiuOLead",
+                    "conviteCriado")),
             // Setores (D2 da Disbrel): estrutura da instancia e quem esta em qual. Sem dado de lead.
-            "SETOR", Set.of("id", "nome", "recebeDaTriagem", "ativo"),
-            "USUARIO_SETOR", Set.of("usuarioId", "setorId"));
+            Map.entry("SETOR", Set.of("id", "nome", "recebeDaTriagem", "ativo")),
+            Map.entry("USUARIO_SETOR", Set.of("usuarioId", "setorId")),
+            // Telefonia (E239): qual ramal ficou com quem. Nunca senha SIP, token da central nem nome do ramal.
+            // O pedido de credencial (SOFTPHONE) audita com capturarDados=false e fica fora desta lista de proposito.
+            Map.entry("RAMAL_DO_USUARIO", Set.of("usuarioId", "extensionUuid", "ramal")));
 
     private final ObjectMapper mapper;
 
