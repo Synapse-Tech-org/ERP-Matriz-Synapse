@@ -32,13 +32,14 @@ import ShellLayout from "./layout";
 /** Todos os valores que `data-cor-destaque` recebeu no <html>, na ordem: pega o "pisca azul". */
 async function coresAplicadas(): Promise<string[]> {
   const valores: string[] = [];
+  const raiz = document.documentElement;
+  const anotar = (cor: string | null | undefined) => { if (cor && valores.at(-1) !== cor) valores.push(cor); };
+  // O valor antigo de cada mutação também conta: uma troca na mesma tarefa não some.
   const observador = new MutationObserver((mudancas) => {
-    for (const mudanca of mudancas) {
-      const atual = (mudanca.target as HTMLElement).dataset.corDestaque;
-      if (atual) valores.push(atual);
-    }
+    for (const mudanca of mudancas) anotar(mudanca.oldValue);
+    anotar(raiz.dataset.corDestaque);
   });
-  observador.observe(document.documentElement, { attributeFilter: ["data-cor-destaque"] });
+  observador.observe(raiz, { attributeFilter: ["data-cor-destaque"], attributeOldValue: true });
   render(await ShellLayout({ children: <div>Conteúdo</div> }));
   await Promise.resolve();
   observador.disconnect();

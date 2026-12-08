@@ -26,16 +26,27 @@ async function preparar(page: Page, tema: Record<string, unknown>, modo: "claro"
     window.localStorage.setItem(chave, valor);
     const vistos: string[] = [];
     Object.assign(window, { coresVistas: vistos });
-    new MutationObserver(() => {
-      const cor = document.documentElement?.getAttribute("data-cor-destaque");
-      if (cor && vistos.at(-1) !== cor) vistos.push(cor);
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-cor-destaque"] });
+    const anotar = (cor: string | null | undefined) => { if (cor && vistos.at(-1) !== cor) vistos.push(cor); };
+    // O valor antigo de cada mutação também conta: uma troca feita e desfeita na mesma tarefa não some.
+    new MutationObserver((mudancas) => {
+      for (const mudanca of mudancas) anotar(mudanca.oldValue);
+      anotar(document.documentElement?.getAttribute("data-cor-destaque"));
+    }).observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["data-cor-destaque"] });
   }, [`synapse:aparencia:${usuarioId}:tema`, modo] as const);
 }
 
 const variavel = (page: Page, nome: string) =>
   page.evaluate((v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim().toLowerCase(), nome);
 const coresVistas = (page: Page) => page.evaluate(() => (window as unknown as { coresVistas: string[] }).coresVistas);
+
+/** Cor computada de um texto `text-primary` do Tailwind, inserido só para a leitura. */
+const corDoTextoPrimario = (page: Page) => page.evaluate(() => {
+  const amostra = document.body.appendChild(document.createElement("span"));
+  amostra.className = "text-primary";
+  const cor = getComputedStyle(amostra).color;
+  amostra.remove();
+  return cor;
+});
 
 // O selo de desenvolvimento do Next não faz parte do produto: fica fora das capturas.
 async function capturar(page: Page, nome: string) {
@@ -53,6 +64,7 @@ async function abrirAparencia(page: Page) {
 
 for (const modo of ["claro", "escuro"] as const) {
   const preenchimento = modo === "claro" ? "#8e0000" : "#d83535";
+  const texto = modo === "claro" ? "rgb(142, 0, 0)" : "rgb(255, 138, 128)";
 
   test(`vermelho do tema na tela de Aparência (${modo})`, async ({ page }) => {
     mkdirSync(resolve(pasta), { recursive: true });
@@ -62,8 +74,14 @@ for (const modo of ["claro", "escuro"] as const) {
     const vermelho = page.getByRole("button", { name: textos.configuracoes.aparencia.cores.vermelho, exact: true });
     await expect(vermelho).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("html")).toHaveAttribute("data-cor-destaque", "vermelho");
+    // --cor-destaque só existe pela regra de destaque: o tema C já tem #8E0000 como primária.
+    expect(await variavel(page, "--cor-destaque")).toBe(preenchimento);
     expect(await variavel(page, "--primary")).toBe(preenchimento);
     expect(await variavel(page, "--primary-texto")).toBe(modo === "claro" ? "" : "#ff8a80");
+    // Texto de verdade: a utilitária do Tailwind e um CSS module (item ativo da navegação).
+    expect(await corDoTextoPrimario(page)).toBe(texto);
+    await expect(page.getByRole("navigation", { name: textos.configuracoes.secoes })
+      .getByRole("button", { name: textos.configuracoes.abaInterface })).toHaveCSS("color", texto);
     expect(await coresVistas(page)).toEqual(["vermelho"]);
     await capturar(page, `aparencia-${modo}`);
   });

@@ -223,6 +223,10 @@ button.indicador:hover { border-color: #c9d6f2; }
   box-shadow: 0 0 0 1px rgb(16 24 40 / 5%), 0 40px 100px -30px rgb(11 19 36 / 55%);
 }
 .formularioUsuario:global([data-slot="dialog-content"]) { width: min(600px, calc(100% - 24px)); max-width: none; max-height: 92dvh; }
+/* O detalhe da pessoa é claro também no modo escuro: o tom de texto do escuro não vale nele. */
+.detalhePessoa:global([data-slot="dialog-content"]) {
+  --primary-texto: initial;
+}
 .formularioUsuario :global([data-slot="dialog-header"]) { position: relative; flex: none; gap: 3px; padding: 24px 74px 18px 24px; border-bottom: 1px solid #f0f1f3; }
 .formularioUsuario :global([data-slot="dialog-title"]), .topoDetalhe :global([data-slot="dialog-title"]) { font-family: inherit; font-size: 19px; font-weight: 600; line-height: 1.25; letter-spacing: -.025em; }
 .formularioUsuario :global([data-slot="dialog-description"]), .topoDetalhe :global([data-slot="dialog-description"]) { font-size: 13.5px; line-height: 1.45; color: #6b7385; }
