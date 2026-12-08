@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { PgBoss } from "pg-boss";
-import { carregarRestricaoNumeros } from "../compartilhado/restricao-numeros.js";
 import { carregarCanal } from "../followup/configuracao.js";
 import { HttpJson, textoObrigatorio } from "../followup/http.js";
 import type { ConfiguracaoBanco } from "../operacao/configuracao.js";
@@ -27,6 +26,7 @@ import { agruparMensagens } from "./agrupar-mensagens.js";
 import { criarDownloadMidia } from "./midia/download.js";
 import { criarProcessadorMidia } from "./midia/processar.js";
 import { criarCatalogoEquipe } from "./crm/equipe.js";
+import { carregarPublicoConversa, numeroNoPublico } from "./publico.js";
 
 const fila = "conversa-agente-texto";
 const filaAvaliacao = "conversa-avaliacao-finalizada";
@@ -41,8 +41,7 @@ export function codigoSeguro(e: unknown) {
 
 export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: ConfiguracaoBanco,
   prompts: { listarPrompts(): Promise<Parametro[]> }, avisar: (codigo: string) => void) {
-  const publico = carregarRestricaoNumeros(env);
-  if (!publico.habilitada || !publico.numeros.length) throw new Error("CONVERSA_EXIGE_PUBLICO_TESTE");
+  const { restricao: publico, numeros } = carregarPublicoConversa(env);
   if (env.AUTOMACAO_CONVERSA_MODO !== "AGENTE_IA") throw new Error("MODO_CONVERSA_NAO_IMPLEMENTADO");
   const token = textoObrigatorio(env.AUTOMACAO_WEBHOOK_REPASSE_TOKEN);
   textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO);
@@ -62,7 +61,6 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   pool.on("error", () => avisar("BANCO_CONVERSA_INDISPONIVEL"));
   const boss = new PgBoss({ schema: "automacao_fila", db: { executeSql: (sql, args) => pool.query(sql, args) } });
   boss.on("error", () => avisar("FILA_CONVERSA_INDISPONIVEL"));
-  const numeros = new Set(publico.numeros);
   const buffer = await conectarBuffer(env.AUTOMACAO_REDIS_URL || "redis://redis:6379",
     JSON.stringify([env.SYNAPSE_TENANT_CODIGO,env.AUTOMACAO_CRM_URL,banco.database,banco.user]),janelaBuffer,
     () => avisar("BUFFER_REDIS_INDISPONIVEL")).catch(async e => { await pool.end(); throw e; });
@@ -133,7 +131,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
       await executar(lote.id,async registrar => {
         const ancora = lote.itens.at(-1);
         if (!ancora) return "BUFFER_VAZIO";
-        if (!numeros.has(ancora.telefone) || ancora.provedor!==canal.tipo || ancora.instancia!==instancia)
+        if (!numeroNoPublico(numeros,ancora.telefone) || ancora.provedor!==canal.tipo || ancora.instancia!==instancia)
           return "FORA_DO_PUBLICO";
         return processar(lote.id,ancora,registrar,{
           vigente:atendimento => buffer.vigente(lote,atendimento,ancora),
@@ -153,7 +151,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     await boss.createQueue(fila, { retryLimit: 0, expireInSeconds: 180, retentionSeconds: 600, deleteAfterSeconds: 3600 });
     await boss.work<MensagemRecebida>(fila, { localConcurrency: 1 }, async jobs => {
       for (const { id, data } of jobs) await executar(id, registrar =>
-        numeros.has(data.telefone) && data.provedor === canal.tipo && data.instancia === instancia
+        numeroNoPublico(numeros,data.telefone) && data.provedor === canal.tipo && data.instancia === instancia
           ? processar(id,data,registrar) : Promise.resolve("FORA_DO_PUBLICO"));
     });
     if (tokenAvaliacao?.trim() && headerAvaliacao && /^[a-z0-9-]+$/.test(headerAvaliacao)) {

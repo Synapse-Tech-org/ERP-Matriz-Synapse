@@ -6,12 +6,13 @@ import { PREFIXO_ESCOLHA_SAIDA } from "./agente/lista-saida.js";
 import type { Descartes, MotivoDescarte } from "./descartes.js";
 import { finalizacaoAvaliavel, type FinalizacaoAvaliavel } from "./agente/fluxo-avaliacao.js";
 import { PREFIXO_AVALIACAO } from "./agente/avaliacao.js";
+import { numeroNoPublico, type PublicoConversa } from "./publico.js";
 
 export const rotaConversa = "/internal/v1/conversa/eventos";
 export interface EntradaConversa {
   token: string;
   adaptador: AdaptadorEntrada;
-  numeros: ReadonlySet<string>;
+  numeros: PublicoConversa;
   enfileirar(id: string, mensagem: MensagemRecebida): Promise<boolean>;
   registrarDescartes(descartes: Descartes): Promise<void>;
   aceitaMidia?: boolean;
@@ -64,7 +65,7 @@ export function registrarWebhookConversa(app: FastifyInstance, obter: () => Entr
         const cliqueAvaliacao = conteudo.tipo==="clique" && conteudo.opcaoId.startsWith(PREFIXO_AVALIACAO);
         const cliqueSetor = conteudo.tipo==="clique" && conteudo.opcaoId.startsWith(prefixoOpcaoSetor);
         const midiaSuportada = entrada.aceitaMidia && conteudo.tipo==="midia" && conteudo.formato!=="video";
-        if (!entrada.numeros.has(m.telefone)) descartar("FORA_DO_PUBLICO");
+        if (!numeroNoPublico(entrada.numeros,m.telefone)) descartar("FORA_DO_PUBLICO");
         else if (conteudo.tipo!=="texto" && !cliqueAtendente && !cliqueAvaliacao && !cliqueSetor && !midiaSuportada &&
           !(conteudo.tipo==="clique" && conteudo.origem==="botao" && m.mensagemRespondidaId))
           descartar("TIPO_IGNORADO");

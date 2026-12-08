@@ -9,6 +9,7 @@ import { prepararMensagemSistema } from "../mensagens-sistema.js";
 import { diagnosticarHttp, diagnosticoEnvioConversa } from "../diagnostico-http.js";
 import { decidirAvaliacao, PREFIXO_AVALIACAO } from "./avaliacao.js";
 import type { PendenciasAvaliacaoPostgres } from "./pendencia-avaliacao.js";
+import { numeroNoPublico, type PublicoConversa } from "../publico.js";
 
 export interface FinalizacaoAvaliavel {
   eventoId: string; atendimentoId: string; leadId: string; atendenteId: string; telefone: string;
@@ -38,7 +39,7 @@ export class FluxoAvaliacao {
   constructor(private readonly deps: {
     base:string; token:string; http:TransporteJson; pendencias:Pendencias;
     canal: { provedor:string; instancia:string; texto:CanalTexto; botoes:ProvedorFollowup };
-    publico: ReadonlySet<string>; agora: () => Date;
+    publico: PublicoConversa; agora: () => Date;
   }) {
     this.catalogo = new ConteudoAgenteCrm(deps.http,deps.base,deps.token);
     this.config = new DistribuicaoCrm(deps.http,deps.base,deps.token);
@@ -51,7 +52,7 @@ export class FluxoAvaliacao {
 
   async convidar(evento: FinalizacaoAvaliavel, registrar: RegistrarDecisaoConversa) {
     const { pendencias, canal } = this.deps;
-    if (!this.deps.publico.has(evento.telefone)) return "AVALIACAO_FORA_DO_PUBLICO";
+    if (!numeroNoPublico(this.deps.publico,evento.telefone)) return "AVALIACAO_FORA_DO_PUBLICO";
     const config = await this.config.listarParametros();
     if (!config.some(p => p.chave === "avaliacao_atendimento.habilitada" && p.valor === "true"))
       return "AVALIACAO_DESABILITADA";

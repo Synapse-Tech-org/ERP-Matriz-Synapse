@@ -16,12 +16,12 @@ const evento = finalizacaoAvaliavel(payload)!;
 const mensagem: MensagemRecebida = { telefone:evento.telefone,provedor:"evolution",instancia:"hml",
   mensagemId:"resposta",mensagemRespondidaId:"convite",conteudo:{tipo:"texto",texto:"7"} };
 
-function simular(habilitada = true) {
+function simular(habilitada = true, publico: ReadonlySet<string> | null = new Set([evento.telefone])) {
   let pendente:AvaliacaoPendente|null = null, reservada = false;
   let agora = new Date("2026-12-03T12:00:00Z");
   const chamadas: {url:string; corpo:unknown}[] = [], saidas: string[] = [], etapas:string[] = [];
   const fluxo = new FluxoAvaliacao({
-    base:"http://backend",token:"fixture",publico:new Set([evento.telefone]),agora:() => agora,
+    base:"http://backend",token:"fixture",publico,agora:() => agora,
     pendencias:{
       reservar:async () => !reservada && (reservada = true),
       abrir:async p => {pendente=p;}, vigente:async () => pendente,
@@ -60,6 +60,14 @@ test("EV-08 grava nota no atendimento original e nao repete agradecimento no seg
     [{url:"http://backend/internal/v1/atendimentos/" + evento.atendimentoId + "/avaliacao",corpo:{nota:7,comentario:"Bom"}}]);
   assert.deepEqual(s.saidas,["Como foi?","Obrigado pela nota 7."]);
   assert.ok(s.etapas.includes("AVALIACAO_PENDENCIA_ENCERRADA"));
+});
+
+test("EV-08 respeita piloto fechado e nao exige lista em producao", async () => {
+  const piloto = simular(true,new Set());
+  assert.equal(await piloto.fluxo.convidar(evento,piloto.registrar),"AVALIACAO_FORA_DO_PUBLICO");
+  assert.equal(piloto.chamadas.length,0);
+  const producao = simular(true,null);
+  assert.equal(await producao.fluxo.convidar(evento,producao.registrar),"AVALIACAO_CONVITE_ENVIADO");
 });
 
 test("EV-08 encerra sem nota por texto e nao consome texto se passaram 180 minutos", async () => {

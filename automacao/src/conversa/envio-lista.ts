@@ -1,5 +1,6 @@
 import { objeto, textoObrigatorio, type TransporteJson } from "../followup/http.js";
 import type { ConfiguracaoProvedor } from "../followup/provedores/contratos.js";
+import { numeroNoPublico, type PublicoConversa } from "./publico.js";
 
 export interface ListaConversa {
   texto: string;
@@ -12,9 +13,9 @@ export interface CanalLista {
   enviar(telefone:string, lista:ListaConversa):Promise<string>;
 }
 
-export function canalLista(config:ConfiguracaoProvedor, http:TransporteJson, numeros:ReadonlySet<string>):CanalLista {
+export function canalLista(config:ConfiguracaoProvedor, http:TransporteJson, numeros:PublicoConversa):CanalLista {
   return { async enviar(telefone, lista) {
-    if (!numeros.has(telefone)) throw new Error("NUMERO_NAO_PERMITIDO");
+    if (!numeroNoPublico(numeros,telefone)) throw new Error("NUMERO_NAO_PERMITIDO");
     const { texto, titulo, botao, opcoes } = lista;
     if (!texto.trim() || texto.length>1024 || !opcoes.length || opcoes.length>10)
       throw new Error("LISTA_INVALIDA");

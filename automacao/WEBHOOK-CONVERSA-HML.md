@@ -18,6 +18,10 @@ Nao cadastrar esta URL na Evolution nem criar um dominio publico. O CRM envia o 
 3. Definir `AUTOMACAO_RESTRICAO_NUMEROS_HABILITADA=true` e `AUTOMACAO_NUMEROS_TESTE`
    com o telefone completo de teste, so digitos (se houver mais de um, separar por virgula).
    Esta lista e da automacao TypeScript: nao mudar a restricao global do WhatsApp do CRM.
+   Sem `AUTOMACAO_NUMEROS_TESTE`, o agente de conversa aceita contatos validos
+   do canal sem alterar a flag compartilhada. Follow-up e sistematicas continuam
+   usando a politica de publico propria; nao desative a flag compartilhada para liberar a conversa.
+   A autenticacao, a checagem de instancia e as guardas de atendimento continuam ativas.
 4. Preencher os seis prompts no painel do filho (global, router, institucional, triagem, contexto
    e contexto institucional). Se faltar algum, o consumidor nao inicia; nao ha prompt comercial embutido.
    No container da automacao, conferir `GET http://127.0.0.1:3100/health/liveness`:
