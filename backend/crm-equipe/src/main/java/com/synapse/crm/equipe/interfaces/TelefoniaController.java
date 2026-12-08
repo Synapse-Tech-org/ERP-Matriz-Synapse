@@ -98,6 +98,7 @@ class TelefoniaController {
 
     @Operation(
             summary = "Remover ramal do usuário",
+            description = "Desfaz o vínculo do usuário com o ramal da central. Não altera nada na FS PBX.",
             responses = {@ApiResponse(responseCode = "204", description = "Vínculo removido (ou já não existia).")})
     @DeleteMapping("/usuarios/{usuarioId}/ramal")
     ResponseEntity<Void> desvincular(@PathVariable UUID usuarioId) {

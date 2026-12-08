@@ -33,3 +33,9 @@ COMMENT ON COLUMN ramal_do_usuario.ramal IS
     'Numero do ramal copiado da central no momento do vinculo; so exibicao.';
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ramal_do_usuario TO synapse_app;
+
+-- A view da V107 identifica as duas FKs para usuario. Como na V128, a tabela nova recebe o guard explicitamente:
+-- conta de teste e somente leitura, nao ganha ramal nem vincula ramal de ninguem.
+CREATE TRIGGER impedir_vinculo_conta_teste
+    BEFORE INSERT OR UPDATE OF usuario_id, atualizado_por ON ramal_do_usuario
+    FOR EACH ROW EXECUTE FUNCTION app_impedir_vinculo_conta_teste('usuario_id', 'atualizado_por');
