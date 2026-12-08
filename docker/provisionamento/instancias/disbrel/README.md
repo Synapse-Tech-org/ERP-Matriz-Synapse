@@ -39,6 +39,10 @@ Quem abrir o CRM depois disso (ou recarregar a página) e **nunca tiver escolhid
 clicou numa cor em Configurações › Interface › Aparência, inclusive azul, continua com ela: a escolha fica no navegador de
 cada pessoa e não é apagada. Para voltar atrás, use o `--reverter` do backup que o script grava.
 
+Atenção a quem escolheu **Azul**: nessa opção a maior parte da interface usa a cor primária do tema (aqui o vermelho
+`#8E0000`), e só alguns pontos V2 ficam azuis. No modo escuro esse `#8E0000` quase não aparece como texto. Quem estiver
+assim deve clicar em **Vermelho**, que tem o tom próprio para o escuro.
+
 ## O que o responsável precisa fornecer
 
 1. **O tema:** C (em uso). Em uma instância nova da mesma marca, é ele que se aplica.
