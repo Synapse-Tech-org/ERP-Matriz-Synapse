@@ -268,7 +268,11 @@ describe("TemaSchema — corDestaquePadrao (E240)", () => {
     expect(TemaSchema.parse({ ...padrao(), corDestaquePadrao: cor }).corDestaquePadrao).toBe(cor);
   });
 
-  it.each(["roxo", "Vermelho", "#8E0000", "", null])("recusa %j", (valor) => {
-    expect(TemaSchema.safeParse({ ...padrao(), corDestaquePadrao: valor }).success).toBe(false);
+  // A recusa é do script de aplicação. No frontend, um valor errado não pode derrubar o CRM (Atendimentos).
+  it.each(["roxo", "Vermelho", "#8E0000", "", null, 7])("ignora %j sem reprovar o tema", (valor) => {
+    const tema = TemaSchema.parse({ ...padrao(), corDestaquePadrao: valor });
+
+    expect(tema.corDestaquePadrao).toBeUndefined();
+    expect(tema.corPrimaria).toBe(padrao().corPrimaria);
   });
 });

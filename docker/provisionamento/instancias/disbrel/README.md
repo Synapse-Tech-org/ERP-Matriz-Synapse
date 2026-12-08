@@ -189,7 +189,7 @@ ativo e o nome do usuário em branco sobre branco (capturas em `docs/evidencias/
 
 Token opcional, que **não é cor** e não vira variável CSS: é o nome da opção de Aparência usada por quem ainda não escolheu.
 Aceita `azul`, `indigo`, `petroleo`, `verde`, `ambar` ou `vermelho`. Sem ele, o padrão é `azul`. Um valor fora da lista é
-recusado pelo script e também pelo frontend, que nesse caso **não carrega o CRM** (como em qualquer tema inválido): grave o
-tema sempre pelo script, nunca por `PUT` manual. Uma imagem anterior à E240 ignora o token.
+recusado pelo script. Se mesmo assim ele chegar ao banco (por `PUT` manual), o frontend o **ignora** e usa `azul`, sem aviso
+na tela: grave o tema sempre pelo script. Uma imagem anterior à E240 ignora o token.
 
 O tema C passa nos 30 pares (`30/30`); texto branco sobre `#8E0000` dá **9,77:1**.

@@ -110,7 +110,9 @@ const TemaBaseSchema = z.object({
   logoUrl: z.string().nullable(),
 
   // Não é cor nem vira variável CSS: nome da cor de destaque de quem ainda não escolheu uma (E240).
-  corDestaquePadrao: z.enum(cores).optional(),
+  // Valor fora da lista é ignorado (vale azul): um tema gravado errado não pode derrubar o CRM. Quem
+  // recusa é o script de aplicação (docker/provisionamento/marca/contraste-tema.mjs).
+  corDestaquePadrao: z.enum(cores).optional().catch(undefined),
 });
 
 export const TemaSchema = TemaBaseSchema.transform((tema) => ({
