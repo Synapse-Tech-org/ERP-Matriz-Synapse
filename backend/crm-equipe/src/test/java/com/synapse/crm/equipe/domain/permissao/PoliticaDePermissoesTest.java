@@ -19,7 +19,7 @@ import com.synapse.crm.sharedkernel.identidade.PapelUsuario;
 class PoliticaDePermissoesTest {
 
     private static final Set<String> FLAGS = Set.of(
-            "dashboard", "campanhas", "cancelamentos", "relatorios", "chat_interno", "banco_arquivos");
+            "dashboard", "campanhas", "cancelamentos", "relatorios", "chat_interno", "banco_arquivos", "telefonia");
     private static final ConfiguracaoDePermissoes VAZIA = ConfiguracaoDePermissoes.vazia();
 
     @ParameterizedTest
