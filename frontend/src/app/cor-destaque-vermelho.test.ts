@@ -41,7 +41,7 @@ describe("cor de destaque vermelha no globals.css", () => {
   it("no escuro, usa a variante: preenchimento mais claro e um tom ainda mais claro para texto", () => {
     aplicar("vermelho", true);
 
-    expect(valor("--cor-destaque").toUpperCase()).toBe("#D32F2F");
+    expect(valor("--cor-destaque").toUpperCase()).toBe("#D83535");
     expect(valor("--primary")).toBe("var(--cor-destaque)");
     expect(valor("--primary-texto").toUpperCase()).toBe("#FF8A80");
   });
@@ -78,7 +78,10 @@ describe("cor de destaque vermelha no globals.css", () => {
       expect(razao(texto, fundo), `texto sobre ${nome}`).toBeGreaterThanOrEqual(4.5);
       expect(razao(preenchimento, fundo), `componente sobre ${nome}`).toBeGreaterThanOrEqual(3);
     }
-    if (noEscuro) expect(razao(texto, acento), "texto sobre o fundo de realce").toBeGreaterThanOrEqual(4.5);
+    if (noEscuro) {
+      expect(razao(texto, acento), "texto sobre o fundo de realce").toBeGreaterThanOrEqual(4.5);
+      expect(razao(preenchimento, acento), "componente sobre o fundo de realce").toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("o texto em cor primária segue --primary-texto quando ele existe, e --primary no resto", () => {

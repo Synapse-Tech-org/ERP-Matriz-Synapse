@@ -295,7 +295,7 @@
  * --cor-destaque preenche (botão, anel, ícone de componente); --primary-texto escreve.
  */
 html.dark[data-cor-destaque="vermelho"],
-html.dark [data-cor-destaque="vermelho"] { --cor-destaque: #D32F2F; }
+html.dark [data-cor-destaque="vermelho"] { --cor-destaque: #D83535; }
 html.dark[data-cor-destaque="vermelho"] { --primary-texto: #FF8A80; }
 
 html[data-tamanho-texto="compacto"] { font-size: 93.75%; }

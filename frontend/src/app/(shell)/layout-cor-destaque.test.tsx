@@ -64,7 +64,7 @@ describe("padrão da cor de destaque vindo do tema da instância", () => {
 
   it.each([
     ["claro", "#8E0000"],
-    ["escuro", "#D32F2F"],
+    ["escuro", "#D83535"],
   ])("no tema %s, o shell com vermelho leva --primary para %s pelo globals.css real", async (modo, esperado) => {
     const css = readFileSync(resolve(process.cwd(), "src/app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const estilo = document.createElement("style");
