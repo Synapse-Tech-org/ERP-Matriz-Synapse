@@ -84,6 +84,7 @@ const CAPACIDADES_PADRAO: Record<string, string> = {
   "relatorios.exportar": "Exportar CSV de atendimentos",
   "clientes.acessar": "Atendimento ao Cliente",
   "chat_interno.usar": "Chat Interno",
+  "telefonia.ligar": "Fazer e receber ligações",
   "atendimentos.ver": "Ver conversas",
   "atendimentos.painel_operacional": "Visualizar painel operacional de Atendimentos",
   "atendimentos.responder": "Responder mensagens",
