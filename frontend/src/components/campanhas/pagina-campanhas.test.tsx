@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ErroDeApi } from "@/lib/api/errors";
+import { CampanhasTextosSchema } from "@/lib/config/schema-campanhas";
 import { definirCapacidadesDeTeste } from "@/test/capacidades-de-teste";
 import { campanhaDeTeste, listaDeTeste } from "@/test/fabricas-de-campanha";
 import { textosReais } from "@/test/textos-reais";
@@ -91,5 +92,15 @@ describe("pagina de campanhas", () => {
     api.listarCampanhas.mockRejectedValue(new ErroDeApi(404, null, "nao existe"));
     renderizar();
     expect(await screen.findByText(textosReais.campanhas.indisponivelTitulo)).toBeInTheDocument();
+  });
+
+  it("o estado de indisponível explica o requisito sem citar uma instância (E240)", async () => {
+    api.listarCampanhas.mockRejectedValue(new ErroDeApi(404, null, "nao existe"));
+    renderizar();
+    const novo = "Campanhas em massa usam templates da Meta e só funcionam com a API oficial do WhatsApp.";
+
+    expect(await screen.findByText(novo)).toBeInTheDocument();
+    // O default do schema (frontend novo com backend antigo) precisa dizer o mesmo.
+    expect(CampanhasTextosSchema.shape.indisponivelDescricao.parse(undefined)).toBe(novo);
   });
 });
