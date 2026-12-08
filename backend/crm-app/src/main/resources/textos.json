@@ -301,7 +301,7 @@
       "cor": "Cor de destaque",
       "tamanho": "Tamanho do texto",
       "temas": { "claro": "Claro", "escuro": "Escuro", "sistema": "Igual ao sistema" },
-      "cores": { "azul": "Azul", "indigo": "Índigo", "petroleo": "Petróleo", "verde": "Verde", "ambar": "Âmbar" },
+      "cores": { "azul": "Azul", "indigo": "Índigo", "petroleo": "Petróleo", "verde": "Verde", "ambar": "Âmbar", "vermelho": "Vermelho" },
       "tamanhos": { "compacto": "Compacto", "padrao": "Padrão", "grande": "Grande" }
     },
     "abaAjuda": "Ajuda",

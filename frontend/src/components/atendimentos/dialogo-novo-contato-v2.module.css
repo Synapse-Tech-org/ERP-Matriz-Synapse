@@ -30,7 +30,7 @@
   place-items: center;
   border-radius: 12px;
   background: color-mix(in srgb, var(--primary) 10%, transparent);
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
 }
 
 .icone :global([data-slot="icone-frontend-v2"]) {

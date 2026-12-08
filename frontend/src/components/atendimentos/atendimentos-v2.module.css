@@ -245,7 +245,7 @@
 }
 
 .pagina :global([data-slot="abas-conversas"]) :global([data-active]) :global([data-slot="badge"]) {
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
 }
 
 .pagina :global([data-slot="lista-conversas-itens"]) {
@@ -951,7 +951,7 @@
 .pagina :global([data-slot="composer-rapidas"]) svg {
   width: 15px;
   height: 15px;
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
 }
 
 .pagina :global([data-slot="composer-rapidas"]):disabled {

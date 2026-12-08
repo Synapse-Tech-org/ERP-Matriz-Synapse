@@ -33,6 +33,8 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  /* Só para text-primary: uma cor de destaque pode precisar de um tom de texto diferente do de preenchimento. */
+  --text-color-primary: var(--primary-texto, var(--primary));
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -286,6 +288,15 @@
 [data-cor-destaque="petroleo"] { --cor-destaque: #0f766e; }
 [data-cor-destaque="verde"] { --cor-destaque: #12855a; }
 [data-cor-destaque="ambar"] { --cor-destaque: #a35e0d; }
+[data-cor-destaque="vermelho"] { --cor-destaque: #8E0000; }
+/*
+ * No escuro o vermelho precisa de dois tons: nenhum vermelho único passa 4,5:1 como texto sobre o cartão
+ * (#171c2b) e, ao mesmo tempo, 4,5:1 com texto branco por cima (o máximo possível para os dois é ~4,1).
+ * --cor-destaque preenche (botão, anel, ícone de componente); --primary-texto escreve.
+ */
+html.dark[data-cor-destaque="vermelho"],
+html.dark [data-cor-destaque="vermelho"] { --cor-destaque: #D32F2F; }
+html.dark[data-cor-destaque="vermelho"] { --primary-texto: #FF8A80; }
 
 html[data-tamanho-texto="compacto"] { font-size: 93.75%; }
 html[data-tamanho-texto="grande"] { font-size: 106.25%; }
@@ -437,7 +448,7 @@ html[data-visual="v2"] [data-seletor-multiplo] [role="option"][aria-selected="tr
   background: color-mix(in srgb, var(--accent) 75%, var(--card));
   font-weight: 600;
 }
-html[data-visual="v2"] [data-slot="select-item"] svg { color: var(--primary); }
+html[data-visual="v2"] [data-slot="select-item"] svg { color: var(--primary-texto, var(--primary)); }
 html[data-visual="v2"] [data-slot="dropdown-menu-item"][data-variant="destructive"] { color: var(--destructive); }
 
 html[data-visual="v2"] [data-seletor-multiplo] [role="option"] > span:first-child {

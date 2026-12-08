@@ -177,7 +177,7 @@
   padding: 2px 7px;
   border: 0;
   background: var(--accent);
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0;
@@ -338,7 +338,7 @@
   color: var(--crm-v2-texto-suave);
 }
 :global(html[data-cor-destaque]) .canvas {
-  --sidebar-item-icone-ativo: var(--cor-destaque);
+  --sidebar-item-icone-ativo: var(--primary-texto, var(--cor-destaque));
 }
 
 /* Modo escuro: busca, bloco do perfil e anéis de presença acompanham o cartão escuro. */

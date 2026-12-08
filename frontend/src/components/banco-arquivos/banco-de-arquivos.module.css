@@ -206,7 +206,7 @@
 .botaoPerigo { background: var(--destructive); color: var(--v2-contraste-claro); }
 .acaoIcone { width: 34px; min-height: 34px; padding: 0; border-radius: 10px; color: var(--muted-foreground); }
 .botaoSecundario:hover:not(:disabled), .acaoIcone:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
-.enviarArquivo { min-width: 0; min-height: 34px; padding: 0 8px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 9%, var(--card)); color: var(--primary); font-size: 13px; }
+.enviarArquivo { min-width: 0; min-height: 34px; padding: 0 8px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 9%, var(--card)); color: var(--primary-texto, var(--primary)); font-size: 13px; }
 .enviarArquivo:hover { background: color-mix(in srgb, var(--primary) 16%, var(--card)); }
 :is(.botaoDestaque, .botaoPerigo, .botaoSecundario, .acaoIcone):disabled { opacity: 0.55; cursor: not-allowed; }
 .menuDeAcoes { min-width: 200px; max-width: min(320px, calc(100vw - 16px)); padding: 5px; border-radius: 14px; font-size: 13.5px; }

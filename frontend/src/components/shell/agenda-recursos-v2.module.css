@@ -157,7 +157,7 @@
 .status[data-tom="ENVIADA"], .status[data-tom="CONCLUIDO"] { background: var(--agenda-verde-fundo); color: var(--agenda-verde); }
 .status[data-tom="PENDENTE"] { background: var(--agenda-roxo-fundo); color: var(--agenda-roxo); }
 .proximo { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 40px; margin-inline-start: auto; padding: 4px 12px 4px 6px; border: 1px solid var(--agenda-borda-cartao); border-radius: 12px; background: var(--card); box-shadow: var(--agenda-sombra); font-size: 13px; }
-.proximo svg { box-sizing: content-box; padding: 7px; border-radius: 50%; background: var(--accent); color: var(--primary); }
+.proximo svg { box-sizing: content-box; padding: 7px; border-radius: 50%; background: var(--accent); color: var(--primary-texto, var(--primary)); }
 .formulario[data-slot="dialog-content"] { max-width: min(600px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; background: var(--card); border-radius: 24px; padding: 24px; gap: 18px; }
 .formulario :global([data-slot="dialog-title"]) { font-size: 19px; font-weight: 600; letter-spacing: -.025em; }
 .formulario :global([data-slot="dialog-footer"]) { margin: 0; padding: 16px 0 0; background: var(--card); }
@@ -318,7 +318,7 @@
 :global(html[data-cor-destaque]:not([data-cor-destaque="azul"])) .formulario {
   --primary: var(--cor-destaque);
   --ring: var(--cor-destaque);
-  --accent-foreground: var(--cor-destaque);
+  --accent-foreground: var(--primary-texto, var(--cor-destaque));
 }
 /* Modo escuro: tons fixos claros de Lembretes, Programadas e formulários trocados por equivalentes escuros. */
 :global(html.dark) .barra > :global(button[aria-pressed="true"]) { border-color: color-mix(in srgb, var(--agenda-roxo) 40%, transparent); }

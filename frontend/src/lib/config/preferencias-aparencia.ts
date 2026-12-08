@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { useAuthStore } from "@/lib/auth/auth-store";
 
 export const temas = ["claro", "escuro", "sistema"] as const;
-export const cores = ["azul", "indigo", "petroleo", "verde", "ambar"] as const;
+export const cores = ["azul", "indigo", "petroleo", "verde", "ambar", "vermelho"] as const;
 export const tamanhos = ["compacto", "padrao", "grande"] as const;
 
 const evento = "synapse:aparencia";
