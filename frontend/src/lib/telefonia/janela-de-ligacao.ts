@@ -2,7 +2,15 @@
 
 import { create } from "zustand";
 
-import type { ControleDeChamada, DestinoDaChamada, ModoDeTransferencia } from "./controle-de-chamada";
+import type {
+  AvisoDeChamadaRecebida,
+  ControleDeChamada,
+  DestinoDaChamada,
+  EstadoDaLinha,
+  EventoDaChamada,
+  ModoDeTransferencia,
+  MotivoDaFalha,
+} from "./controle-de-chamada";
 import type { AlvoDaLigacao, MembroDaEquipe, ModoDeGravacao } from "./tipos";
 
 /**
@@ -15,11 +23,12 @@ export type TelaDaJanela = "discar" | "chamada" | "fim";
 export type CanalDaJanela = "clientes" | "ramal";
 export type AbaDaJanela = "contatos" | "recentes" | "teclado";
 export type PainelDaChamada = "teclado" | "transferir" | "nota" | null;
-export type ResultadoDaLigacao = "encerrada" | "nao_atendeu" | "transferida";
+export type ResultadoDaLigacao = "encerrada" | "nao_atendeu" | "transferida" | "falhou" | "perdida";
 
 export interface ChamadaNaJanela {
   alvo: AlvoDaLigacao;
-  fase: "chamando" | "conectada";
+  /** "recebendo": ligação chegando ao ramal, ainda não atendida (softphone real, E239). */
+  fase: "chamando" | "conectada" | "recebendo";
   conectadaEm: number | null;
   mudo: boolean;
   espera: boolean;
@@ -27,6 +36,8 @@ export interface ChamadaNaJanela {
   painel: PainelDaChamada;
   dtmf: string;
   modoDeTransferencia: ModoDeTransferencia;
+  /** O outro lado pôs a ligação em espera (softphone real). */
+  esperaRemota?: boolean;
 }
 
 export interface FimDaLigacao {
@@ -36,6 +47,8 @@ export interface FimDaLigacao {
   transferidaPara: MembroDaEquipe | null;
   /** Concluir numa chamada de demonstração: mostra o aviso de que nada foi gravado. */
   avisoDeDemonstracao: boolean;
+  /** Só com resultado "falhou": por que a ligação não aconteceu. */
+  motivoDaFalha?: MotivoDaFalha;
 }
 
 /** Elemento que a janela não pode cobrir: o composer (fica acima dele) ou um painel à direita. */
@@ -59,6 +72,10 @@ interface EstadoDaJanela {
   /** Conta as ligações encerradas: quem mostra o log e os recentes recarrega quando muda. */
   encerradas: number;
   controle: ControleDeChamada | null;
+  /** Registro do ramal no softphone real; `null` na demonstração. */
+  linha: EstadoDaLinha | null;
+  /** Número de uma segunda ligação recusada enquanto havia outra na linha. */
+  segundaChamada: string | null;
   obstaculos: Obstaculo[];
 
   abrir: (alvo?: AlvoDaLigacao) => void;
@@ -66,6 +83,13 @@ interface EstadoDaJanela {
   alternarMinimizada: () => void;
   definirControle: (controle: ControleDeChamada) => void;
   definirModoDeGravacao: (modo: ModoDeGravacao) => void;
+  definirLinha: (linha: EstadoDaLinha | null) => void;
+  receber: (aviso: AvisoDeChamadaRecebida) => void;
+  atender: () => void;
+  recusar: () => void;
+  dispensarSegundaChamada: () => void;
+  /** A busca de leads achou quem está ligando: a tela e o "Ligar de novo" passam a usar o lead. */
+  identificarChamador: (alvo: AlvoDaLigacao) => void;
 
   escolherCanal: (canal: CanalDaJanela) => void;
   escolherAba: (aba: AbaDaJanela) => void;
@@ -155,10 +179,22 @@ export function comecaGravando(modo: ModoDeGravacao): boolean {
   return modo === "livre" || modo === "obrigatoria";
 }
 
+/** Até 6 dígitos é ramal de colega; mais que isso, número de fora (o mesmo corte do prefixo da central). */
+const MAXIMO_DE_DIGITOS_DE_RAMAL = 6;
+
+/** Quem está ligando: o nome vem da central quando ela manda; a busca do lead completa na tela. */
+export function alvoDaChamadaRecebida(numero: string, nome: string | null): AlvoDaLigacao {
+  const digitos = soDigitos(numero);
+  if (digitos.length > 0 && digitos.length <= MAXIMO_DE_DIGITOS_DE_RAMAL) {
+    return { nome: nome || digitos, numero: null, canal: "interno", ramal: digitos, ehLead: false };
+  }
+  return { nome: nome || numero, numero, canal: "fixo", ramal: null, ehLead: false };
+}
+
 const DISCAR_LIMPO = { tela: "discar" as const, aba: "contatos" as const, busca: "", selecionado: null, fim: null, nota: "" };
 
 export const useJanelaDeLigacao = create<EstadoDaJanela>((set, get) => {
-  function encerrarNaTela(resultado: ResultadoDaLigacao, transferidaPara: MembroDaEquipe | null) {
+  function encerrarNaTela(resultado: ResultadoDaLigacao, transferidaPara: MembroDaEquipe | null, motivoDaFalha?: MotivoDaFalha) {
     const { chamada, encerradas } = get();
     if (!chamada) return;
     const duracaoSegundos = chamada.conectadaEm === null ? 0 : Math.max(0, Math.round((Date.now() - chamada.conectadaEm) / 1000));
@@ -166,14 +202,53 @@ export const useJanelaDeLigacao = create<EstadoDaJanela>((set, get) => {
       tela: "fim",
       minimizada: false,
       chamada: null,
-      fim: { alvo: chamada.alvo, resultado, duracaoSegundos, transferidaPara, avisoDeDemonstracao: false },
+      fim: {
+        alvo: chamada.alvo,
+        resultado,
+        duracaoSegundos,
+        transferidaPara,
+        avisoDeDemonstracao: false,
+        ...(motivoDaFalha ? { motivoDaFalha } : {}),
+      },
       encerradas: encerradas + 1,
+      segundaChamada: null,
     });
   }
 
   function atualizarChamada(mudancas: Partial<ChamadaNaJanela>) {
     const { chamada } = get();
     if (chamada) set({ chamada: { ...chamada, ...mudancas } });
+  }
+
+  /** Conta as chamadas abertas na tela: o aviso de uma chamada antiga nunca mexe na atual. */
+  let sequencia = 0;
+
+  /** Avisos do controle para a chamada `numero`; ignorados se a tela já passou para outra. */
+  function ouvirEventos(numero: number) {
+    return (evento: EventoDaChamada) => {
+      if (sequencia !== numero || !get().chamada) return;
+      switch (evento.tipo) {
+        case "conectada":
+          atualizarChamada({ fase: "conectada", conectadaEm: Date.now() });
+          return;
+        case "nao_atendeu":
+          encerrarNaTela("nao_atendeu", null);
+          return;
+        case "encerrada_pelo_outro_lado":
+          encerrarNaTela("encerrada", null);
+          return;
+        case "falhou":
+          encerrarNaTela("falhou", null, evento.motivo);
+          return;
+        case "em_espera_remota":
+          atualizarChamada({ esperaRemota: evento.ativa });
+          return;
+      }
+    };
+  }
+
+  function chamadaNova(alvo: AlvoDaLigacao, fase: ChamadaNaJanela["fase"], gravando: boolean): ChamadaNaJanela {
+    return { alvo, fase, conectadaEm: null, mudo: false, espera: false, gravando, painel: null, dtmf: "", modoDeTransferencia: "direta" };
   }
 
   return {
@@ -190,6 +265,8 @@ export const useJanelaDeLigacao = create<EstadoDaJanela>((set, get) => {
     modoDeGravacao: "livre",
     encerradas: 0,
     controle: null,
+    linha: null,
+    segundaChamada: null,
     obstaculos: [],
 
     abrir: (alvo) => {
@@ -213,6 +290,43 @@ export const useJanelaDeLigacao = create<EstadoDaJanela>((set, get) => {
     alternarMinimizada: () => set((estado) => ({ minimizada: !estado.minimizada })),
     definirControle: (controle) => set({ controle }),
     definirModoDeGravacao: (modoDeGravacao) => set({ modoDeGravacao }),
+    definirLinha: (linha) => set({ linha }),
+    receber: (aviso) => {
+      const { chamada } = get();
+      if (aviso.tipo === "segunda_chamada") {
+        set({ segundaChamada: aviso.numero });
+        return;
+      }
+      if (aviso.tipo === "cancelada") {
+        if (chamada?.fase === "recebendo") encerrarNaTela("perdida", null);
+        return;
+      }
+      if (chamada) return;
+      sequencia += 1;
+      set({
+        ...DISCAR_LIMPO,
+        aberta: true,
+        minimizada: false,
+        tela: "chamada",
+        segundaChamada: null,
+        chamada: chamadaNova(alvoDaChamadaRecebida(aviso.numero, aviso.nome), "recebendo", false),
+      });
+    },
+    atender: () => {
+      const { chamada, controle } = get();
+      if (!chamada || chamada.fase !== "recebendo" || !controle?.atender) return;
+      controle.atender(ouvirEventos(sequencia));
+    },
+    recusar: () => {
+      const { chamada, controle } = get();
+      if (!chamada || chamada.fase !== "recebendo") return;
+      controle?.recusar?.();
+      set({ ...DISCAR_LIMPO, chamada: null, aberta: false, minimizada: false, canal: "clientes", segundaChamada: null });
+    },
+    dispensarSegundaChamada: () => set({ segundaChamada: null }),
+    identificarChamador: (alvo) => {
+      if (get().chamada?.fase === "recebendo") atualizarChamada({ alvo });
+    },
 
     escolherCanal: (canal) => {
       if (canal !== get().canal) set({ canal, aba: "contatos", busca: "", selecionado: null });
@@ -236,28 +350,19 @@ export const useJanelaDeLigacao = create<EstadoDaJanela>((set, get) => {
         minimizada: false,
         fim: null,
         nota: "",
-        chamada: {
-          alvo,
-          fase: "chamando",
-          conectadaEm: null,
-          mudo: false,
-          espera: false,
-          gravando,
-          painel: null,
-          dtmf: "",
-          modoDeTransferencia: "direta",
-        },
+        chamada: chamadaNova(alvo, "chamando", gravando),
       });
       controle.definirGravacao(gravando);
-      controle.discar(destino, (evento) => {
-        if (get().chamada?.alvo !== alvo) return;
-        if (evento.tipo === "conectada") atualizarChamada({ fase: "conectada", conectadaEm: Date.now() });
-        else encerrarNaTela("nao_atendeu", null);
-      });
+      sequencia += 1;
+      controle.discar(destino, ouvirEventos(sequencia));
     },
     desligar: () => {
       const { chamada, controle } = get();
       if (!chamada) return;
+      if (chamada.fase === "recebendo") {
+        get().recusar();
+        return;
+      }
       controle?.desligar();
       encerrarNaTela(chamada.fase === "conectada" ? "encerrada" : "nao_atendeu", null);
     },

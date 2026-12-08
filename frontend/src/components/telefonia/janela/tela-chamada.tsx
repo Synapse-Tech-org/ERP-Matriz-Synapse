@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { IconeFrontendV2, type NomeIconeFrontendV2 } from "@/components/shell/icone-frontend-v2";
 import { preencher } from "@/components/telefonia/apoio";
@@ -12,6 +12,8 @@ import {
   type ChamadaNaJanela,
 } from "@/lib/telefonia/janela-de-ligacao";
 import type { MembroDaEquipe, ModoDeGravacao } from "@/lib/telefonia/tipos";
+
+import { IdentificarChamador } from "./identificar-chamador";
 
 import {
   Avatar,
@@ -26,11 +28,15 @@ import {
 
 /** "Chamando…", o cronômetro ou "Em espera · mm:ss" — o mesmo texto na tela e na barra. */
 export function statusDaChamada(chamada: ChamadaNaJanela, segundos: number, t: TextosDaJanela) {
+  if (chamada.fase === "recebendo") {
+    return { estado: "chamando" as const, texto: ehRamal(chamada.alvo) ? t.chamada.recebendoRamal : t.chamada.recebendo };
+  }
   if (chamada.fase === "chamando") {
     return { estado: "chamando" as const, texto: ehRamal(chamada.alvo) ? t.chamada.chamandoRamal : t.chamada.chamando };
   }
   const relogio = formatarRelogio(segundos);
   if (chamada.espera) return { estado: "espera" as const, texto: preencher(t.chamada.emEspera, { tempo: relogio }) };
+  if (chamada.esperaRemota) return { estado: "espera" as const, texto: preencher(t.chamada.emEsperaRemota, { tempo: relogio }) };
   return { estado: "conectada" as const, texto: relogio };
 }
 
@@ -80,6 +86,10 @@ export function TelaChamada({ chamada, segundos, modoDeGravacao, equipe, meuRama
           {status.texto}
         </div>
       </div>
+      {chamada.fase === "recebendo" && !ramal && !alvo.ehLead && alvo.numero && <IdentificarChamador numero={alvo.numero} />}
+      <AvisoDeSegundaChamada />
+      {chamada.fase === "recebendo" ? <BotoesDeAtender /> : (
+        <>
       <div className={estilos.meio}>
         {chamada.painel === "teclado" && <PainelDtmf dtmf={chamada.dtmf} />}
         {chamada.painel === "transferir" && (
@@ -91,7 +101,43 @@ export function TelaChamada({ chamada, segundos, modoDeGravacao, equipe, meuRama
       <div className={estilos.baseDesligar}>
         <BotaoDesligar />
       </div>
+        </>
+      )}
     </>
+  );
+}
+
+/** Ligação chegando (E239): Atender e Recusar no lugar dos controles. */
+function BotoesDeAtender() {
+  const t = useTextosDaJanela();
+  const atender = useJanelaDeLigacao((estado) => estado.atender);
+  const recusar = useJanelaDeLigacao((estado) => estado.recusar);
+  return (
+    <div className={estilos.acoesFim}>
+      <button type="button" className={estilos.botaoSecundario} onClick={recusar}>
+        <IconeFrontendV2 nome="close-line" />
+        {t.chamada.recusar}
+      </button>
+      <button type="button" className={estilos.botaoPrincipal} autoFocus onClick={atender}>
+        <IconeFrontendV2 nome="phone-line" />
+        <span>{t.chamada.atender}</span>
+      </button>
+    </div>
+  );
+}
+
+/** Outra ligação chegou com esta em curso: o controle recusou (486) e a tela avisa quem foi. */
+function AvisoDeSegundaChamada() {
+  const t = useTextosDaJanela();
+  const numero = useJanelaDeLigacao((estado) => estado.segundaChamada);
+  const dispensar = useJanelaDeLigacao((estado) => estado.dispensarSegundaChamada);
+  if (!numero) return null;
+  return (
+    <p className={`${estilos.avisoConcluir} ${estilos.avisoNaChamada}`} role="status">
+      <IconeFrontendV2 nome="error-warning-line" />
+      <span>{preencher(t.chamada.segundaChamada, { numero })}</span>
+      <BotaoIcone icone="close-line" rotulo={t.chamada.dispensar} onClick={dispensar} />
+    </p>
   );
 }
 
@@ -259,10 +305,14 @@ function PainelTransferir({
   const t = useTextosDaJanela();
   const escolherModo = useJanelaDeLigacao((estado) => estado.escolherModoDeTransferencia);
   const transferirPara = useJanelaDeLigacao((estado) => estado.transferirPara);
+  const controle = useJanelaDeLigacao((estado) => estado.controle);
+  const [ramalDigitado, setRamalDigitado] = useState("");
+  const assistida = controle?.transferenciaAssistida !== false;
   const modos = [
     { valor: "direta" as const, rotulo: t.chamada.direta },
-    { valor: "falar_antes" as const, rotulo: t.chamada.falarAntes },
+    ...(assistida ? [{ valor: "falar_antes" as const, rotulo: t.chamada.falarAntes }] : []),
   ];
+  const ramalLimpo = ramalDigitado.replace(/D/g, "");
   const colegas = (equipe ?? []).filter((membro) => membro.ramal !== meuRamal && membro.ramal !== chamada.alvo.ramal);
   return (
     <div className={estilos.painel} data-painel="transferir">
@@ -309,6 +359,29 @@ function PainelTransferir({
           </li>
         ))}
       </ul>
+      {controle?.modo === "real" && (
+        <form
+          className={estilos.formRamal}
+          onSubmit={(evento) => {
+            evento.preventDefault();
+            if (ramalLimpo) transferirPara({ ramal: ramalLimpo, nome: ramalLimpo, funcao: "", situacao: "disponivel" });
+          }}
+        >
+          <label className={estilos.busca}>
+            <IconeFrontendV2 nome="team-line" />
+            <input
+              inputMode="numeric"
+              aria-label={t.chamada.transferirRamal}
+              placeholder={t.chamada.transferirRamal}
+              value={ramalDigitado}
+              onChange={(evento) => setRamalDigitado(evento.target.value.replace(/D/g, "").slice(0, 6))}
+            />
+          </label>
+          <button type="submit" className={estilos.botaoPrincipal} disabled={!ramalLimpo}>
+            <span>{t.chamada.transferirRamalBotao}</span>
+          </button>
+        </form>
+      )}
     </div>
   );
 }
