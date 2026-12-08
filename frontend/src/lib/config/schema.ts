@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cores } from "./cores-de-destaque";
 import { DarwinTextosSchema } from "./schema-darwin";
 
 import { CampanhasTextosSchema } from "./schema-campanhas";
@@ -107,6 +108,11 @@ const TemaBaseSchema = z.object({
   sombraPrimaria: z.string(),
 
   logoUrl: z.string().nullable(),
+
+  // Não é cor nem vira variável CSS: nome da cor de destaque de quem ainda não escolheu uma (E240).
+  // Valor fora da lista é ignorado (vale azul): um tema gravado errado não pode derrubar o CRM. Quem
+  // recusa é o script de aplicação (docker/provisionamento/marca/contraste-tema.mjs).
+  corDestaquePadrao: z.enum(cores).optional().catch(undefined),
 });
 
 export const TemaSchema = TemaBaseSchema.transform((tema) => ({
@@ -236,7 +242,7 @@ export const TextosSchema = z.object({
     aparencia: z.object({
       titulo: z.string(), tema: z.string(), cor: z.string(), tamanho: z.string(),
       temas: z.object({ claro: z.string(), escuro: z.string(), sistema: z.string() }),
-      cores: z.object({ azul: z.string(), indigo: z.string(), petroleo: z.string(), verde: z.string(), ambar: z.string() }),
+      cores: z.object({ azul: z.string(), indigo: z.string(), petroleo: z.string(), verde: z.string(), ambar: z.string(), vermelho: z.string().default("Vermelho") }),
       tamanhos: z.object({ compacto: z.string(), padrao: z.string(), grande: z.string() }),
     }).optional(),
     abaAjuda: z.string().default("Ajuda"),

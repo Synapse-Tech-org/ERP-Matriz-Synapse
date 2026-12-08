@@ -16,7 +16,7 @@ export const CampanhasTextosSchema = z.object({
   semAcessoTitulo: z.string().default("Sem acesso às campanhas"),
   semAcessoDescricao: z.string().default("Campanhas ficam disponíveis para gestor, subgestor e administrador."),
   indisponivelTitulo: z.string().default("Campanhas indisponíveis neste canal"),
-  indisponivelDescricao: z.string().default("Campanhas em massa usam templates da Meta e só funcionam com o provedor oficial (Estrutural)."),
+  indisponivelDescricao: z.string().default("Campanhas em massa usam templates da Meta e só funcionam com a API oficial do WhatsApp."),
   somenteAdministrador: z.string().default("Somente o administrador pode fazer isto."),
   ajudaSomenteAdministrador: z.string().default("Peça a um administrador. Gestor e subgestor acompanham, mas não iniciam, pausam nem cancelam."),
   criarSomenteAdministrador: z.string().default("Só o administrador cria campanhas. Você acompanha as existentes e consulta as configurações."),

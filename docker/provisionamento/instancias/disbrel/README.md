@@ -9,16 +9,43 @@ A leitura seguinte já usa o valor novo, sem reiniciar. Contexto e decisões em
 |---|---|
 | `tema-a-sidebar-vinho.json` | Conteúdo branco, sidebar em vinho escuro derivado de `#6B0504` |
 | `tema-b-sidebar-branca.json` | Conteúdo branco, sidebar clara, destaques em `#6B0504` |
+| `tema-c-vermelho-8e0000.json` | **Tema em uso.** Primária `#8E0000`, sidebar `#4A0000` e cor de destaque padrão `vermelho` (E240) |
 | `../../aplicar-marca-da-instancia.mjs` | Aplica e reverte (com backup, `--dry-run` e conferência por leitura) |
 | `../../marca/contraste-tema.mjs` | Validação estrutural e razão de contraste (WCAG 2.x), usada pelo script e pelos testes |
 
-Não existe protótipo: **quem escolhe o A ou o B é o responsável**, olhando as capturas em
+## Tema escolhido: C (vermelho `#8E0000`)
+
+Aplicado na instância em 08/12 com o nome `Disbrel`, o subtítulo `CRM · Atendimento` e a logo própria. O arquivo
+`tema-c-vermelho-8e0000.json` é esse tema versionado, **mais** o token `corDestaquePadrao`, que ainda não está na instância
+(ver "Reaplicar o tema C"). A e B ficam como registro das alternativas avaliadas, com as capturas em
 [`docs/evidencias/disbrel-d1/`](../../../../docs/evidencias/disbrel-d1/) (`tema-a-sidebar-vinho/`, `tema-b-sidebar-branca/`
 e `padrao/` para comparar).
 
+## Reaplicar o tema C depois do deploy da E240
+
+Só depois que a instância estiver rodando a imagem com a E240 (`SYNAPSE_IMAGE_TAG` com a tag `br-<sha>` da branch de
+teste). Rode a partir de um checkout dessa mesma branch: a versão anterior do script recusa `corDestaquePadrao` como chave
+desconhecida. Com `SYNAPSE_URL` e `SYNAPSE_TOKEN` definidos como em "Obter o token sem deixar rastro":
+
+```bash
+# 1. Só valida (sem token e sem rede): deve mostrar 64 chaves e 30/30 pares.
+node docker/provisionamento/aplicar-marca-da-instancia.mjs --url "$SYNAPSE_URL"   --tema docker/provisionamento/instancias/disbrel/tema-c-vermelho-8e0000.json --dry-run
+
+# 2. Aplica. Sem --logo, a logo que já está na instância continua.
+MARCA_NOME='Disbrel' MARCA_SUBTITULO='CRM · Atendimento' node docker/provisionamento/aplicar-marca-da-instancia.mjs --url "$SYNAPSE_URL"   --tema docker/provisionamento/instancias/disbrel/tema-c-vermelho-8e0000.json
+```
+
+Quem abrir o CRM depois disso (ou recarregar a página) e **nunca tiver escolhido** uma cor passa a ver o vermelho. Quem já
+clicou numa cor em Configurações › Interface › Aparência, inclusive azul, continua com ela: a escolha fica no navegador de
+cada pessoa e não é apagada. Para voltar atrás, use o `--reverter` do backup que o script grava.
+
+Atenção a quem escolheu **Azul**: nessa opção a maior parte da interface usa a cor primária do tema (aqui o vermelho
+`#8E0000`), e só alguns pontos V2 ficam azuis. No modo escuro esse `#8E0000` quase não aparece como texto. Quem estiver
+assim deve clicar em **Vermelho**, que tem o tom próprio para o escuro.
+
 ## O que o responsável precisa fornecer
 
-1. **A escolha:** tema A ou B.
+1. **O tema:** C (em uso). Em uma instância nova da mesma marca, é ele que se aplica.
 2. **Nome exibido e subtítulo** pós-login (sugestão: `Disbrel` e `CRM · Atendimento`).
 3. **A logo em PNG** (só PNG; a API recusa outros tipos). Sem o arquivo, a logo **não** é aplicada e a instância
    continua com a do classpath.
@@ -61,7 +88,7 @@ node docker/provisionamento/aplicar-marca-da-instancia.mjs \
 
 O que o script faz, nesta ordem, e **para no primeiro erro**:
 
-1. Valida o tema localmente: mesmas chaves do `tema.json` padrão (mais os dois tokens opcionais da D1), cores legíveis e os 30 pares de contraste acima do mínimo. Reprovado, **nada é enviado**.
+1. Valida o tema localmente: mesmas chaves do `tema.json` padrão (mais os tokens opcionais `sidebarTextoForte`, `mensagemFalhaTexto` e `corDestaquePadrao`), cores legíveis, `corDestaquePadrao` dentro da lista e os 30 pares de contraste acima do mínimo. Reprovado, **nada é enviado**.
 2. Grava o backup do estado atual em `./backup-marca-<data>/` (tema, nome/subtítulo, logo e um manifesto), com permissão só do dono.
 3. `PUT` do tema e **leitura de volta** (a API devolve 200 para qualquer JSON; a conferência é por leitura).
 4. `PUT` da identidade e leitura de volta.
@@ -157,3 +184,12 @@ ativo e o nome do usuário em branco sobre branco (capturas em `docs/evidencias/
 |---|---|---|
 | `sidebarTextoForte` | nome da marca, item ativo e usuário na sidebar; divisórias derivadas dele | `#FFFFFF` |
 | `mensagemFalhaTexto` | texto de falha de entrega sobre o balão de saída (cor primária) | `sidebarItemTextoPerigo` |
+
+## Cor de destaque padrão (`corDestaquePadrao`, E240)
+
+Token opcional, que **não é cor** e não vira variável CSS: é o nome da opção de Aparência usada por quem ainda não escolheu.
+Aceita `azul`, `indigo`, `petroleo`, `verde`, `ambar` ou `vermelho`. Sem ele, o padrão é `azul`. Um valor fora da lista é
+recusado pelo script. Se mesmo assim ele chegar ao banco (por `PUT` manual), o frontend o **ignora** e usa `azul`, sem aviso
+na tela: grave o tema sempre pelo script. Uma imagem anterior à E240 ignora o token.
+
+O tema C passa nos 30 pares (`30/30`); texto branco sobre `#8E0000` dá **9,77:1**.

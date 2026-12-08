@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { ShellComSidebar } from "@/components/shell/shell-com-sidebar";
 import { sessaoAtiva } from "@/lib/auth/sessoes-servidor";
+import { ProvedorDeCorDestaquePadrao } from "@/lib/config/cor-destaque-padrao";
 import { buscarTema, temaParaCssVariaveis } from "@/lib/config/fetch-config";
 
 /**
@@ -22,7 +23,9 @@ export default async function ShellLayout({ children }: { children: React.ReactN
   return (
     <>
       <style>{temaParaCssVariaveis(tema)}</style>
-      <ShellComSidebar>{children}</ShellComSidebar>
+      <ProvedorDeCorDestaquePadrao cor={tema.corDestaquePadrao}>
+        <ShellComSidebar>{children}</ShellComSidebar>
+      </ProvedorDeCorDestaquePadrao>
     </>
   );
 }

@@ -301,7 +301,7 @@
       "cor": "Cor de destaque",
       "tamanho": "Tamanho do texto",
       "temas": { "claro": "Claro", "escuro": "Escuro", "sistema": "Igual ao sistema" },
-      "cores": { "azul": "Azul", "indigo": "Índigo", "petroleo": "Petróleo", "verde": "Verde", "ambar": "Âmbar" },
+      "cores": { "azul": "Azul", "indigo": "Índigo", "petroleo": "Petróleo", "verde": "Verde", "ambar": "Âmbar", "vermelho": "Vermelho" },
       "tamanhos": { "compacto": "Compacto", "padrao": "Padrão", "grande": "Grande" }
     },
     "abaAjuda": "Ajuda",
@@ -1642,7 +1642,7 @@
     "semAcessoTitulo": "Sem acesso às campanhas",
     "semAcessoDescricao": "Campanhas ficam disponíveis para gestor, subgestor e administrador.",
     "indisponivelTitulo": "Campanhas indisponíveis neste canal",
-    "indisponivelDescricao": "Campanhas em massa usam templates da Meta e só funcionam com o provedor oficial (Estrutural).",
+    "indisponivelDescricao": "Campanhas em massa usam templates da Meta e só funcionam com a API oficial do WhatsApp.",
     "somenteAdministrador": "Somente o administrador pode fazer isto.",
     "ajudaSomenteAdministrador": "Peça a um administrador. Gestor e subgestor acompanham, mas não iniciam, pausam nem cancelam.",
     "criarSomenteAdministrador": "Só o administrador cria campanhas. Você acompanha as existentes e consulta as configurações.",

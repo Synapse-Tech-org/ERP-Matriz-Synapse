@@ -2,9 +2,11 @@
 
 import { useSyncExternalStore } from "react";
 import { useAuthStore } from "@/lib/auth/auth-store";
+import { useCorDestaquePadrao } from "./cor-destaque-padrao";
+import { cores } from "./cores-de-destaque";
 
 export const temas = ["claro", "escuro", "sistema"] as const;
-export const cores = ["azul", "indigo", "petroleo", "verde", "ambar"] as const;
+export { cores };
 export const tamanhos = ["compacto", "padrao", "grande"] as const;
 
 const evento = "synapse:aparencia";
@@ -48,7 +50,8 @@ function usePreferencia<T extends string>(nome: string, opcoes: readonly T[], pa
 
 export function usePreferenciasAparencia() {
   const tema = usePreferencia("tema", temas, "claro");
-  const cor = usePreferencia("cor", cores, "azul");
+  // O padrão vem do tema da instância; quem já escolheu continua com a escolha gravada.
+  const cor = usePreferencia("cor", cores, useCorDestaquePadrao());
   const tamanho = usePreferencia("tamanho", tamanhos, "padrao");
   const sistemaEscuro = useSyncExternalStore(
     observarSistema,

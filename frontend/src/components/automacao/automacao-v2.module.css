@@ -1,4 +1,6 @@
 .pagina {
+  /* A tela é clara também no modo escuro: o tom de texto do escuro não vale nela. */
+  --primary-texto: initial;
   gap: 0;
   padding-bottom: 0;
   background: #f4f5f7;

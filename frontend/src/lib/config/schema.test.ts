@@ -255,3 +255,24 @@ describe("TemaSchema", () => {
     expect(() => TemaSchema.parse(tema)).toThrow();
   });
 });
+
+describe("TemaSchema — corDestaquePadrao (E240)", () => {
+  const padrao = () => carregarJson("../backend/crm-app/src/main/resources/tema.json");
+
+  it("aceita o tema sem o token, e o padrão do classpath continua sem ele", () => {
+    expect(padrao()).not.toHaveProperty("corDestaquePadrao");
+    expect(TemaSchema.parse(padrao()).corDestaquePadrao).toBeUndefined();
+  });
+
+  it.each(["azul", "indigo", "petroleo", "verde", "ambar", "vermelho"])("aceita %s", (cor) => {
+    expect(TemaSchema.parse({ ...padrao(), corDestaquePadrao: cor }).corDestaquePadrao).toBe(cor);
+  });
+
+  // A recusa é do script de aplicação. No frontend, um valor errado não pode derrubar o CRM (Atendimentos).
+  it.each(["roxo", "Vermelho", "#8E0000", "", null, 7])("ignora %j sem reprovar o tema", (valor) => {
+    const tema = TemaSchema.parse({ ...padrao(), corDestaquePadrao: valor });
+
+    expect(tema.corDestaquePadrao).toBeUndefined();
+    expect(tema.corPrimaria).toBe(padrao().corPrimaria);
+  });
+});

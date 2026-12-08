@@ -345,3 +345,34 @@ describe("aplicar-marca-da-instancia.mjs", () => {
     });
   });
 });
+
+describe("aplicar-marca-da-instancia.mjs com corDestaquePadrao (E240)", () => {
+  const TEMA_C = join(RAIZ, "docker/provisionamento/instancias/disbrel/tema-c-vermelho-8e0000.json");
+
+  it("aceita o tema C e mostra os 30 pares aprovados no --dry-run", async () => {
+    const r = await rodar(["--url", instancia.url, "--tema", TEMA_C, "--dry-run"]);
+
+    expect(r.codigo).toBe(0);
+    expect(r.saida).toContain("válidos: 30/30 pares");
+    expect(instancia.pedidos).toHaveLength(0);
+  });
+
+  it("aplica o tema C e grava o token como veio", async () => {
+    const r = await rodar(["--url", instancia.url, "--tema", TEMA_C, "--backup", join(pasta, "b")], { SYNAPSE_TOKEN: TOKEN });
+
+    expect(r.codigo).toBe(0);
+    expect(r.saida).toContain("Tema aplicado e conferido por leitura.");
+    expect(instancia.tema.corDestaquePadrao).toBe("vermelho");
+  });
+
+  it("reprova corDestaquePadrao inválido antes de qualquer chamada", async () => {
+    const invalido = join(pasta, "invalido.json");
+    writeFileSync(invalido, JSON.stringify({ ...JSON.parse(readFileSync(TEMA_C, "utf8")), corDestaquePadrao: "roxo" }));
+
+    const r = await rodar(["--url", instancia.url, "--tema", invalido], { SYNAPSE_TOKEN: TOKEN });
+
+    expect(r.codigo).toBe(2);
+    expect(r.saida).toContain('corDestaquePadrao: "roxo" não é um dos valores aceitos');
+    expect(instancia.pedidos).toHaveLength(0);
+  });
+});

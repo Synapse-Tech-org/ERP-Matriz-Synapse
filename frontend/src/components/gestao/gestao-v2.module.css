@@ -50,7 +50,7 @@
 .pagina .abas :global([data-slot="tabs-trigger"][data-active]), .filtrosPapel button[aria-pressed="true"] {
   border-color: var(--border); color: var(--foreground); background: var(--card); box-shadow: 0 1px 2px rgb(16 24 40 / 8%); font-weight: 600;
 }
-.beta { padding: 2px 7px; border-radius: 999px; color: var(--primary); background: var(--accent); font-size: 10.5px; font-weight: 600; }
+.beta { padding: 2px 7px; border-radius: 999px; color: var(--primary-texto, var(--primary)); background: var(--accent); font-size: 10.5px; font-weight: 600; }
 .conteudo { flex: 1; min-width: 0; }
 .gradePerfis { display: grid; grid-template-columns: 340px minmax(0, 1fr); align-items: start; gap: 14px; }
 .lateral { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; padding: 2px 2px 4px; }
@@ -66,7 +66,7 @@
 .cartaoPerfil[data-perfil="GESTOR"] [class*="bg-primary"], .cartaoPerfil[data-perfil="ADMINISTRADOR"] [class*="bg-primary"] { background: #9ca3b0; }
 .iconePerfil {
   display: inline-grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%;
-  background: var(--accent); color: var(--primary); box-shadow: inset 0 0 0 1px rgb(31 95 214 / 15%);
+  background: var(--accent); color: var(--primary-texto, var(--primary)); box-shadow: inset 0 0 0 1px rgb(31 95 214 / 15%);
 }
 .iconePerfil[data-papel="SUBGESTOR"] { background: #eeedfd; color: #4f46e5; box-shadow: inset 0 0 0 1px rgb(79 70 229 / 15%); }
 .iconePerfil[data-papel="ATENDENTE"] { background: var(--gestao-cinza); color: #3a4354; box-shadow: inset 0 0 0 1px #e3e5ea; }
@@ -138,7 +138,7 @@ button.indicador:hover { border-color: #c9d6f2; }
 .tabelaEquipe td { height: 64px; padding-block: 8px; border-bottom: 1px solid var(--gestao-cinza); }
 .tabelaEquipe td:last-child { width: 52px; }
 .nomePessoa { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; font-weight: 600; }
-.nomePessoa:hover { color: var(--primary); text-decoration: underline; }
+.nomePessoa:hover { color: var(--primary-texto, var(--primary)); text-decoration: underline; }
 .acoesPessoa { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 1550px) {
   .gradePerfis { grid-template-columns: minmax(235px, 24%) minmax(0, 1fr); }
@@ -223,6 +223,10 @@ button.indicador:hover { border-color: #c9d6f2; }
   box-shadow: 0 0 0 1px rgb(16 24 40 / 5%), 0 40px 100px -30px rgb(11 19 36 / 55%);
 }
 .formularioUsuario:global([data-slot="dialog-content"]) { width: min(600px, calc(100% - 24px)); max-width: none; max-height: 92dvh; }
+/* O detalhe da pessoa é claro também no modo escuro: o tom de texto do escuro não vale nele. */
+.detalhePessoa:global([data-slot="dialog-content"]) {
+  --primary-texto: initial;
+}
 .formularioUsuario :global([data-slot="dialog-header"]) { position: relative; flex: none; gap: 3px; padding: 24px 74px 18px 24px; border-bottom: 1px solid #f0f1f3; }
 .formularioUsuario :global([data-slot="dialog-title"]), .topoDetalhe :global([data-slot="dialog-title"]) { font-family: inherit; font-size: 19px; font-weight: 600; line-height: 1.25; letter-spacing: -.025em; }
 .formularioUsuario :global([data-slot="dialog-description"]), .topoDetalhe :global([data-slot="dialog-description"]) { font-size: 13.5px; line-height: 1.45; color: #6b7385; }
@@ -309,7 +313,7 @@ button.permissoesPessoa:hover { background: var(--gestao-cinza); }
 }
 :global(html[data-cor-destaque]:not([data-cor-destaque="azul"])) :is(.moldura, .pagina, .formularioUsuario) {
   --primary: var(--cor-destaque);
-  --accent-foreground: var(--cor-destaque);
+  --accent-foreground: var(--primary-texto, var(--cor-destaque));
 }
 /* Modo escuro: tons fixos claros do protótipo trocados por equivalentes escuros. */
 :global(html.dark) :is(.moldura, .pagina, .formularioUsuario) {

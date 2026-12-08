@@ -144,7 +144,7 @@
   padding: 8px;
   border-radius: 10px;
   background: var(--accent);
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
 }
 .secoes :global([data-slot="secao-colapsavel-controle"]) > span:first-of-type {
   font-size: 13.5px;

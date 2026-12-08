@@ -54,7 +54,7 @@
   padding: 9px;
   border-radius: 50%;
   background: var(--accent);
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
 }
 
 .linha strong { display: block; color: var(--chat-texto-forte); font-size: 14px; font-weight: 500; }
@@ -192,7 +192,7 @@
 .nav button[aria-current="location"] {
   background: var(--card);
   box-shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 6px 16px -8px rgb(16 24 40 / 28%);
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
   font-weight: 600;
 }
 
@@ -321,7 +321,7 @@
 
 .apoio h3 { margin-top: 18px; color: var(--chat-texto-forte); font-size: 15.5px; font-weight: 600; letter-spacing: -0.015em; }
 .apoio p { margin-top: 6px; color: var(--texto-fraco, var(--muted-foreground)); font-size: 13px; line-height: 20px; }
-.apoio a { display: inline-block; margin-top: 12px; color: var(--primary); font-size: 13.5px; font-weight: 500; }
+.apoio a { display: inline-block; margin-top: 12px; color: var(--primary-texto, var(--primary)); font-size: 13.5px; font-weight: 500; }
 .apoio a::after { position: absolute; inset: 0; border-radius: 18px; content: ""; }
 .apoio a:focus-visible { outline: none; }
 .apoio a:focus-visible::after { outline: 2px solid var(--ring); outline-offset: 2px; }
