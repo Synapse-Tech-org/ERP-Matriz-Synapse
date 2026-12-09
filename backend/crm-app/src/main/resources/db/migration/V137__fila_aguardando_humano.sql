@@ -1,8 +1,8 @@
 -- E241: fila de nova tentativa ("aguardando atendente") da distribuicao da Automacao.
 --
 -- Nasce desligada em toda instancia. Com a chave desligada nenhuma linha entra na tabela (o endpoint novo recusa com
--- 409) e as respostas e as telas continuam como antes; so a saida imediata, que e um UPDATE indexado e sem efeito
--- quando nao ha item ativo, roda sempre. ON CONFLICT preserva uma chave ja ligada se a migration for reaplicada.
+-- 409) e as respostas e as telas continuam como antes; a saida imediata tambem nao toca no banco. ON CONFLICT
+-- preserva uma chave ja ligada se a migration for reaplicada.
 INSERT INTO configuracao_automacao (chave, valor, tipo, descricao)
 VALUES
     ('ia.distribuicao.fila_aguardando_humano', 'false', 'BOOLEAN',

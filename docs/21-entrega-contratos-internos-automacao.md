@@ -563,9 +563,11 @@ Repetição (`202`, o mesmo `aguardandoDesde`):
   enquanto; o código está pronto para receber um.
 - **Quem está fora do rodízio nunca recebe pela fila** (`disponivel_para_ia = false`), mesmo sendo o único online
   e mesmo sendo o vinculado do lead. Foi desenhado assim para a cirurgia da Fêmina.
-- O item sai da fila **na mesma transação** de quem muda o atendimento, com `ATENDIMENTO_MUDOU`: transferir
-  (manual, explícito ou pela automação), assumir, enviar mensagem, finalizar e devolver para a IA. A rodada só
-  fecha como `DISTRIBUIDO` o que ela mesma entregou. Cada item é revalidado na rodada como segunda proteção.
+- Com a chave ligada, o item sai da fila **na mesma transação** de quem muda o atendimento, com
+  `ATENDIMENTO_MUDOU`: transferir (manual, explícito ou pela automação), assumir, enviar mensagem, finalizar e
+  devolver para a IA. Com a chave desligada essa saída não toca no banco (nada entra na fila); o que sobrou de
+  quando ela estava ligada é fechado pela revalidação da rodada quando ela voltar. A rodada só fecha como
+  `DISTRIBUIDO` o que ela mesma entregou. Cada item é revalidado na rodada como segunda proteção.
 - Log no backend: `[FILA_AGUARDANDO_ATENDENTE]` em entrar, distribuir, sair e rodada sem destino, só com
   identificadores e tempo de espera.
 - Desligar a chave não apaga a fila: quem ainda estiver esperando volta a ser distribuído se ela for religada.

@@ -225,6 +225,26 @@ class FilaAguardandoAtendenteSaidasIT extends PostgresIT {
         assertThat(motivoDeSaida(atendimento)).isNull();
     }
 
+    @Test
+    @DisplayName("com a chave desligada a saida imediata nao toca na fila; ao religar, a rodada fecha o item sem transferir")
+    void chaveDesligadaNaoTocaNaFilaERodadaRevalida() {
+        UUID atendimento = naFila("chave-desligada");
+        ligarFila(false);
+
+        ResponseEntity<String> resposta = comoAna(HttpMethod.POST, "/api/v1/atendimentos/" + atendimento + "/finalizar", null);
+
+        assertThat(resposta.getStatusCode()).as(resposta.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(motivoDeSaida(atendimento)).isNull();
+
+        ligarFila(true);
+        atendente("GERAL-REVALIDA", "ONLINE", true);
+        agendador.distribuirPendentes();
+
+        assertThat(motivoDeSaida(atendimento)).isEqualTo("ATENDIMENTO_MUDOU");
+        assertThat(destino(atendimento)).isNull();
+        assertThat(dono(atendimento)).isNull();
+    }
+
     // --- cirurgia ------------------------------------------------------------------------------------------------
 
     @Test
