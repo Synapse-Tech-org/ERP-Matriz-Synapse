@@ -18,6 +18,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import com.synapse.crm.atendimento.application.filahumano.DistribuirFilaAguardandoHumanoUseCase;
 import com.synapse.crm.atendimento.application.filahumano.DistribuirFilaAguardandoHumanoUseCase.ItemProcessado;
 import com.synapse.crm.atendimento.application.filahumano.LeituraDaFilaAguardandoHumano;
+import com.synapse.crm.atendimento.application.filahumano.LogDaFila;
 import com.synapse.crm.atendimento.application.filahumano.RodadaDaFila;
 import com.synapse.crm.equipe.application.disponibilidade.SetorDeDistribuicaoInvalidoException;
 import com.synapse.crm.equipe.domain.usuario.PresencaDoUsuarioAlterada;
@@ -33,7 +34,7 @@ import com.synapse.crm.sharedkernel.identidade.ContextoDeServico;
 @Component
 public class AgendadorDaFilaAguardandoHumano {
 
-    static final String MARCADOR = "[FILA_AGUARDANDO_HUMANO]";
+    static final String MARCADOR = LogDaFila.MARCADOR;
 
     private static final Logger log = LoggerFactory.getLogger(AgendadorDaFilaAguardandoHumano.class);
 
@@ -62,7 +63,8 @@ public class AgendadorDaFilaAguardandoHumano {
                 }, new ThreadPoolExecutor.DiscardPolicy());
     }
 
-    @Scheduled(fixedDelayString = "${synapse.atendimento.fila-aguardando-humano.intervalo-ms:15000}")
+    /** 2 minutos: o padrao sugerido pela Femina (decisao pendente). Quem fica online antes disso aciona a rodada. */
+    @Scheduled(fixedDelayString = "${synapse.atendimento.fila-aguardando-humano.intervalo-ms:120000}")
     public void distribuirPendentes() {
         if (!fila.habilitada()) {
             return;
@@ -115,6 +117,8 @@ public class AgendadorDaFilaAguardandoHumano {
                     MARCADOR, item.atendimentoId(), esperaSegundos);
             case SEM_DESTINO -> log.info("{} rodada sem destino atendimentoId={} setorId={} esperaSegundos={}",
                     MARCADOR, item.atendimentoId(), item.setorId(), esperaSegundos);
+            case JA_TRATADO -> log.debug("{} item ja tratado por quem mudou o atendimento atendimentoId={}",
+                    MARCADOR, item.atendimentoId());
         }
     }
 

@@ -13,6 +13,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.synapse.crm.atendimento.application.filahumano.AguardarAtendenteDaAutomacaoUseCase;
+import com.synapse.crm.atendimento.application.filahumano.AguardarAtendenteResposta;
 import com.synapse.crm.atendimento.application.informacoeschatbot.RegistrarInformacoesDoChatbotUseCase;
 import com.synapse.crm.atendimento.application.internal.CriarLembreteDaAutomacaoUseCase;
 import com.synapse.crm.atendimento.application.origem.OrigemDaMensagem;
@@ -34,6 +36,7 @@ public class ComandosAutomacaoUseCase {
     private final ClassificarNegociacaoDoAtendimentoUseCase classificarNegociacao;
     private final RegistrarResultadoVendaUseCase resultadosVenda;
     private final RegistrarInformacoesDoChatbotUseCase informacoesDoChatbot;
+    private final AguardarAtendenteDaAutomacaoUseCase aguardarAtendente;
     private final IdempotenciaDeComandoAutomacao idempotencia;
     private final ObjectMapper json;
 
@@ -46,6 +49,7 @@ public class ComandosAutomacaoUseCase {
             ClassificarNegociacaoDoAtendimentoUseCase classificarNegociacao,
             RegistrarResultadoVendaUseCase resultadosVenda,
             RegistrarInformacoesDoChatbotUseCase informacoesDoChatbot,
+            AguardarAtendenteDaAutomacaoUseCase aguardarAtendente,
             IdempotenciaDeComandoAutomacao idempotencia,
             ObjectMapper json) {
         this.responder = responder;
@@ -56,6 +60,7 @@ public class ComandosAutomacaoUseCase {
         this.classificarNegociacao = classificarNegociacao;
         this.resultadosVenda = resultadosVenda;
         this.informacoesDoChatbot = informacoesDoChatbot;
+        this.aguardarAtendente = aguardarAtendente;
         this.idempotencia = idempotencia;
         this.json = json;
     }
@@ -127,6 +132,28 @@ public class ComandosAutomacaoUseCase {
                 setorId == null ? "" : "setor=" + setorId,
                 TransferenciaResposta.class,
                 () -> TransferenciaResposta.de(transferir.executarNoSetor(atendimentoId, setorId)));
+    }
+
+    /**
+     * Fila de nova tentativa (E241). Ordem: chave (400) → replay de operacao ja concluida (resposta original, mesmo com
+     * a chave desligada) → so para operacao nova: chave de funcionalidade (409) e atendimento inexistente (404) antes
+     * da reserva, e o estado do atendimento (409) sob o lock de distribuicao. O setor entra na impressao digital: a
+     * mesma chave com outro setor e conflito, nao replay.
+     */
+    @PreAuthorize("hasRole('SERVICO')")
+    @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER)
+    public AguardarAtendenteResposta aguardarAtendente(UUID atendimentoId, String chave, UUID setorId) {
+        return executar(
+                chave,
+                "AGUARDAR_ATENDENTE",
+                atendimentoId,
+                setorId == null ? "" : "setor=" + setorId,
+                AguardarAtendenteResposta.class,
+                () -> {
+                    aguardarAtendente.exigirHabilitada();
+                    aguardarAtendente.exigirExistente(atendimentoId);
+                },
+                () -> aguardarAtendente.executar(atendimentoId, setorId));
     }
 
     @PreAuthorize("hasRole('SERVICO')")

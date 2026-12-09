@@ -76,7 +76,7 @@ class FilaAguardandoHumanoIT extends PostgresIT {
     private static final String CHAVE = "ia.distribuicao.fila_aguardando_humano";
     private static final String CHAVE_SEQUENCIAL = "ia.distribuicao.sequencial";
     private static final String CHAVE_VINCULADO = "ia.distribuicao.atendente_vinculado";
-    private static final String MARCADOR = "[FILA_AGUARDANDO_HUMANO]";
+    private static final String MARCADOR = "[FILA_AGUARDANDO_ATENDENTE]";
 
     @Autowired private TestRestTemplate http;
     @Autowired private JdbcTemplate jdbc;
@@ -172,48 +172,73 @@ class FilaAguardandoHumanoIT extends PostgresIT {
 
     // --- o endpoint ----------------------------------------------------------------------------------------------
 
+    /** O {@code transferir-proximo-humano} responde igual com a chave desligada ou ligada, e nunca enfileira. */
     @Test
-    @DisplayName("chave desligada: 409 e 200 com exatamente os corpos de antes, e nada entra na fila")
-    void desligadaRespondeComoAntes() throws Exception {
+    @DisplayName("transferir-proximo-humano: mesmo 409 e mesmo 200 com a chave desligada e ligada, e nada entra na fila")
+    void proximoHumanoNaoMudaComAChaveLigadaOuDesligada() throws Exception {
         UUID atendente = atendente("A", "OFFLINE", null);
-        UUID atendimento = atendimentoNaIa("desligada");
-
-        ResponseEntity<String> recusa = proximoHumano(atendimento, "desligada-1");
-
-        assertThat(recusa.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(json.readTree(recusa.getBody())).isEqualTo(json.readTree("""
+        UUID atendimento = atendimentoNaIa("proximo-humano");
+        String recusaEsperada = """
                 {"type":"about:blank","title":"Operacao nao pode ser aplicada","status":409,
                  "detail":"nenhum atendente esta online e disponivel para receber a conversa",
                  "instance":"/internal/v1/atendimentos/%s/transferir-proximo-humano",
                  "motivo":"SEM_ATENDENTE_ONLINE"}
-                """.formatted(atendimento)));
+                """.formatted(atendimento);
+
+        ResponseEntity<String> desligada = proximoHumano(atendimento, "ph-1");
+        ligarFila(true);
+        ResponseEntity<String> ligada = proximoHumano(atendimento, "ph-2");
+
+        assertThat(desligada.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ligada.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(json.readTree(desligada.getBody())).isEqualTo(json.readTree(recusaEsperada));
+        assertThat(json.readTree(ligada.getBody())).isEqualTo(json.readTree(recusaEsperada));
         assertThat(linhasNaFila()).isZero();
 
         presenca(atendente, "ONLINE");
-        ResponseEntity<String> transferido = proximoHumano(atendimento, "desligada-2");
+        ResponseEntity<String> transferido = proximoHumano(atendimento, "ph-3");
 
         assertThat(transferido.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(transferido.getBody()).isEqualTo(
                 "{\"atendimentoId\":\"" + atendimento + "\",\"atendenteId\":\"" + atendente
                         + "\",\"status\":\"EM_ATENDIMENTO\"}");
+        assertThat(linhasNaFila()).isZero();
     }
 
     @Test
-    @DisplayName("ligada sem ninguem online: 202; repetir mantem a posicao; o retry devolve a resposta original")
+    @DisplayName("aguardar-atendente com a chave desligada: 409 FUNCIONALIDADE_DESABILITADA e nada gravado")
+    void aguardarDesligadoRecusaSemGravar() throws Exception {
+        atendente("A", "OFFLINE", null);
+        UUID atendimento = atendimentoNaIa("desligada");
+
+        ResponseEntity<String> recusa = aguardar(atendimento, "desligada-1");
+
+        assertThat(recusa.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        JsonNode corpo = json.readTree(recusa.getBody());
+        assertThat(corpo.path("motivo").asText()).isEqualTo("FUNCIONALIDADE_DESABILITADA");
+        assertThat(corpo.path("instance").asText())
+                .isEqualTo("/internal/v1/atendimentos/" + atendimento + "/aguardar-atendente");
+        assertThat(linhasNaFila()).isZero();
+        assertThat(reservasDeIdempotencia(atendimento)).isZero();
+        assertThat(dono(atendimento)).isNull();
+    }
+
+    @Test
+    @DisplayName("ligada sem ninguem online: 202 primeiraVez; repetir mantem a posicao; a mesma chave devolve a resposta original")
     void ligadaEnfileiraEUmaRepeticaoNaoDuplica(CapturedOutput saida) throws Exception {
         ligarFila(true);
         atendente("A", "OFFLINE", null);
         UUID atendimento = atendimentoNaIa("enfileira");
 
-        ResponseEntity<String> primeira = proximoHumano(atendimento, "fila-1");
-        ResponseEntity<String> segunda = proximoHumano(atendimento, "fila-2");
-        ResponseEntity<String> retry = proximoHumano(atendimento, "fila-1");
+        ResponseEntity<String> primeira = aguardar(atendimento, "fila-1");
+        ResponseEntity<String> segunda = aguardar(atendimento, "fila-2");
+        ResponseEntity<String> retry = aguardar(atendimento, "fila-1");
 
         assertThat(primeira.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         JsonNode corpo = json.readTree(primeira.getBody());
         assertThat(corpo.fieldNames()).toIterable()
                 .containsExactly("resultado", "atendimentoId", "aguardandoDesde", "primeiraVez");
-        assertThat(corpo.path("resultado").asText()).isEqualTo("AGUARDANDO_HUMANO");
+        assertThat(corpo.path("resultado").asText()).isEqualTo("AGUARDANDO");
         assertThat(corpo.path("atendimentoId").asText()).isEqualTo(atendimento.toString());
         assertThat(Instant.parse(corpo.path("aguardandoDesde").asText())).isEqualTo(entrouEm(atendimento));
         assertThat(corpo.path("primeiraVez").asBoolean()).isTrue();
@@ -232,66 +257,124 @@ class FilaAguardandoHumanoIT extends PostgresIT {
     }
 
     @Test
-    @DisplayName("o 409 nao fica gravado na chave: a mesma Idempotency-Key executa de novo, como ja era")
+    @DisplayName("o 409 da chave desligada nao fica gravado: a mesma Idempotency-Key executa de novo quando ligar")
     void recusaNaoFicaGravadaNaChave() {
         atendente("A", "OFFLINE", null);
         UUID atendimento = atendimentoNaIa("409-nao-grava");
-        assertThat(proximoHumano(atendimento, "mesma").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(aguardar(atendimento, "mesma").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 
         ligarFila(true);
 
-        assertThat(proximoHumano(atendimento, "mesma").getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(aguardar(atendimento, "mesma").getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
     }
 
     @Test
-    @DisplayName("ligada com alguem online: transfere na hora, como antes")
-    void ligadaComAlguemOnlineTransfereNaHora() {
+    @DisplayName("alguem ficou online entre o 409 e a chamada: transfere na hora e responde TRANSFERIDO, sem entrar na fila")
+    void ligadaComAlguemOnlineTransfereNaHora() throws Exception {
         ligarFila(true);
         UUID atendente = atendente("A", "ONLINE", null);
         UUID atendimento = atendimentoNaIa("na-hora");
 
-        ResponseEntity<String> resposta = proximoHumano(atendimento, "na-hora-1");
+        ResponseEntity<String> resposta = aguardar(atendimento, "na-hora-1");
+        ResponseEntity<String> retry = aguardar(atendimento, "na-hora-1");
 
         assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(json.readTree(resposta.getBody())).isEqualTo(json.readTree("""
+                {"resultado":"TRANSFERIDO","atendimentoId":"%s","atendenteId":"%s","status":"EM_ATENDIMENTO"}
+                """.formatted(atendimento, atendente)));
+        assertThat(retry.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(retry.getBody()).isEqualTo(resposta.getBody());
         assertThat(dono(atendimento)).isEqualTo(atendente);
         assertThat(linhasNaFila()).isZero();
     }
 
     @Test
-    @DisplayName("os outros motivos continuam 409 e nao enfileiram")
-    void outrosMotivosContinuam409() throws Exception {
+    @DisplayName("quem ja esperava e achou destino na chamada sai como DISTRIBUIDO, nao como ATENDIMENTO_MUDOU")
+    void jaNaFilaQueAchaDestinoSaiComoDistribuido() {
+        ligarFila(true);
+        UUID atendente = atendente("A", "OFFLINE", null);
+        UUID atendimento = enfileirar("ja-esperava", null);
+        presenca(atendente, "ONLINE");
+
+        ResponseEntity<String> resposta = aguardar(atendimento, "ja-esperava-2");
+
+        assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(motivoDeSaida(atendimento)).isEqualTo("DISTRIBUIDO");
+        assertThat(destino(atendimento)).isEqualTo(atendente);
+        assertThat(dono(atendimento)).isEqualTo(atendente);
+    }
+
+    @Test
+    @DisplayName("so atendente fora do rodizio online: a fila nao transfere para ele, o atendimento espera")
+    void foraDoRodizioNaoRecebePeloEndpoint() throws Exception {
         ligarFila(true);
         atendente("A", "ONLINE", null);
         jdbc.update("UPDATE disponibilidade_atendente_ia SET disponivel_para_ia = FALSE");
-        UUID atendimento = atendimentoNaIa("outros-motivos");
+        UUID atendimento = atendimentoNaIa("fora-do-rodizio");
 
-        ResponseEntity<String> resposta = proximoHumano(atendimento, "outros-1");
+        ResponseEntity<String> resposta = aguardar(atendimento, "fora-1");
 
-        assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(json.readTree(resposta.getBody()).path("motivo").asText())
-                .isEqualTo("SEM_ATENDENTE_DISPONIVEL_PARA_IA");
-        assertThat(linhasNaFila()).isZero();
+        assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(json.readTree(resposta.getBody()).path("primeiraVez").asBoolean()).isTrue();
+        assertThat(linhasNaFila()).isEqualTo(1);
         assertThat(dono(atendimento)).isNull();
     }
 
     @Test
-    @DisplayName("finalizado ou com dono: a resposta e a mesma da chave desligada e nao enfileira")
-    void finalizadoOuComDonoContinuamComoHoje() throws Exception {
+    @DisplayName("atendimento com atendente, finalizado ou inexistente: 409 ATENDIMENTO_NAO_AGUARDA ou 404, e nada entra na fila")
+    void naoAguardaQuemNaoEstaNaIa() throws Exception {
+        ligarFila(true);
         UUID dono = atendente("DONO", "OFFLINE", null);
         UUID finalizado = atendimento("finalizado", "FINALIZADO", null);
         UUID comDono = atendimento("com-dono", "EM_ATENDIMENTO", dono);
-        ResponseEntity<String> finalizadoAntes = proximoHumano(finalizado, "f-antes");
-        ResponseEntity<String> comDonoAntes = proximoHumano(comDono, "d-antes");
 
-        ligarFila(true);
-        ResponseEntity<String> finalizadoDepois = proximoHumano(finalizado, "f-depois");
-        ResponseEntity<String> comDonoDepois = proximoHumano(comDono, "d-depois");
+        ResponseEntity<String> finalizadoResposta = aguardar(finalizado, "f-1");
+        ResponseEntity<String> comDonoResposta = aguardar(comDono, "d-1");
+        ResponseEntity<String> inexistente = aguardar(UUID.randomUUID(), "i-1");
 
-        assertThat(finalizadoDepois.getStatusCode()).isEqualTo(finalizadoAntes.getStatusCode());
-        assertThat(json.readTree(finalizadoDepois.getBody())).isEqualTo(json.readTree(finalizadoAntes.getBody()));
-        assertThat(comDonoDepois.getStatusCode()).isEqualTo(comDonoAntes.getStatusCode());
-        assertThat(json.readTree(comDonoDepois.getBody())).isEqualTo(json.readTree(comDonoAntes.getBody()));
+        assertThat(finalizadoResposta.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(json.readTree(finalizadoResposta.getBody()).path("motivo").asText())
+                .isEqualTo("ATENDIMENTO_NAO_AGUARDA");
+        assertThat(comDonoResposta.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(json.readTree(comDonoResposta.getBody()).path("motivo").asText())
+                .isEqualTo("ATENDIMENTO_NAO_AGUARDA");
+        assertThat(inexistente.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(linhasNaFila()).isZero();
+        assertThat(dono(comDono)).isEqualTo(dono);
+    }
+
+    @Test
+    @DisplayName("setor invalido: recusado como no transferir-proximo-humano (422 com o mesmo motivo), nada gravado")
+    void setorInvalidoERecusadoComoNoProximoHumano() throws Exception {
+        ligarFila(true);
+        ligarSetores(true);
+        atendente("A", "OFFLINE", null);
+        UUID atendimento = atendimentoNaIa("setor-invalido");
+        Map<String, Object> corpo = Map.of("setorId", UUID.randomUUID());
+
+        ResponseEntity<String> proximoHumano = proximoHumano(atendimento, "si-1", corpo);
+        ResponseEntity<String> aguardar = aguardar(atendimento, "si-2", corpo);
+
+        assertThat(proximoHumano.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(aguardar.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(json.readTree(aguardar.getBody()).path("motivo").asText())
+                .isEqualTo(json.readTree(proximoHumano.getBody()).path("motivo").asText())
+                .isEqualTo("SETOR_INEXISTENTE");
+        assertThat(linhasNaFila()).isZero();
+    }
+
+    @Test
+    @DisplayName("setor valido sem ninguem online: o item guarda o setor pedido")
+    void setorValidoFicaGuardadoNoItem() {
+        ligarFila(true);
+        ligarSetores(true);
+        UUID vendas = setor("Vendas");
+        atendente("VENDEDOR", "OFFLINE", vendas);
+
+        UUID atendimento = enfileirar("setor-valido", vendas);
+
+        assertThat(jdbc.queryForObject("SELECT setor_id FROM fila_aguardando_humano WHERE atendimento_id = ?",
+                UUID.class, atendimento)).isEqualTo(vendas);
     }
 
     // --- a rodada ------------------------------------------------------------------------------------------------
@@ -323,7 +406,7 @@ class FilaAguardandoHumanoIT extends PostgresIT {
         assertThat(status(antigo)).isEqualTo("EM_ATENDIMENTO");
         assertThat(transferenciasNaTimeline(antigo)).isEqualTo(1);
         assertThat(saida.getAll())
-                .containsPattern("\\[FILA_AGUARDANDO_HUMANO\\] distribuido atendimentoId=" + antigo + " atendenteId="
+                .containsPattern("\\[FILA_AGUARDANDO_ATENDENTE\\] distribuido atendimentoId=" + antigo + " atendenteId="
                         + atendente + " setorId=null esperaSegundos=\\d+");
     }
 
@@ -731,13 +814,13 @@ class FilaAguardandoHumanoIT extends PostgresIT {
         }
     }
 
-    /** Pelo endpoint, como em producao: quem esta online sai por um instante para o motivo ser "ninguem online". */
+    /** Pelo endpoint novo, como a Automacao faz depois do 409: quem esta online sai por um instante da frente. */
     private UUID enfileirar(String marcador, UUID setorId) {
         UUID atendimento = atendimentoNaIa(marcador);
         List<UUID> online = jdbc.queryForList("SELECT id FROM usuario WHERE status_presenca = 'ONLINE'"
                 + " AND (presenca_gestao_ate IS NULL OR presenca_gestao_ate <= now())", UUID.class);
         online.forEach(u -> presenca(u, "OFFLINE"));
-        ResponseEntity<String> resposta = proximoHumano(
+        ResponseEntity<String> resposta = aguardar(
                 atendimento, "enfileirar-" + atendimento, setorId == null ? null : Map.of("setorId", setorId));
         online.forEach(u -> presenca(u, "ONLINE"));
         assertThat(resposta.getStatusCode()).as(resposta.getBody()).isEqualTo(HttpStatus.ACCEPTED);
@@ -756,6 +839,11 @@ class FilaAguardandoHumanoIT extends PostgresIT {
     private void entrouHa(UUID atendimento, int minutos) {
         jdbc.update("UPDATE fila_aguardando_humano SET entrou_em = ? WHERE atendimento_id = ?",
                 Timestamp.from(Instant.now().minus(minutos, ChronoUnit.MINUTES)), atendimento);
+    }
+
+    private int reservasDeIdempotencia(UUID atendimento) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM comando_automacao_idempotencia WHERE atendimento_id = ?", Integer.class, atendimento);
     }
 
     private int linhasNaFila() {
@@ -806,6 +894,19 @@ class FilaAguardandoHumanoIT extends PostgresIT {
         cabecalhos.set("Idempotency-Key", chave);
         cabecalhos.setContentType(MediaType.APPLICATION_JSON);
         return http.exchange("/internal/v1/atendimentos/" + atendimento + "/transferir-proximo-humano",
+                HttpMethod.POST, new HttpEntity<>(corpo, cabecalhos), String.class);
+    }
+
+    private ResponseEntity<String> aguardar(UUID atendimento, String chave) {
+        return aguardar(atendimento, chave, null);
+    }
+
+    private ResponseEntity<String> aguardar(UUID atendimento, String chave, Object corpo) {
+        HttpHeaders cabecalhos = new HttpHeaders();
+        cabecalhos.set("X-Synapse-Token", TOKEN);
+        cabecalhos.set("Idempotency-Key", chave);
+        cabecalhos.setContentType(MediaType.APPLICATION_JSON);
+        return http.exchange("/internal/v1/atendimentos/" + atendimento + "/aguardar-atendente",
                 HttpMethod.POST, new HttpEntity<>(corpo, cabecalhos), String.class);
     }
 

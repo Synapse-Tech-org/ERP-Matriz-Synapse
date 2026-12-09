@@ -153,6 +153,8 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
 
     private static final String SQL_ELEVAR_SERVICO = "SELECT set_config('app.papel', 'SERVICO', TRUE)";
 
+    private static final String SQL_ENCERRAR_ESPERA = "SELECT app_encerrar_espera_por_humano(?, ?, ?)";
+
     private static final String SQL_AVANCAR_VERSAO_EVENTO =
             "SELECT app_avancar_versao_evento_atendimento(?)";
 
@@ -165,6 +167,15 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
 
     AtendimentoRepositorioJdbc(@Qualifier(Pools.CHAT_DATA_SOURCE) DataSource chatDataSource) {
         this.chat = new JdbcTemplate(chatDataSource);
+    }
+
+    @Override
+    public Optional<Instant> encerrarEsperaPorHumano(
+            UUID atendimentoId, Instant quando, boolean mesmoSeAindaAguarda) {
+        TransacaoObrigatoria.exigir("encerrarEsperaPorHumano");
+        Timestamp entrouEm = chat.queryForObject(
+                SQL_ENCERRAR_ESPERA, Timestamp.class, atendimentoId, Timestamp.from(quando), mesmoSeAindaAguarda);
+        return Optional.ofNullable(entrouEm).map(Timestamp::toInstant);
     }
 
     @Override

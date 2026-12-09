@@ -43,9 +43,6 @@ class FilaAguardandoHumanoRepositorioJdbc implements FilaAguardandoHumanoReposit
     private static final String SQL_HABILITADA =
             "SELECT lower(btrim(valor)) = 'true' FROM configuracao_automacao WHERE chave = ?";
 
-    private static final String SQL_ENTRADA_ATIVA =
-            "SELECT entrou_em FROM fila_aguardando_humano WHERE atendimento_id = ? AND saiu_em IS NULL";
-
     private static final String SQL_MANTER_POSICAO =
             "UPDATE fila_aguardando_humano SET setor_id = ? WHERE atendimento_id = ? AND saiu_em IS NULL"
                     + " RETURNING entrou_em";
@@ -54,7 +51,7 @@ class FilaAguardandoHumanoRepositorioJdbc implements FilaAguardandoHumanoReposit
             "INSERT INTO fila_aguardando_humano (atendimento_id, setor_id, entrou_em) VALUES (?, ?, ?)"
                     + " RETURNING entrou_em";
 
-    private static final String SQL_PROXIMO =
+    private static final String SQL_CANDIDATO =
             """
             SELECT f.id, f.atendimento_id, f.setor_id, f.entrou_em
               FROM fila_aguardando_humano f
@@ -68,12 +65,19 @@ class FilaAguardandoHumanoRepositorioJdbc implements FilaAguardandoHumanoReposit
                )
              ORDER BY f.entrou_em, f.id
              LIMIT 1
-               FOR UPDATE OF f SKIP LOCKED
             """;
+
+    private static final String SQL_TRAVAR =
+            "SELECT id, atendimento_id, setor_id, entrou_em FROM fila_aguardando_humano"
+                    + " WHERE id = ? AND saiu_em IS NULL FOR UPDATE SKIP LOCKED";
 
     private static final String SQL_ENCERRAR =
             "UPDATE fila_aguardando_humano SET saiu_em = ?, motivo_saida = ?, atendente_destino_id = ?"
                     + " WHERE id = ? AND saiu_em IS NULL";
+
+    private static final String SQL_ENCERRAR_ATIVO =
+            "UPDATE fila_aguardando_humano SET saiu_em = ?, motivo_saida = ?, atendente_destino_id = ?"
+                    + " WHERE atendimento_id = ? AND saiu_em IS NULL";
 
     private static final String SQL_AGUARDANDO_DESDE =
             """
@@ -125,12 +129,6 @@ class FilaAguardandoHumanoRepositorioJdbc implements FilaAguardandoHumanoReposit
     }
 
     @Override
-    public Optional<Instant> entradaAtivaDesde(UUID atendimentoId) {
-        TransacaoObrigatoria.exigir("entradaAtivaDesde");
-        return instantes(SQL_ENTRADA_ATIVA, atendimentoId);
-    }
-
-    @Override
     public Entrada entrar(UUID atendimentoId, UUID setorId, Instant quando) {
         TransacaoObrigatoria.exigir("entrar na fila aguardando humano");
         Optional<Instant> jaEstava = instantes(SQL_MANTER_POSICAO, setorId, atendimentoId);
@@ -142,30 +140,47 @@ class FilaAguardandoHumanoRepositorioJdbc implements FilaAguardandoHumanoReposit
     }
 
     @Override
-    public Optional<ItemDaFila> proximoParaProcessar(
+    public Optional<ItemDaFila> proximoCandidato(
             Set<UUID> itensVistos, Set<UUID> setoresSemDestino, boolean semSetorSemDestino) {
-        TransacaoObrigatoria.exigir("proximoParaProcessar");
+        TransacaoObrigatoria.exigir("proximoCandidato");
         return chat.query(
                         conexao -> {
-                            PreparedStatement consulta = conexao.prepareStatement(SQL_PROXIMO);
+                            PreparedStatement consulta = conexao.prepareStatement(SQL_CANDIDATO);
                             consulta.setArray(1, uuids(conexao, itensVistos));
                             consulta.setBoolean(2, semSetorSemDestino);
                             consulta.setArray(3, uuids(conexao, setoresSemDestino));
                             return consulta;
                         },
-                        (linha, indice) -> new ItemDaFila(
-                                linha.getObject("id", UUID.class),
-                                linha.getObject("atendimento_id", UUID.class),
-                                linha.getObject("setor_id", UUID.class),
-                                linha.getTimestamp("entrou_em").toInstant()))
+                        (linha, indice) -> item(linha))
                 .stream()
                 .findFirst();
+    }
+
+    @Override
+    public Optional<ItemDaFila> travar(UUID itemId) {
+        TransacaoObrigatoria.exigir("travar item da fila aguardando humano");
+        return chat.query(SQL_TRAVAR, (linha, indice) -> item(linha), itemId).stream().findFirst();
     }
 
     @Override
     public void encerrar(UUID itemId, MotivoSaidaDaFila motivo, UUID atendenteDestinoId, Instant quando) {
         TransacaoObrigatoria.exigir("encerrar item da fila aguardando humano");
         chat.update(SQL_ENCERRAR, Timestamp.from(quando), motivo.name(), atendenteDestinoId, itemId);
+    }
+
+    @Override
+    public void encerrarAtivoDoAtendimento(
+            UUID atendimentoId, MotivoSaidaDaFila motivo, UUID atendenteDestinoId, Instant quando) {
+        TransacaoObrigatoria.exigir("encerrar item ativo da fila aguardando humano");
+        chat.update(SQL_ENCERRAR_ATIVO, Timestamp.from(quando), motivo.name(), atendenteDestinoId, atendimentoId);
+    }
+
+    private static ItemDaFila item(java.sql.ResultSet linha) throws SQLException {
+        return new ItemDaFila(
+                linha.getObject("id", UUID.class),
+                linha.getObject("atendimento_id", UUID.class),
+                linha.getObject("setor_id", UUID.class),
+                linha.getTimestamp("entrou_em").toInstant());
     }
 
     @Override

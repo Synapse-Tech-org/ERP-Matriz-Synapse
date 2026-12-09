@@ -1,11 +1,12 @@
--- E238: fila "aguardando humano" da distribuicao da Automacao.
+-- E241: fila de nova tentativa ("aguardando atendente") da distribuicao da Automacao.
 --
--- Nasce desligada em toda instancia. Com a chave desligada nada le nem grava na tabela: o endpoint, as respostas e
--- as telas continuam como antes. ON CONFLICT preserva uma chave ja ligada se a migration for reaplicada.
+-- Nasce desligada em toda instancia. Com a chave desligada nenhuma linha entra na tabela (o endpoint novo recusa com
+-- 409) e as respostas e as telas continuam como antes; so a saida imediata, que e um UPDATE indexado e sem efeito
+-- quando nao ha item ativo, roda sempre. ON CONFLICT preserva uma chave ja ligada se a migration for reaplicada.
 INSERT INTO configuracao_automacao (chave, valor, tipo, descricao)
 VALUES
     ('ia.distribuicao.fila_aguardando_humano', 'false', 'BOOLEAN',
-     'Quando ninguém está online, guarda o atendimento em uma fila e entrega ao primeiro atendente elegível que ficar online.')
+     'A Automação coloca na fila o atendimento que não achou atendente online (aguardar-atendente) e o CRM tenta a transferência de novo.')
 ON CONFLICT (chave) DO NOTHING;
 
 -- Sem FK em setor_id e atendente_destino_id de proposito: sao o registro do que foi pedido e de quem recebeu, e nao
@@ -60,8 +61,32 @@ CREATE POLICY acesso_clientes ON fila_aguardando_humano AS RESTRICTIVE FOR ALL
     USING ((SELECT app_pode_acessar_clientes()))
     WITH CHECK ((SELECT app_pode_acessar_clientes()));
 
+-- Saida imediata (E241): quem assume, finaliza ou devolve roda como o proprio usuario, que nao escreve na fila (e
+-- depois de transferir pode nem enxergar mais o atendimento). A funcao e estreita: so fecha o item ativo, sempre como
+-- ATENDIMENTO_MUDOU, e so quando o atendimento ja nao espera, salvo na devolucao pedida para quem ja estava na IA.
+-- O contexto de servico vale so dentro dela e e restaurado antes de voltar. Roda como quem chama (sem SECURITY
+-- DEFINER), para nao depender de quem e o dono das tabelas com FORCE RLS; o EXECUTE vem da V13.
+CREATE FUNCTION app_encerrar_espera_por_humano(
+        p_atendimento UUID, p_quando TIMESTAMPTZ, p_mesmo_se_ainda_aguarda BOOLEAN)
+RETURNS TIMESTAMPTZ LANGUAGE plpgsql AS $$
+DECLARE
+    v_papel_anterior TEXT := current_setting('app.papel', TRUE);
+    v_entrou_em      TIMESTAMPTZ;
+BEGIN
+    PERFORM set_config('app.papel', 'SERVICO', TRUE);
+    UPDATE fila_aguardando_humano f
+       SET saiu_em = p_quando, motivo_saida = 'ATENDIMENTO_MUDOU'
+     WHERE f.atendimento_id = p_atendimento AND f.saiu_em IS NULL
+       AND (p_mesmo_se_ainda_aguarda OR NOT EXISTS (
+            SELECT 1 FROM atendimento a
+             WHERE a.id = p_atendimento AND a.status = 'EM_IA' AND a.atendente_id IS NULL))
+    RETURNING f.entrou_em INTO v_entrou_em;
+    PERFORM set_config('app.papel', COALESCE(v_papel_anterior, ''), TRUE);
+    RETURN v_entrou_em;
+END $$;
+
 COMMENT ON TABLE fila_aguardando_humano IS
-    'Atendimentos em IA que pediram humano sem ninguem online (E238). Ativo = saiu_em nulo.';
+    'Atendimentos em IA que pediram humano sem ninguem online (E241). Ativo = saiu_em nulo.';
 COMMENT ON COLUMN fila_aguardando_humano.setor_id IS
     'Setor pedido pela Automacao; nulo = rodizio sem recorte de setor.';
 COMMENT ON COLUMN fila_aguardando_humano.motivo_saida IS
