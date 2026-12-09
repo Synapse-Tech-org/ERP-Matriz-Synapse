@@ -503,11 +503,18 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
     public List<CartaoAtendimento> listarAguardandoHumano(UUID usuarioId, boolean depoisSemAtendimentoAberto,
             Instant depoisDe, UUID depoisDoId, int limite) {
         TransacaoObrigatoria.exigir("listarAguardandoHumano");
+        Escolha escolha = escolherAguardandoHumano(usuarioId, depoisSemAtendimentoAberto, depoisDe, depoisDoId, limite);
+        return chat.query(cartoesDe(escolha.sql()), MAPEADOR, escolha.parametros().toArray());
+    }
+
+    /** Primeira fase da pagina do filtro "Aguardando atendente"; a mesma que {@link #escolherPagina} faz para as abas. */
+    static Escolha escolherAguardandoHumano(UUID usuarioId, boolean depoisSemAtendimentoAberto, Instant depoisDe,
+            UUID depoisDoId, int limite) {
         List<Object> parametros = new java.util.ArrayList<>();
         parametros.add(usuarioId);
         String sql = paginar(escolher(WHERE_AGUARDANDO_HUMANO), parametros, depoisSemAtendimentoAberto,
                 depoisDe, depoisDoId, limite);
-        return chat.query(cartoesDe(sql), MAPEADOR, parametros.toArray());
+        return new Escolha(sql, parametros);
     }
 
     /** Primeira fase de uma pagina: o texto que escolhe as ids e os parametros, na ordem dos {@code ?} do texto final. */
