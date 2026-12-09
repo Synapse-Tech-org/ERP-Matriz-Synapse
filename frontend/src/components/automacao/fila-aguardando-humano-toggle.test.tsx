@@ -38,7 +38,7 @@ beforeEach(() => {
     descricao: DESCRICAO, atualizadoEm: "2026-01-01T00:00:00Z" }];
 });
 
-describe("toggle Fila aguardando humano", () => {
+describe("toggle Fila aguardando atendente", () => {
   it("aparece nas regras de comportamento, desligado, com a linha de ajuda", () => {
     render(<PaginaAutomacao visualV2 />);
 

@@ -68,7 +68,7 @@ beforeEach(() => {
   vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
 });
 
-describe("selo Aguardando humano", () => {
+describe("selo Aguardando atendente", () => {
   const agora = new Date("2026-08-26T12:12:30Z");
   const renderizarCartao = (dados: CartaoAtendimento) =>
     render(<CartaoConversa cartao={dados} agora={agora} selecionado={false} onAbrirAtendimento={vi.fn()} />);
@@ -83,11 +83,11 @@ describe("selo Aguardando humano", () => {
     ["já com atendente", { ...cartao, status: "EM_ATENDIMENTO" as const, aguardandoHumanoDesde: "2026-08-26T12:00:00Z" }],
   ])("não aparece %s", (_caso, dados) => {
     renderizarCartao(dados);
-    expect(screen.queryByText(/Aguardando humano/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Aguardando atendente/)).not.toBeInTheDocument();
   });
 });
 
-describe("filtro Aguardando humano na lista comum", () => {
+describe("filtro Aguardando atendente na lista comum", () => {
   it("com a fila ligada filtra no servidor e sai pelo selo do filtro", async () => {
     responder({ inbox: { itens: [{ ...cartao, aguardandoHumanoDesde: haMinutos(5) }], proximoCursor: null, filaAguardandoHumano: true } });
     renderizar();
@@ -110,11 +110,11 @@ describe("filtro Aguardando humano na lista comum", () => {
     const janela = await abrirJanelaDeFiltros();
 
     expect(within(janela).queryByRole("button", { name: new RegExp(j.aguardandoHumano) })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Aguardando humano/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Aguardando atendente/)).not.toBeInTheDocument();
   });
 });
 
-describe("filtro Aguardando humano com o painel operacional", () => {
+describe("filtro Aguardando atendente com o painel operacional", () => {
   const conversa = {
     atendimentoId: "at-fila", leadId: "lead-fila", leadNome: "Cliente na Fila", leadFotoUrl: null, leadEmpresa: null,
     status: "EM_IA", atendenteId: null, atendenteNome: null, naoLidas: 0, atividadeEm: "2026-08-26T12:00:00Z",
