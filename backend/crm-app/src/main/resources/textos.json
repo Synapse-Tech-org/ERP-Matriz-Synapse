@@ -627,7 +627,30 @@
       "naoLidas": "{quantidade} mensagens não lidas",
       "atendidoPelaIa": "Atendido pela IA",
       "codigo": "Código {codigo}",
-      "atrasoAtendente": "Sem resposta há mais de 20 minutos"
+      "atrasoAtendente": "Sem resposta há mais de 20 minutos",
+      "menu": {
+        "acoes": "Ações do atendimento",
+        "marcarNaoLida": "Marcar como não lida",
+        "marcarLida": "Marcar como lida",
+        "fixar": "Fixar no topo",
+        "desafixar": "Desafixar",
+        "silenciar": "Silenciar",
+        "reativar": "Reativar notificações",
+        "transferir": "Transferir",
+        "finalizar": "Finalizar atendimento",
+        "marcadaNaoLida": "Marcada como não lida",
+        "marcadaLida": "Marcada como lida",
+        "fixada": "Conversa fixada no topo",
+        "desafixada": "Conversa desafixada",
+        "silenciada": "Notificações silenciadas para {nome}",
+        "reativada": "Notificações reativadas para {nome}",
+        "finalizado": "Atendimento de {nome} finalizado",
+        "limiteFixados": "Você já tem {limite} conversas fixadas. Desafixe uma para fixar esta.",
+        "erro": "Não foi possível concluir a ação. Tente novamente.",
+        "indicadorFixado": "Fixada no topo",
+        "indicadorSilenciado": "Notificações silenciadas",
+        "indicadorNaoLida": "Marcada como não lida"
+      }
     },
     "cabecalho": {
       "atendidoPor": "Atendido por",
