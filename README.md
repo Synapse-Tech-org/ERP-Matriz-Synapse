@@ -494,6 +494,15 @@ backlog e teste real precisam de autorização; 2xx não comprova envio de Whats
 | `Z_API_FOTO_LIMITE_BYTES` / `Z_API_FOTO_PIXELS_MAXIMOS` | `5242880` / `24000000` | Limites do download e da imagem antes de decodificar. |
 | `Z_API_FOTO_HOSTS_PERMITIDOS` | `pps.whatsapp.net` | Hosts exatos de CDN, HTTPS, DNS público, sem redirects nem credenciais. [Política e homologação](docs/integracoes/z-api/foto-de-perfil-do-lead.md). |
 | `TELEFONE_DDI_PADRAO` | `55` | DDI acrescentado a telefones locais com DDD, sem `+`. |
+| `TELEFONIA_FSPBX_URL_BASE` | vazio | Raiz do portal FS PBX (só `https`, sem caminho). Vazia: `/api/v1/telefonia` responde 503 `TELEFONIA_NAO_CONFIGURADA` e o boot segue. [Runbook](docs/telefonia/fase-1-softphone.md). |
+| `TELEFONIA_FSPBX_DOMAIN_UUID` | vazio | `domain_uuid` do domínio da instância na FS PBX. |
+| `TELEFONIA_FSPBX_TOKEN` | vazio | **Segredo.** Token da API da FS PBX com `extension_view` e `extension_password`. Só no Dokploy. |
+| `TELEFONIA_SIP_WSS_URL` | vazio | WebSocket seguro (`wss://`) do registro SIP no navegador. |
+| `TELEFONIA_SIP_DOMINIO` | vazio | Domínio SIP da conta, usado quando a central devolve `domain=public`. |
+| `TELEFONIA_ICE_SERVERS` | vazio | Array JSON no formato `RTCIceServer` (`stun:`/`turn:`). Vazio = sem ICE. |
+| `TELEFONIA_SIP_DTMF` | `RFC2833` | Método de DTMF do softphone: `RFC2833` ou `INFO`. |
+| `TELEFONIA_DISCAGEM_PREFIXO` | vazio | Prefixo de saída (só dígitos, até 6) que o softphone acrescenta ao discar. |
+| `TELEFONIA_FSPBX_TIMEOUT_CONEXAO` / `TELEFONIA_FSPBX_TIMEOUT_CONSULTA` | `3s` / `8s` | Timeouts de conexão e de resposta da API da FS PBX. |
 | `WEBHOOK_MAX_TENTATIVAS` | `5` | Tentativas reais contra a Meta na fila de entrada. Disjuntor aberto não consome. |
 | `META_PRECIFICACAO_INTERVALO_MS` | `30000` | Intervalo opcional do job de classificação de preço observado em `statuses[].pricing`; não calcula tarifa nem participa do envio. |
 | `WEBHOOK_BACKOFF_INICIAL` | `5s` | Espera da primeira retentativa de webhook; dobra a cada falha até o teto. |

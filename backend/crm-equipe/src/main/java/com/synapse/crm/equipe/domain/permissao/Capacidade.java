@@ -39,6 +39,16 @@ public enum Capacidade {
     CHAT_INTERNO_USAR("chat_interno.usar", Modulo.CHAT_INTERNO, NivelDeAcesso.VER, Tipo.ACAO,
             true, todos(), nenhum(), false),
 
+    // --- Telefonia (E239, fase 1) -----------------------------------------------------------
+    /**
+     * Softphone da linha fixa no navegador: fazer e receber ligacoes pelo ramal do proprio usuario. O ponto de
+     * aplicacao e a entrega da credencial SIP ({@code ObterSoftphoneUseCase}); sem ela o navegador nao registra.
+     * Teto: quem atende ({@link PapelUsuario#recebeAtendimento()}) mais GESTOR e ADMINISTRADOR. Concedida por
+     * padrao: a flag {@code telefonia} (nasce desligada) e o vinculo de ramal, feito pela gestao, ja sao o corte.
+     */
+    TELEFONIA_LIGAR("telefonia.ligar", Modulo.TELEFONIA, NivelDeAcesso.VER, Tipo.ACAO,
+            false, EnumSet.of(ATENDENTE, SUBGESTOR, GESTOR, ADMINISTRADOR), nenhum(), true),
+
     // --- Atendimentos -----------------------------------------------------------------------
     /** Recorte de conversas. Estrutural: vem de RN-CRM-01/Specification/RLS, nunca do catalogo. */
     ATENDIMENTOS_VER("atendimentos.ver", Modulo.ATENDIMENTOS, NivelDeAcesso.VER, Tipo.ALCANCE_ESTRUTURAL,
@@ -283,7 +293,7 @@ public enum Capacidade {
         if (this == CLIENTES_ACESSAR) return false;
         return switch (modulo) {
             case ATENDIMENTOS, CONTATOS, RESUMO_IA, DASHBOARD, MENSAGENS_PROGRAMADAS, LEMBRETES,
-                    CAMPANHAS, CANCELAMENTOS, RELATORIOS -> true;
+                    CAMPANHAS, CANCELAMENTOS, RELATORIOS, TELEFONIA -> true;
             default -> this == TAGS_APLICAR;
         };
     }

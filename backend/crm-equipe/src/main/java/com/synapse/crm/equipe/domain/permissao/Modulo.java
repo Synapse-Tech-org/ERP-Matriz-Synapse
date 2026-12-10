@@ -18,6 +18,7 @@ import java.util.Optional;
 public enum Modulo {
     ATENDIMENTOS("atendimentos", NivelDeAcesso.VER, null),
     CHAT_INTERNO("chat_interno", NivelDeAcesso.VER, "chat_interno"),
+    TELEFONIA("telefonia", NivelDeAcesso.SEM_ACESSO, "telefonia"),
     CONTATOS("contatos", NivelDeAcesso.VER, null),
     TAGS("tags", NivelDeAcesso.VER, null),
     BANCO_ARQUIVOS("banco_arquivos", NivelDeAcesso.SEM_ACESSO, "banco_arquivos"),
