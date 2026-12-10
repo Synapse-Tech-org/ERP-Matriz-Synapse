@@ -1,7 +1,9 @@
 package com.synapse.crm.equipe.infrastructure.persistencia;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.sql.DataSource;
 
@@ -30,38 +33,47 @@ import com.synapse.crm.equipe.application.disponibilidade.EscopoDoRodizio;
 /**
  * O SQL que o rodizio executa, capturado no JDBC. O arquivo {@code rodizio-sql-base.txt} foi gerado a partir do
  * repositorio ANTES das ferias (E242, base {@code db98f14}): com a chave desligada as consultas tem de continuar
- * identicas, byte a byte. Regerar so de proposito, com {@code -Dsynapse.rodizio.gravar-sql=true}.
+ * identicas, byte a byte. {@code rodizio-sql-ferias.txt} e o SQL com a chave ligada (estrategia balanceada), para a
+ * mudanca nele aparecer no diff. Regerar so de proposito, com {@code -Dsynapse.rodizio.gravar-sql=true}.
  */
 class AtendenteDisponivelRepositorioSqlTest {
 
     private static final String ARQUIVO = "rodizio-sql-base.txt";
+    private static final String ARQUIVO_FERIAS = "rodizio-sql-ferias.txt";
 
     @Test
     @DisplayName("chave de ferias desligada: as consultas do rodizio sao identicas as de antes")
     void chaveDesligadaExecutaOMesmoSqlDaBase() throws Exception {
-        String atual = capturar("false");
-
-        if (Boolean.getBoolean("synapse.rodizio.gravar-sql")) {
-            Files.createDirectories(Path.of("src/test/resources"));
-            Files.writeString(Path.of("src/test/resources", ARQUIVO), atual, StandardCharsets.UTF_8);
-            return;
-        }
-
-        assertThat(atual).isEqualTo(base());
+        conferir(ARQUIVO, capturar(false));
     }
 
-    private static String base() throws IOException {
+    @Test
+    @DisplayName("chave de ferias ligada: as consultas filtram ferias e incluem o substituto")
+    void chaveLigadaExecutaOSqlComFerias() throws Exception {
+        String atual = capturar(true);
+
+        assertThat(atual).contains("ferias_usuario", "substituto_em_ferias");
+        conferir(ARQUIVO_FERIAS, atual);
+    }
+
+    private static void conferir(String arquivo, String atual) throws IOException {
+        if (Boolean.getBoolean("synapse.rodizio.gravar-sql")) {
+            Files.createDirectories(Path.of("src/test/resources"));
+            Files.writeString(Path.of("src/test/resources", arquivo), atual, StandardCharsets.UTF_8);
+            return;
+        }
         try (InputStream entrada =
-                AtendenteDisponivelRepositorioSqlTest.class.getClassLoader().getResourceAsStream(ARQUIVO)) {
-            assertThat(entrada).as(ARQUIVO).isNotNull();
-            return new String(entrada.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+                AtendenteDisponivelRepositorioSqlTest.class.getClassLoader().getResourceAsStream(arquivo)) {
+            assertThat(entrada).as(arquivo).isNotNull();
+            String esperado = new String(entrada.readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(atual).isEqualTo(esperado.replace("\r\n", "\n"));
         }
     }
 
     /** Todas as variantes publicas do rodizio; a leitura de configuracao fica de fora do que se compara. */
-    static String capturar(String valorDasChaves) throws SQLException {
+    private static String capturar(boolean ferias) throws SQLException {
         List<String> executado = new ArrayList<>();
-        DataSource dataSource = dataSourceQueGrava(executado, valorDasChaves);
+        DataSource dataSource = dataSourceQueGrava(executado, ferias);
         var repositorio = new AtendenteDisponivelRepositorioJdbc(dataSource, dataSource);
         UUID setor = new UUID(0, 1);
         var escopos = List.of(
@@ -88,7 +100,7 @@ class AtendenteDisponivelRepositorioSqlTest {
                 .forEach(sql -> saida.append(sql.replace("\r\n", "\n")).append("\n---\n"));
     }
 
-    private static DataSource dataSourceQueGrava(List<String> executado, String valorDasChaves)
+    private static DataSource dataSourceQueGrava(List<String> executado, boolean ferias)
             throws SQLException {
         DataSource dataSource = mock(DataSource.class);
         Connection conexao = mock(Connection.class);
@@ -98,14 +110,20 @@ class AtendenteDisponivelRepositorioSqlTest {
         when(comando.executeQuery(anyString())).thenAnswer(chamada -> {
             String sql = chamada.getArgument(0);
             executado.add(sql);
-            return resultado(sql, valorDasChaves);
+            return resultado(sql, "false");
         });
         when(conexao.prepareStatement(anyString())).thenAnswer(chamada -> {
             String sql = chamada.getArgument(0);
             PreparedStatement preparado = mock(PreparedStatement.class);
+            // Cada chave de configuracao e lida pelo nome: so a de ferias muda entre as duas capturas.
+            AtomicReference<String> parametro = new AtomicReference<>("");
+            doAnswer(definicao -> {
+                parametro.set(definicao.getArgument(1));
+                return null;
+            }).when(preparado).setString(anyInt(), anyString());
             when(preparado.executeQuery()).thenAnswer(ignorado -> {
                 executado.add(sql);
-                return resultado(sql, valorDasChaves);
+                return resultado(sql, Boolean.toString(ferias && FiltrosDeFerias.CHAVE.equals(parametro.get())));
             });
             return preparado;
         });
