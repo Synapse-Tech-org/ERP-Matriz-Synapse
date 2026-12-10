@@ -29,7 +29,7 @@ import com.synapse.crm.core.infrastructure.persistencia.TransacaoObrigatoria;
 import com.synapse.crm.sharedkernel.persistencia.Pools;
 
 /**
- * Adaptador de {@code fila_aguardando_humano} (V137).
+ * Adaptador de {@code fila_aguardando_humano} (V139).
  *
  * <p>A chave e lida em memoria pelo mesmo intervalo de {@code ia.distribuicao.atendente_vinculado}
  * ({@code synapse.permissoes.revalidacao}): desligada, o endpoint, o job e as listagens nao tocam a tabela. Se a

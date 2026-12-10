@@ -112,7 +112,7 @@ class SchemaMigracoesIT extends PostgresIT {
                     "evento_timeline",
                     "feature_flag",
                     "feedback_usuario",
-                    // V137 (E238): atendimentos em IA aguardando humano.
+                    // V139 (E238): atendimentos em IA aguardando humano.
                     "fila_aguardando_humano",
                     "filtro_modular",
                     "horario_trabalho",

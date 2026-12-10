@@ -45,7 +45,7 @@ public interface AtendimentoRepositorio {
 
     /**
      * Fecha, na transacao corrente, o item ativo do atendimento na fila "aguardando humano" como
-     * {@code ATENDIMENTO_MUDOU}, valha o papel que for (funcao da V137). Sem item, nao faz nada.
+     * {@code ATENDIMENTO_MUDOU}, valha o papel que for (funcao da V139). Sem item, nao faz nada.
      *
      * @param mesmoSeAindaAguarda {@code true} na devolucao para a IA, que nao muda o estado de quem ja esta nela
      * @return desde quando o item fechado esperava

@@ -158,7 +158,7 @@ class FilaAguardandoHumanoIT extends PostgresIT {
     @Test
     @DisplayName("reexecutar o INSERT da migration nao desliga uma chave ja ligada")
     void reexecutarAMigrationNaoMudaChaveLigada() throws IOException {
-        String migration = new ClassPathResource("db/migration/V137__fila_aguardando_humano.sql")
+        String migration = new ClassPathResource("db/migration/V139__fila_aguardando_humano.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         int inicio = migration.indexOf("INSERT INTO configuracao_automacao");
         String insert = migration.substring(inicio, migration.indexOf("DO NOTHING;", inicio) + "DO NOTHING".length());

@@ -469,7 +469,7 @@ Checklist do n8n para esta etapa:
 
 ## 11. E241 — fila de nova tentativa: `aguardar-atendente` (09/12/2026)
 
-Chave `ia.distribuicao.fila_aguardando_humano` (`BOOLEAN`, valor inicial `"false"`, V137), lida em
+Chave `ia.distribuicao.fila_aguardando_humano` (`BOOLEAN`, valor inicial `"false"`, V139), lida em
 `GET /internal/v1/automation-config` como as outras `ia.distribuicao.*`. **Com a chave desligada nada muda em
 nenhuma instância.**
 
