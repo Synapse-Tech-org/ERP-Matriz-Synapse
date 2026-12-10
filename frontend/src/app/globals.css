@@ -153,6 +153,8 @@
   --accent: var(--cor-primaria-suave, #EAF2FD);
   --accent-foreground: var(--cor-primaria, #1F74E0);
   --destructive: var(--cor-erro, #C0392B);
+  /* E244: texto de ação perigosa (ex.: "Finalizar atendimento" no menu). No claro é o próprio --destructive. */
+  --texto-perigo: var(--destructive);
   --border: var(--borda, #E7EDF4);
   --input: var(--borda-forte, #E1E8F0);
   --ring: var(--cor-primaria, #1F74E0);
@@ -326,6 +328,9 @@ html.dark {
   --crm-v2-texto-fraco: #7f889b;
   --crm-v2-borda: #32394d;
   --crm-v2-borda-suave: #262c3e;
+  /* E244: --cor-erro (#C0392B) dá 3,12:1 sobre o menu escuro (#171c2b). #f87171 dá 6,14:1 (5,72:1 no item
+     destacado, #1c2234), acima de 4,5:1 (WCAG AA). */
+  --texto-perigo: #f87171;
 
   /* Tokens Synapse (lidos direto por componentes fora do shadcn). */
   --fundo-app: var(--crm-v2-fundo);
@@ -449,7 +454,7 @@ html[data-visual="v2"] [data-seletor-multiplo] [role="option"][aria-selected="tr
   font-weight: 600;
 }
 html[data-visual="v2"] [data-slot="select-item"] svg { color: var(--primary-texto, var(--primary)); }
-html[data-visual="v2"] [data-slot="dropdown-menu-item"][data-variant="destructive"] { color: var(--destructive); }
+html[data-visual="v2"] [data-slot="dropdown-menu-item"][data-variant="destructive"] { color: var(--texto-perigo); }
 
 html[data-visual="v2"] [data-seletor-multiplo] [role="option"] > span:first-child {
   width: 18px;

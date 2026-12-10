@@ -191,7 +191,7 @@ export function ListaFilaOperacional({ consulta, onAbrir, tabela = false, compac
     })),
   ].sort((a, b) => b.horario - a.horario || b.id.localeCompare(a.id));
   // E244: os fixados vêm do servidor antes de tudo; a mescla com o chat interno não pode tirá-los do topo.
-  const ehFixado = (entrada: (typeof porHorario)[number]) => entrada.tipo === "CLIENTE" && entrada.item.fixado === true;
+  const ehFixado = (entrada: (typeof porHorario)[number]) => acoes != null && entrada.tipo === "CLIENTE" && entrada.item.fixado === true;
   const fixados = porHorario.filter(ehFixado).sort((a, b) =>
     (b.tipo === "CLIENTE" ? b.item.fixadoEm ?? "" : "").localeCompare(a.tipo === "CLIENTE" ? a.item.fixadoEm ?? "" : ""));
   const mesclados = [...fixados, ...porHorario.filter((entrada) => !ehFixado(entrada))];

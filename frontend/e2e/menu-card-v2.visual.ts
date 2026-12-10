@@ -67,6 +67,19 @@ for (const [largura, altura] of [[1440, 900], [390, 844]] as const) {
       const menu = page.getByRole("menu");
       await expect(menu).toBeVisible();
       await expect(menu.getByRole("menuitem")).toHaveText([m.marcarNaoLida, m.desafixar, m.reativar, m.transferir, m.finalizar].map((texto) => new RegExp(texto)));
+      // "Finalizar atendimento" legível: contraste ≥ 4,5:1 sobre o fundo do menu, nos dois temas.
+      const contraste = await menu.evaluate((popup) => {
+        const item = Array.from(popup.querySelectorAll('[data-variant="destructive"]'))[0] as HTMLElement;
+        const rgb = (cor: string) => (cor.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+        const lum = (cor: string) => {
+          const [r, g, b] = rgb(cor).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const [a, b] = [lum(getComputedStyle(item).color), lum(getComputedStyle(popup).backgroundColor)].sort((x, y) => y - x);
+        return (a + 0.05) / (b + 0.05);
+      });
+      console.log(`E244_CONTRASTE_FINALIZAR ${largura} ${tema} ${contraste.toFixed(2)}`);
+      expect(contraste).toBeGreaterThanOrEqual(4.5);
       // Aberto pelo teclado, o primeiro item já recebe o foco; a seta desce para o seguinte.
       await expect(menu.getByRole("menuitem").first()).toBeFocused();
       await page.keyboard.press("ArrowDown");
