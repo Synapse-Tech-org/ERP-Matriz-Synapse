@@ -322,9 +322,11 @@ class FilaAguardandoAtendenteSaidasIT extends PostgresIT {
                     Map.of("atendenteId", cirurgia));
 
             assertThat(resposta.getStatusCode()).as(resposta.getBody()).isEqualTo(HttpStatus.OK);
-            assertThat(resposta.getBody()).isEqualTo(
+            // Os campos aditivos do E242 (expediente e ferias) sao conferidos em FeriasNaDistribuicaoIT.
+            assertThat(resposta.getBody()).startsWith(
                     "{\"atendimentoId\":\"" + atendimento + "\",\"atendenteId\":\"" + cirurgia
-                            + "\",\"status\":\"EM_ATENDIMENTO\"}");
+                            + "\",\"status\":\"EM_ATENDIMENTO\",\"dentroDoExpediente\":");
+            assertThat(resposta.getBody()).endsWith(",\"redirecionadoPorFerias\":false,\"destinoEmFerias\":false}");
             assertThat(dono(atendimento)).isEqualTo(cirurgia);
             assertThat(linhasNaFila()).isZero();
         }
