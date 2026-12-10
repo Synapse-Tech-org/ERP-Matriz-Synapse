@@ -65,6 +65,8 @@ substitutos continuam guardados para quando for ligada de novo. As respostas man
 
 ## Atenção no deploy
 
-A migration é a `V139`. A `V138` está reservada pelo PR de telefonia (#385), ainda não mesclado. O Flyway do
-projeto não aceita versão fora de ordem: se a `V139` chegar a um banco antes da `V138`, a subida seguinte que
-trouxer a `V138` falha. Mescle a telefonia primeiro ou renumere uma das duas antes do deploy.
+As migrations são a `V137` (fila, #388) e a `V139` (férias). A `V138` (telefonia) entrou em `main` em
+10/12/2026 e não está na branch de teste. O Flyway do projeto não aceita versão fora de ordem: um banco que
+receba a `V138` antes da `V137`, ou a `V139` antes da `V138`, recusa a que faltou na subida seguinte.
+Antes de implantar, confira a última versão aplicada em cada banco e decida a numeração. Um banco que ainda está na
+`V136` aplica as três em ordem somente se elas chegarem na mesma subida.
