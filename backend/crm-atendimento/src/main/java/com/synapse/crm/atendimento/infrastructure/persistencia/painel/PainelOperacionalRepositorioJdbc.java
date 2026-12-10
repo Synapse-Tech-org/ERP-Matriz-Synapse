@@ -192,10 +192,29 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
             Instant depoisDe, UUID depoisId, int tamanho) {
         TransacaoObrigatoria.exigir("fila do painel operacional");
         prepararPlanoLocal();
-        var parametros = parametrosDoFiltro(parametros(visibilidade, usuario, agora, inicio, fim, limite), filtro)
+        var parametros = parametrosDaFila(visibilidade, usuario, agora, inicio, fim, limite, filtro, depoisDe, depoisId, tamanho);
+        return jdbc.query(sqlDaFila(filtro, usuario), parametros, (r, n) -> new PainelOperacional.Conversa(
+                r.getObject("id", UUID.class), r.getObject("lead_id", UUID.class), r.getString("nome"),
+                r.getString("foto"), r.getString("empresa"), r.getString("status"),
+                r.getObject("atendente_id", UUID.class), r.getString("atendente_nome"),
+                r.getLong("nao_lidas"), instante(r, "atividade_em"), instante(r, "espera_desde"),
+                r.getString("etapa_nome"), r.getString("etapa_cor"), r.getString("situacao"),
+                CitacaoDeMensagem.sanitizar(r.getString("previa")), r.getString("ultima_tipo"),
+                instante(r, "ultima_em"), r.getBoolean("respondido"), r.getString("canal_tipo"), r.getBoolean("convite_pendente")));
+    }
+
+    /** Parametros de {@link #sqlDaFila}. Visivel ao pacote para o EXPLAIN da listagem (E244) usar o mesmo texto. */
+    static MapSqlParameterSource parametrosDaFila(VisibilidadeLead visibilidade, UUID usuario, Instant agora,
+            Instant inicio, Instant fim, int limite, FiltroOperacional filtro, Instant depoisDe, UUID depoisId,
+            int tamanho) {
+        return parametrosDoFiltro(parametros(visibilidade, usuario, agora, inicio, fim, limite), filtro)
                 .addValue("depois", depoisDe == null ? null : Timestamp.from(depoisDe))
                 .addValue("depoisId", depoisId).addValue("tamanho", tamanho)
                 .addValue("limitePrevia", CitacaoDeMensagem.LIMITE_PREVIA);
+    }
+
+    /** Texto da pagina da fila. Visivel ao pacote para o EXPLAIN da listagem (E244); nada fora dele deve usar. */
+    static String sqlDaFila(FiltroOperacional filtro, UUID usuario) {
         String criterio = switch (filtro.fila()) {
             case EM_ABERTO -> "b.status <> 'FINALIZADO'";
             case NOVAS -> "b.status <> 'FINALIZADO' AND b.nao_lidas > 0";
@@ -205,7 +224,7 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
             case FINALIZADOS -> "b.status = 'FINALIZADO'";
             case POTENCIAIS -> "b.status = 'EM_IA'";
         };
-        String sql = baseFiltrada(filtro, usuario) + """
+        return baseFiltrada(filtro, usuario) + """
             , pagina AS MATERIALIZED (
               SELECT b.id, b.lead_id, b.nome, b.empresa, b.foto_referencia, b.foto_url,
                      b.status, b.atendente_id, b.nao_lidas, b.atividade_em, b.espera_desde,
@@ -234,14 +253,6 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
               ) ultima ON true
              ORDER BY b.atividade_em DESC, b.id DESC
             """;
-        return jdbc.query(sql, parametros, (r, n) -> new PainelOperacional.Conversa(
-                r.getObject("id", UUID.class), r.getObject("lead_id", UUID.class), r.getString("nome"),
-                r.getString("foto"), r.getString("empresa"), r.getString("status"),
-                r.getObject("atendente_id", UUID.class), r.getString("atendente_nome"),
-                r.getLong("nao_lidas"), instante(r, "atividade_em"), instante(r, "espera_desde"),
-                r.getString("etapa_nome"), r.getString("etapa_cor"), r.getString("situacao"),
-                CitacaoDeMensagem.sanitizar(r.getString("previa")), r.getString("ultima_tipo"),
-                instante(r, "ultima_em"), r.getBoolean("respondido"), r.getString("canal_tipo"), r.getBoolean("convite_pendente")));
     }
 
     private static String baseFiltrada(FiltroOperacional filtro, UUID usuario) {
