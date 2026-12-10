@@ -207,7 +207,8 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
                 r.getString("etapa_nome"), r.getString("etapa_cor"), r.getString("situacao"),
                 CitacaoDeMensagem.sanitizar(r.getString("previa")), r.getString("ultima_tipo"),
                 instante(r, "ultima_em"), r.getBoolean("respondido"), r.getString("canal_tipo"), r.getBoolean("convite_pendente"),
-                r.getBoolean("marcada_nao_lida"), instante(r, "fixado_em"), r.getBoolean("silenciado")));
+                r.getBoolean("marcada_nao_lida"), r.getTimestamp("fixado_em") != null, instante(r, "fixado_em"),
+                r.getBoolean("silenciado")));
     }
 
     /** Parametros de {@link #sqlDaFila}. Visivel ao pacote para o EXPLAIN da listagem (E244) usar o mesmo texto. */
