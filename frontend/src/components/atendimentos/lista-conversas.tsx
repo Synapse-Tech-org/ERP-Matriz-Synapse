@@ -321,6 +321,9 @@ function ListaConversasBase({
   const [novoGrupoAberto, setNovoGrupoAberto] = useState(false);
   const [finalizacaoEmMassaAberta, setFinalizacaoEmMassaAberta] = useState(false);
   const podeFinalizarEmLote = useCapacidades().pode("atendimentos.finalizar_lote");
+  // As duas condições que a Gestão exige para abrir Configurações gerais (pagina-gestao.tsx).
+  const capacidadesDaGestao = useCapacidades();
+  const podeAbrirConfiguracoesGerais = capacidadesDaGestao.acessaGestao && capacidadesDaGestao.pode("automacao.ver");
   const quantidadeFinalizavel = useQuantidadeAtendimentosFinalizaveis(podeFinalizarEmLote);
 
   const fimDaLista = useRef<HTMLDivElement>(null);
@@ -477,6 +480,7 @@ function ListaConversasBase({
         // Condição do ⋯ antes do E236 (main, lista-conversas.tsx:473): com o painel, Finalizados já é aba.
         mostrarFinalizados: !painelOperacionalPermitido || podeFinalizarEmLote || finalizadosSoNoMenu,
         podeFinalizarEmLote,
+        mostrarConfiguracoes: podeAbrirConfiguracoesGerais,
         finalizarDesabilitado: quantidadeFinalizavel.isLoading || quantidadeFinalizavel.data?.quantidade === 0,
         onVerFinalizados: () => escolherVisao("FINALIZADOS"),
         onFinalizarEmMassa: () => setFinalizacaoEmMassaAberta(true),
