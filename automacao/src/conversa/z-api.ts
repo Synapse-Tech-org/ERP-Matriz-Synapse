@@ -1,16 +1,25 @@
 import type { AdaptadorEntrada, ConteudoRecebido, MensagemRecebida } from './entrada.js';
 import { objeto, telefone, texto } from './json.js';
 
+function campoDoBotao(item: Record<string, unknown>, chaves: readonly string[]) {
+  const valores = chaves.filter(chave => Object.hasOwn(item,chave) && item[chave] != null)
+    .map(chave => texto(item[chave]));
+  const valor = valores[0];
+  return valor && valores.every(v => v === valor) ? valor : null;
+}
+
 function lerConteudo(m: Record<string, unknown>): ConteudoRecebido | null {
-  const interacoes = ['buttonsResponseMessage', 'listResponseMessage', 'pollVote'].filter(k => k in m);
+  const interacoes = ['buttonsResponseMessage', 'buttonReply', 'listResponseMessage', 'pollVote'].filter(k => k in m);
   if (interacoes.length) {
     // Nao reinterpretar voto ou clique malformado como texto comum para a IA.
     const [campo] = interacoes;
     if (!campo || campo === 'pollVote' || interacoes.length !== 1) return null;
     const item = objeto(m[campo]);
     const lista = campo === 'listResponseMessage';
-    const opcaoId = texto(lista ? item.selectedRowId : item.buttonId);
-    const rotulo = texto(item.message) ?? (lista ? texto(item.title) : null);
+    const opcaoId = campo === 'buttonReply' ? campoDoBotao(item,['id','buttonId','selectedButtonId'])
+      : texto(lista ? item.selectedRowId : item.buttonId);
+    const rotulo = campo === 'buttonReply' ? campoDoBotao(item,['text','message','title','selectedDisplayText'])
+      : texto(item.message) ?? (lista ? texto(item.title) : null);
     return opcaoId && rotulo ? { tipo: 'clique', origem: lista ? 'lista' : 'botao', opcaoId, rotulo } : null;
   }
   const body = texto(objeto(m.text).message);
