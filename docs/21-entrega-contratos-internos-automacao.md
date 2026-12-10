@@ -591,7 +591,7 @@ Checklist do n8n **antes** de ligar a chave:
 
 ## 12. E242 — férias com substituto e expediente na resposta (10/12/2026)
 
-Chave `ia.distribuicao.ferias_substituicao` (`BOOLEAN`, valor inicial `"false"`, V139). Configuração pelo
+Chave `ia.distribuicao.ferias_substituicao` (`BOOLEAN`, valor inicial `"false"`, V140). Configuração pelo
 operador em `docs/79-ferias-e-substituto.md`.
 
 ### Campos novos (aditivos)

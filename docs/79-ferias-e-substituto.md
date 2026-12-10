@@ -65,8 +65,10 @@ substitutos continuam guardados para quando for ligada de novo. As respostas man
 
 ## Atenção no deploy
 
-As migrations são a `V137` (fila, #388) e a `V139` (férias). A `V138` (telefonia) entrou em `main` em
-10/12/2026 e não está na branch de teste. O Flyway do projeto não aceita versão fora de ordem: um banco que
-receba a `V138` antes da `V137`, ou a `V139` antes da `V138`, recusa a que faltou na subida seguinte.
-Antes de implantar, confira a última versão aplicada em cada banco e decida a numeração. Um banco que ainda está na
-`V136` aplica as três em ordem somente se elas chegarem na mesma subida.
+As migrations são a `V139` (fila, #388) e a `V140` (férias), depois da `V138` (telefonia), que está na branch de
+teste desde o merge de `main` em 10/12/2026. O Flyway do projeto não aceita versão fora de ordem: implante só imagem de uma
+branch que já contenha a `V138`. As branches do #388 e do #390, sozinhas, não a contêm.
+
+Antes da renumeração, a fila era a `V137`. Um banco que a tenha recebido, por uma imagem montada à mão, recusa a
+subida, porque a versão aplicada não existe mais no código. Pelo histórico do CI, nenhuma imagem com a `V137` foi
+publicada.

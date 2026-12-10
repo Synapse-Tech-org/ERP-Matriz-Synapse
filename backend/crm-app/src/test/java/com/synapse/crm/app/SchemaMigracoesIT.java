@@ -168,7 +168,7 @@ class SchemaMigracoesIT extends PostgresIT {
                     "finalizacao_em_massa_aviso",
                     // V126: uma linha por dia em que a finalizacao do fim do expediente rodou.
                     "finalizacao_fim_expediente_execucao",
-                    // V139 (E242): ferias e substituto na distribuicao.
+                    // V140 (E242): ferias e substituto na distribuicao.
                     "ferias_usuario",
                     "substituto_em_ferias",
                     "substituto_em_ferias_historico",
