@@ -83,7 +83,7 @@ class ExplainDaListagemComMarcasIT extends PostgresIT {
             MapSqlParameterSource parametros = PainelOperacionalRepositorioJdbc.parametrosDaFila(
                     new VisibilidadeLead.Ampla(), gestor, agora, agora.minusSeconds(12 * 3600),
                     agora.plusSeconds(12 * 3600), 15, filtro, null, null, 51);
-            String sql = PainelOperacionalRepositorioJdbc.sqlDaFila(filtro, gestor);
+            String sql = PainelOperacionalRepositorioJdbc.sqlDaFila(filtro, gestor, true);
             var nomeado = new NamedParameterJdbcTemplate(consulta);
             // Primeira pagina: os 3 fixados do gestor antes das 51 normais.
             assertThat(nomeado.queryForList(sql, parametros)).hasSize(54);

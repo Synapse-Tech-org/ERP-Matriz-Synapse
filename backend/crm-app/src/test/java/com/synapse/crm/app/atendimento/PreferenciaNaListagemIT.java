@@ -65,6 +65,24 @@ class PreferenciaNaListagemIT extends PostgresIT {
         tokenAna = ApoioAutenticacao.login(http, EMAIL_ANA, SENHA_ATENDENTE).accessToken();
         tokenGestor = ApoioAutenticacao.login(http, EMAIL_GESTOR, SENHA_GESTOR).accessToken();
         marcador = UUID.randomUUID().toString().substring(0, 8);
+        // Os fixados so tem prioridade no layout V2; os casos que nao dizem o contrario rodam com a flag ligada.
+        flagAnterior = jdbc.queryForList("SELECT habilitado FROM feature_flag WHERE chave = ?", Boolean.class, LAYOUT_V2)
+                .stream().findFirst().orElse(null);
+        definirLayoutV2(true);
+    }
+
+    private static final String LAYOUT_V2 = "atendimentos_layout_v2";
+    private Boolean flagAnterior;
+
+    private void definirLayoutV2(boolean habilitado) {
+        jdbc.update("INSERT INTO feature_flag (chave, habilitado) VALUES (?, ?)"
+                + " ON CONFLICT (chave) DO UPDATE SET habilitado = EXCLUDED.habilitado", LAYOUT_V2, habilitado);
+    }
+
+    @AfterEach
+    void restaurarFlag() {
+        if (flagAnterior == null) jdbc.update("DELETE FROM feature_flag WHERE chave = ?", LAYOUT_V2);
+        else definirLayoutV2(flagAnterior);
     }
 
     @AfterEach
@@ -209,6 +227,47 @@ class PreferenciaNaListagemIT extends PostgresIT {
         assertThat(ids(novas)).contains(normal2.toString());
         // A marca do gestor nao muda a fila da Ana: a lista dela nao a ve.
         assertThat(cartaoNaInbox(tokenAna, "ATIVOS", normal2).path("marcadaNaoLida").asBoolean()).isFalse();
+    }
+
+    @Test
+    @DisplayName("sem o layout V2, a inbox nao prioriza fixados: mesma ordem e mesma paginacao de antes")
+    void inboxSemLayoutV2MantemAOrdemDeAntes() throws Exception {
+        UUID antigoFixado = atendimentoDaAna("v1-fixado", Instant.now().minusSeconds(7200));
+        UUID recente = atendimentoDaAna("v1-recente", Instant.now().minusSeconds(10));
+        List<String> antesDeFixar = paginasDaInbox(tokenAna, "ATIVOS", 2).stream().flatMap(List::stream).toList();
+        marcar(tokenAna, HttpMethod.PUT, antigoFixado, "fixado");
+
+        definirLayoutV2(false);
+        List<List<String>> paginas = paginasDaInbox(tokenAna, "ATIVOS", 2);
+
+        List<String> todos = paginas.stream().flatMap(List::stream).toList();
+        assertThat(todos).isEqualTo(antesDeFixar);
+        assertThat(todos.indexOf(recente.toString())).isLessThan(todos.indexOf(antigoFixado.toString()));
+        assertThat(paginas.getFirst()).hasSizeLessThanOrEqualTo(2);
+        // A marca continua no cartao (dado pessoal); so a ordem ignora.
+        assertThat(cartaoNaInbox(tokenAna, "ATIVOS", antigoFixado).path("fixado").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("sem o layout V2, a fila operacional nao prioriza fixados: mesma ordem e paginacao de antes")
+    void filaSemLayoutV2MantemAOrdemDeAntes() throws Exception {
+        UUID antigoFixado = atendimentoDaAna("v1-fila-fixado", Instant.now().minusSeconds(3600));
+        UUID normal1 = atendimentoDaAna("v1-fila-normal-1", Instant.now().minusSeconds(10));
+        UUID normal2 = atendimentoDaAna("v1-fila-normal-2", Instant.now().minusSeconds(20));
+        marcar(tokenGestor, HttpMethod.PUT, antigoFixado, "fixado");
+
+        definirLayoutV2(false);
+        List<List<String>> paginas = new ArrayList<>();
+        String cursor = null;
+        do {
+            JsonNode pagina = fila(tokenGestor, "recorte=EM_ABERTO&tamanho=1" + (cursor == null ? "" : "&cursor=" + cursor));
+            paginas.add(ids(pagina));
+            cursor = pagina.path("proximoCursor").isTextual() ? pagina.path("proximoCursor").asText() : null;
+        } while (cursor != null && paginas.size() < 10);
+
+        assertThat(paginas.getFirst()).containsExactly(normal1.toString());
+        assertThat(paginas.stream().flatMap(List::stream).toList())
+                .containsExactly(normal1.toString(), normal2.toString(), antigoFixado.toString());
     }
 
     private UUID atendimentoDaAna(String nome, Instant ultimaMensagem) {

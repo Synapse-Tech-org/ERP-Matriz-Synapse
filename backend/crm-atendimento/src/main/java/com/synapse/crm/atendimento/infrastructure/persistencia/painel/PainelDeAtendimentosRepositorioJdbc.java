@@ -499,8 +499,24 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
             boolean restritoAoProprioAtendente, boolean depoisSemAtendimentoAberto,
             Instant depoisDe, UUID depoisDoId, int limite, UUID filtroAtendenteId) {
         TransacaoObrigatoria.exigir("listarPaginado");
+        return paginar(visao, usuarioId, restritoAoProprioAtendente, depoisSemAtendimentoAberto, depoisDe, depoisDoId,
+                limite, filtroAtendenteId, Fixados.IGNORAR);
+    }
+
+    @Override
+    public List<CartaoAtendimento> listarPaginadoSemFixados(VisaoAtendimento visao, UUID usuarioId,
+            boolean restritoAoProprioAtendente, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite, UUID filtroAtendenteId) {
+        TransacaoObrigatoria.exigir("listarPaginadoSemFixados");
+        return paginar(visao, usuarioId, restritoAoProprioAtendente, depoisSemAtendimentoAberto, depoisDe, depoisDoId,
+                limite, filtroAtendenteId, Fixados.EXCLUIR);
+    }
+
+    private List<CartaoAtendimento> paginar(VisaoAtendimento visao, UUID usuarioId,
+            boolean restritoAoProprioAtendente, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite, UUID filtroAtendenteId, Fixados fixados) {
         Escolha escolha = escolherPagina(visao, usuarioId, restritoAoProprioAtendente, depoisSemAtendimentoAberto,
-                depoisDe, depoisDoId, limite, filtroAtendenteId, Fixados.EXCLUIR);
+                depoisDe, depoisDoId, limite, filtroAtendenteId, fixados);
         return chat.query(cartoesDe(escolha.sql()), MAPEADOR, escolha.parametros().toArray());
     }
 

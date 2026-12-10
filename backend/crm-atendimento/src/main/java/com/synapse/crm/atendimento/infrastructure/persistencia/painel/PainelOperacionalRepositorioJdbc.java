@@ -195,11 +195,11 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
     @Override
     public List<PainelOperacional.Conversa> listar(VisibilidadeLead visibilidade, UUID usuario,
             Instant agora, Instant inicio, Instant fim, int limite, FiltroOperacional filtro,
-            Instant depoisDe, UUID depoisId, int tamanho) {
+            Instant depoisDe, UUID depoisId, int tamanho, boolean fixadosPrimeiro) {
         TransacaoObrigatoria.exigir("fila do painel operacional");
         prepararPlanoLocal();
         var parametros = parametrosDaFila(visibilidade, usuario, agora, inicio, fim, limite, filtro, depoisDe, depoisId, tamanho);
-        return jdbc.query(sqlDaFila(filtro, usuario), parametros, (r, n) -> new PainelOperacional.Conversa(
+        return jdbc.query(sqlDaFila(filtro, usuario, fixadosPrimeiro), parametros, (r, n) -> new PainelOperacional.Conversa(
                 r.getObject("id", UUID.class), r.getObject("lead_id", UUID.class), r.getString("nome"),
                 r.getString("foto"), r.getString("empresa"), r.getString("status"),
                 r.getObject("atendente_id", UUID.class), r.getString("atendente_nome"),
@@ -222,7 +222,7 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
     }
 
     /** Texto da pagina da fila. Visivel ao pacote para o EXPLAIN da listagem (E244); nada fora dele deve usar. */
-    static String sqlDaFila(FiltroOperacional filtro, UUID usuario) {
+    static String sqlDaFila(FiltroOperacional filtro, UUID usuario, boolean fixadosPrimeiro) {
         String criterio = switch (filtro.fila()) {
             case EM_ABERTO -> "b.status <> 'FINALIZADO'";
             case NOVAS -> "b.status <> 'FINALIZADO' AND (b.nao_lidas > 0 OR b.marcada_nao_lida)";
@@ -243,9 +243,9 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
             """;
         return baseFiltrada(filtro, usuario)
                 + ", fixados AS MATERIALIZED (SELECT " + colunas + " FROM filtrada b WHERE " + criterio
-                + " AND b.fixado_em IS NOT NULL AND :depois::timestamptz IS NULL)"
+                + (fixadosPrimeiro ? " AND b.fixado_em IS NOT NULL AND :depois::timestamptz IS NULL)" : " AND FALSE)")
                 + ", normais AS MATERIALIZED (SELECT " + colunas + " FROM filtrada b WHERE " + criterio
-                + " AND b.fixado_em IS NULL"
+                + (fixadosPrimeiro ? " AND b.fixado_em IS NULL" : "")
                 + " AND (:depois::timestamptz IS NULL OR (b.atividade_em, b.id) < (:depois, :depoisId::uuid))"
                 + " ORDER BY b.atividade_em DESC, b.id DESC LIMIT :tamanho)"
                 + ", pagina AS (SELECT * FROM fixados UNION ALL SELECT * FROM normais) "
@@ -268,8 +268,11 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
                        m.tipo, m.enviado_em FROM mensagem m WHERE m.atendimento_id = b.id
                  ORDER BY m.enviado_em DESC, m.id DESC LIMIT 1
               ) ultima ON true
-             ORDER BY (b.fixado_em IS NULL), b.fixado_em DESC, b.atividade_em DESC, b.id DESC
-            """;
+            """
+                // Sem o V2, a mesma ordem de antes da E244; com ele, fixados (mais recente primeiro) antes dos demais.
+                + (fixadosPrimeiro
+                        ? " ORDER BY (b.fixado_em IS NULL), b.fixado_em DESC, b.atividade_em DESC, b.id DESC"
+                        : " ORDER BY b.atividade_em DESC, b.id DESC");
     }
 
     private static String baseFiltrada(FiltroOperacional filtro, UUID usuario) {

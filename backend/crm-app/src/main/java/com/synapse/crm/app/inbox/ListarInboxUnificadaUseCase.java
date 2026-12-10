@@ -24,6 +24,9 @@ import com.synapse.crm.sharedkernel.permissao.VerificadorDeCapacidades;
 /** Compõe páginas limitadas das duas fontes e aplica a ordenação global no backend. */
 @Service
 public class ListarInboxUnificadaUseCase {
+    /** Flag do layout V2 de Atendimentos: so com ela a lista prioriza os fixados (E244). */
+    static final String LAYOUT_V2 = "atendimentos_layout_v2";
+
     private static final Comparator<InboxUnificada.Item> ORDEM = Comparator
             .comparingInt(InboxUnificada.Item::grupoDeOrdenacao)
             .thenComparing(InboxUnificada.Item::ultimaMensagemEm,
@@ -69,8 +72,11 @@ public class ListarInboxUnificadaUseCase {
         Cursor apos = decodificar(cursor);
         // Uma página parcial não tem cursor confiável: ao falhar uma fonte, não publique
         // um snapshot que pareça completo e substitua a última página válida do usuário.
-        if (capacidades.permite("clientes.acessar")) {
-            carregarClientes(visao, tamanho + 1, apos, filtroAtendenteId).stream()
+        boolean acessaClientes = capacidades.permite("clientes.acessar");
+        // E244: fixados primeiro so no layout V2; sem ele, a ordem e a paginacao sao exatamente as de antes.
+        boolean fixadosPrimeiro = acessaClientes && features.habilitadas().contains(LAYOUT_V2);
+        if (acessaClientes) {
+            carregarClientes(visao, tamanho + 1, apos, filtroAtendenteId, fixadosPrimeiro).stream()
                     .map(InboxUnificada.Item::cliente)
                     .forEach(itens::add);
         }
@@ -93,7 +99,8 @@ public class ListarInboxUnificadaUseCase {
         List<InboxUnificada.Item> normais = itens.subList(0, Math.min(tamanho, itens.size()));
         // O cursor sai sempre do ultimo cartao NORMAL: os fixados (E244) ficam fora do keyset e nao contam no tamanho.
         String proximo = temMais ? codificar(normais.get(normais.size() - 1)) : null;
-        List<InboxUnificada.Item> pagina = new ArrayList<>(fixados(visao, apos, filtroAtendenteId));
+        List<InboxUnificada.Item> pagina = new ArrayList<>(
+                fixadosPrimeiro ? fixados(visao, apos, filtroAtendenteId) : List.of());
         pagina.addAll(normais);
         return new InboxUnificada(List.copyOf(pagina), proximo);
     }
@@ -112,7 +119,13 @@ public class ListarInboxUnificadaUseCase {
     }
 
     private List<com.synapse.crm.atendimento.application.painel.CartaoAtendimento> carregarClientes(
-            VisaoAtendimento visao, int limite, Cursor apos, UUID filtroAtendenteId) {
+            VisaoAtendimento visao, int limite, Cursor apos, UUID filtroAtendenteId, boolean semFixados) {
+        if (semFixados) {
+            return clientes.executarPaginadoSemFixados(visao, limite,
+                    apos != null && apos.grupo() == 1,
+                    apos == null ? null : apos.data(),
+                    apos == null ? null : apos.id(), filtroAtendenteId);
+        }
         if (filtroAtendenteId == null) {
             return clientes.executarPaginado(visao, limite,
                     apos != null && apos.grupo() == 1,
