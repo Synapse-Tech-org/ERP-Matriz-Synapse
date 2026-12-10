@@ -160,6 +160,8 @@ class SchemaMigracoesIT extends PostgresIT {
                     // V103 (setores, D2 da Disbrel, docs/71)
                     "setor",
                     "usuario_setor",
+                    // V138 (telefonia fase 1, E239): vinculo usuario -> ramal da FS PBX
+                    "ramal_do_usuario",
                     // V94 (finalizacao em massa, docs/59)
                     "finalizacao_em_massa",
                     "finalizacao_em_massa_item",
