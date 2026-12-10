@@ -23,6 +23,9 @@ import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
  *     leitura pessoal. Abrange todos os ciclos do mesmo lead, sempre com o responsavel atual.
  * @param convitePendente convite CONVITE vigente destinado ao usuario autenticado;
  *     indicador pessoal de apresentacao, nunca autorizacao de envio.
+ * @param marcadaNaoLida E244: o usuario autenticado marcou o card como nao lido (ponto sem numero). Pessoal.
+ * @param fixadoEm E244: quando o usuario autenticado fixou o card no topo; nulo = nao fixado. Pessoal.
+ * @param silenciado E244: o usuario autenticado silenciou as mensagens do cliente deste atendimento. Pessoal.
  */
 public record CartaoAtendimento(
         UUID atendimentoId,
@@ -51,7 +54,31 @@ public record CartaoAtendimento(
         String vendaRegistradaPorNome,
         Instant vendaRegistradaEm,
         OrigemResultadoVenda origemResultadoVenda,
-        boolean convitePendente) {
+        boolean convitePendente,
+        boolean marcadaNaoLida,
+        Instant fixadoEm,
+        boolean silenciado) {
+
+    /** Compatibilidade para fixtures e consumidores que ainda não projetam as marcas pessoais (E244). */
+    public CartaoAtendimento(
+            UUID atendimentoId, UUID leadId, String leadNome, String leadFotoUrl, String leadEmpresa,
+            String leadCodigo, String canalTipo, UUID etapaId, String etapaNome, String etapaCor,
+            StatusAtendimento status, UUID atendenteId, String atendenteNome, UUID atendimentoAtivoId,
+            String ultimaMensagemPreview, String ultimaMensagemRemetenteTipo, Instant ultimaMensagemEm,
+            Instant ultimaMensagemDoLeadEm, long naoLidas, boolean emNegociacao, ResultadoVenda resultadoVenda,
+            BigDecimal valorVenda, UUID vendaRegistradaPorId, String vendaRegistradaPorNome,
+            Instant vendaRegistradaEm, OrigemResultadoVenda origemResultadoVenda, boolean convitePendente) {
+        this(atendimentoId, leadId, leadNome, leadFotoUrl, leadEmpresa, leadCodigo, canalTipo, etapaId,
+                etapaNome, etapaCor, status, atendenteId, atendenteNome, atendimentoAtivoId,
+                ultimaMensagemPreview, ultimaMensagemRemetenteTipo, ultimaMensagemEm, ultimaMensagemDoLeadEm,
+                naoLidas, emNegociacao, resultadoVenda, valorVenda, vendaRegistradaPorId, vendaRegistradaPorNome,
+                vendaRegistradaEm, origemResultadoVenda, convitePendente, false, null, false);
+    }
+
+    /** Fixado no topo pelo usuario autenticado. */
+    public boolean fixado() {
+        return fixadoEm != null;
+    }
 
     /** Compatibilidade para fixtures e consumidores que ainda não projetam os dados comerciais. */
     public CartaoAtendimento(
@@ -63,6 +90,6 @@ public record CartaoAtendimento(
         this(atendimentoId, leadId, leadNome, leadFotoUrl, leadEmpresa, leadCodigo, canalTipo, etapaId,
                 etapaNome, etapaCor, status, atendenteId, atendenteNome, atendimentoAtivoId,
                 ultimaMensagemPreview, ultimaMensagemRemetenteTipo, ultimaMensagemEm,
-                ultimaMensagemDoLeadEm, naoLidas, false, null, null, null, null, null, null, false);
+                ultimaMensagemDoLeadEm, naoLidas, false, null, null, null, null, null, null, false, false, null, false);
     }
 }
