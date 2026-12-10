@@ -14,6 +14,12 @@ public record PainelOperacional(Instant atualizadoEm, Instant finalizadosInicio,
             String leadEmpresa, String status, UUID atendenteId, String atendenteNome,
             long naoLidas, Instant atividadeEm, Instant esperaDesde, String etapaNome, String etapaCor,
             String situacao, String ultimaMensagemPreview, String ultimaMensagemTipo,
-            Instant ultimaMensagemEm, boolean respondido, String canalTipo, boolean convitePendente) {}
+            Instant ultimaMensagemEm, boolean respondido, String canalTipo, boolean convitePendente,
+            // E244: marcas pessoais de quem pede.
+            boolean marcadaNaoLida, Instant fixadoEm, boolean silenciado) {
+        public boolean fixado() {
+            return fixadoEm != null;
+        }
+    }
     public record Pagina(List<Conversa> itens, String proximoCursor) {}
 }

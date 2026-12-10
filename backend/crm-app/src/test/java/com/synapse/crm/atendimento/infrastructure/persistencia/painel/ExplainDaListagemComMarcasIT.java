@@ -34,7 +34,8 @@ import com.synapse.crm.sharedkernel.persistencia.Pools;
  * E244: {@code EXPLAIN (ANALYZE, BUFFERS)} das duas listagens do painel (inbox paginada do E225 e fila operacional)
  * sobre uma massa sintetica com marcas pessoais, sob a RLS da aplicacao. O mesmo teste roda no commit anterior as
  * marcas na listagem (antes) e no commit que as acrescenta (depois); o plano sai no log do CI com o prefixo
- * {@code E244_EXPLAIN}. A massa e criada e revertida dentro da transacao: nada fica para os outros testes.
+ * {@code E244_EXPLAIN}. A massa e criada e revertida dentro da transacao: nada fica para os outros testes. Depois das
+ * marcas, a inbox tambem explica a consulta a parte dos fixados ({@code _FIXADOS}).
  *
  * <p>Massa: 2.000 leads, 4 ciclos cada (8.000 atendimentos, 2.000 abertos), 6 mensagens por ciclo (48.000), leitura
  * do dono em todos os ciclos e marcas pessoais da Ana e do gestor (nao lida em 1/5 dos abertos, silenciado em 1/7,
@@ -84,7 +85,8 @@ class ExplainDaListagemComMarcasIT extends PostgresIT {
                     agora.plusSeconds(12 * 3600), 15, filtro, null, null, 51);
             String sql = PainelOperacionalRepositorioJdbc.sqlDaFila(filtro, gestor);
             var nomeado = new NamedParameterJdbcTemplate(consulta);
-            assertThat(nomeado.queryForList(sql, parametros)).hasSize(51);
+            // Primeira pagina: os 3 fixados do gestor antes das 51 normais.
+            assertThat(nomeado.queryForList(sql, parametros)).hasSize(54);
             System.out.println("E244_EXPLAIN FILA_OPERACIONAL_EM_ABERTO_GESTOR");
             nomeado.queryForList("EXPLAIN (ANALYZE, BUFFERS) " + sql, parametros, String.class)
                     .forEach(System.out::println);
@@ -93,12 +95,20 @@ class ExplainDaListagemComMarcasIT extends PostgresIT {
 
     private static void inbox(JdbcTemplate consulta, String nome, VisaoAtendimento visao, UUID usuario,
             boolean restrito) {
+        // Depois da E244 a inbox le a pagina sem os fixados (EXCLUIR) e os fixados a parte (SOMENTE).
         var escolha = PainelDeAtendimentosRepositorioJdbc.escolherPagina(visao, usuario, restrito, false, null, null,
-                51, null);
+                51, null, PainelDeAtendimentosRepositorioJdbc.Fixados.EXCLUIR);
         String sql = PainelDeAtendimentosRepositorioJdbc.cartoesDe(escolha.sql());
         Object[] argumentos = escolha.parametros().toArray();
         assertThat(consulta.queryForList(sql, argumentos)).hasSize(51);
         explicar(consulta, nome, sql, argumentos);
+
+        var fixados = PainelDeAtendimentosRepositorioJdbc.escolherPagina(visao, usuario, restrito, false, null, null,
+                51, null, PainelDeAtendimentosRepositorioJdbc.Fixados.SOMENTE);
+        String sqlFixados = PainelDeAtendimentosRepositorioJdbc.cartoesDe(fixados.sql());
+        Object[] argumentosFixados = fixados.parametros().toArray();
+        assertThat(consulta.queryForList(sqlFixados, argumentosFixados)).hasSize(3);
+        explicar(consulta, nome + "_FIXADOS", sqlFixados, argumentosFixados);
     }
 
     static void explicar(JdbcTemplate consulta, String nome, String sql, Object[] argumentos) {

@@ -52,14 +52,19 @@ public class ListarFilaOperacionalUseCase {
         var linhas = repositorio.listar(VisibilidadeLead.de(usuario), usuario.id(), agora,
                 dia.atStartOfDay(fuso).toInstant(), dia.plusDays(1).atStartOfDay(fuso).toInstant(),
                 repositorio.limiteMinutos(), filtro, depois, id, tamanho + 1);
-        boolean mais = linhas.size() > tamanho;
-        var pagina = java.util.List.copyOf(linhas.subList(0, Math.min(tamanho, linhas.size())));
+        // E244: os fixados (so na primeira pagina) vem antes e ficam fora do keyset; o tamanho e o cursor sao dos demais.
+        var fixados = linhas.stream().filter(PainelOperacional.Conversa::fixado).toList();
+        var normais = linhas.stream().filter(conversa -> !conversa.fixado()).toList();
+        boolean mais = normais.size() > tamanho;
+        var normaisDaPagina = normais.subList(0, Math.min(tamanho, normais.size()));
+        var pagina = new java.util.ArrayList<>(fixados);
+        pagina.addAll(normaisDaPagina);
         String proximo = null;
         if (mais) {
-            var ultima = pagina.getLast();
+            var ultima = normaisDaPagina.getLast();
             proximo = Base64.getUrlEncoder().withoutPadding().encodeToString(
                     (ultima.atividadeEm() + "|" + ultima.atendimentoId()).getBytes(StandardCharsets.UTF_8));
         }
-        return new PainelOperacional.Pagina(pagina, proximo);
+        return new PainelOperacional.Pagina(java.util.List.copyOf(pagina), proximo);
     }
 }

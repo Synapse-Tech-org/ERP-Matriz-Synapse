@@ -90,9 +90,25 @@ public class ListarInboxUnificadaUseCase {
             itens.removeIf(item -> ORDEM.compare(item, apos.item()) <= 0);
         }
         boolean temMais = itens.size() > tamanho;
-        List<InboxUnificada.Item> pagina = List.copyOf(itens.subList(0, Math.min(tamanho, itens.size())));
-        String proximo = temMais ? codificar(pagina.get(pagina.size() - 1)) : null;
-        return new InboxUnificada(pagina, proximo);
+        List<InboxUnificada.Item> normais = itens.subList(0, Math.min(tamanho, itens.size()));
+        // O cursor sai sempre do ultimo cartao NORMAL: os fixados (E244) ficam fora do keyset e nao contam no tamanho.
+        String proximo = temMais ? codificar(normais.get(normais.size() - 1)) : null;
+        List<InboxUnificada.Item> pagina = new ArrayList<>(fixados(visao, apos, filtroAtendenteId));
+        pagina.addAll(normais);
+        return new InboxUnificada(List.copyOf(pagina), proximo);
+    }
+
+    /**
+     * E244: so na primeira pagina, antes de tudo (inclusive do chat interno), na ordem em que foram fixados. As
+     * paginas de clientes ja vem sem eles, entao nao se repetem.
+     */
+    private List<InboxUnificada.Item> fixados(VisaoAtendimento visao, Cursor apos, UUID filtroAtendenteId) {
+        if (apos != null || !capacidades.permite("clientes.acessar")) {
+            return List.of();
+        }
+        return clientes.executarFixados(visao, filtroAtendenteId).stream()
+                .map(InboxUnificada.Item::cliente)
+                .toList();
     }
 
     private List<com.synapse.crm.atendimento.application.painel.CartaoAtendimento> carregarClientes(
@@ -178,6 +194,10 @@ public class ListarInboxUnificadaUseCase {
                     null,
                     null,
                     false,
+                    null,
+                    null,
+                    null,
+                    null,
                     null,
                     null,
                     null,

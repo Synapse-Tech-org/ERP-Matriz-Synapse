@@ -49,7 +49,12 @@ public record InboxUnificada(List<Item> itens, String proximoCursor) {
             UUID vendaRegistradaPorId,
             String vendaRegistradaPorNome,
             Instant vendaRegistradaEm,
-            OrigemResultadoVenda origemResultadoVenda) {
+            OrigemResultadoVenda origemResultadoVenda,
+            // E244: marcas pessoais do usuario autenticado; nulas no chat interno.
+            Boolean marcadaNaoLida,
+            Boolean fixado,
+            Instant fixadoEm,
+            Boolean silenciado) {
 
         /** Conversas internas e leads operacionais vêm antes dos leads sem atendimento aberto. */
         int grupoDeOrdenacao() {
@@ -91,7 +96,11 @@ public record InboxUnificada(List<Item> itens, String proximoCursor) {
                     cartao.vendaRegistradaPorId(),
                     cartao.vendaRegistradaPorNome(),
                     cartao.vendaRegistradaEm(),
-                    cartao.origemResultadoVenda());
+                    cartao.origemResultadoVenda(),
+                    cartao.marcadaNaoLida(),
+                    cartao.fixado(),
+                    cartao.fixadoEm(),
+                    cartao.silenciado());
         }
 
         public static Item equipe(
@@ -129,6 +138,10 @@ public record InboxUnificada(List<Item> itens, String proximoCursor) {
                     null,
                     participantes,
                     tipoConversa,
+                    null,
+                    null,
+                    null,
+                    null,
                     null,
                     null,
                     null,

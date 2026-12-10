@@ -105,6 +105,25 @@ public class ListarAtendimentosVisiveisUseCase {
                 depoisSemAtendimentoAberto, depoisDe, depoisDoId, limite, filtroAtendenteId));
     }
 
+    /**
+     * E244: os cartoes que o usuario fixou e que pertencem a esta visao (e ao filtro de responsavel), do mais recente
+     * para o mais antigo. As paginas de {@link #executarPaginado} nunca os repetem.
+     */
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER, readOnly = true)
+    public List<CartaoAtendimento> executarFixados(VisaoAtendimento visao, UUID filtroAtendenteId) {
+        UsuarioAutenticado atual = usuarioContext.atual();
+        visao.exigirAcesso(atual);
+        if (filtroAtendenteId != null && visao == VisaoAtendimento.FINALIZADOS
+                && !atual.enxergaTodosOsLeads() && !atual.id().equals(filtroAtendenteId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "atendente só pode filtrar os próprios atendimentos finalizados");
+        }
+        String forma = "fixados filtroAtendente=" + (filtroAtendenteId != null ? "sim" : "nao");
+        return medir(atual, visao, forma, () -> painel.listarFixados(visao, atual.id(), !atual.enxergaTodosOsLeads(),
+                filtroAtendenteId));
+    }
+
     private List<CartaoAtendimento> medir(
             UsuarioAutenticado atual, VisaoAtendimento visao, String forma, Supplier<List<CartaoAtendimento>> consulta) {
         return medir(atual, visao, forma, consulta, List::size);

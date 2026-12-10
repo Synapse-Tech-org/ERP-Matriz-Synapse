@@ -118,8 +118,14 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
                  b.status = 'EM_ATENDIMENTO' AND (
                    ultimo_dialogo.remetente_tipo = 'LEAD' OR EXISTS (
                      SELECT 1 FROM convites_pessoais convite WHERE convite.atendimento_id = b.id
-                   )) AS pendente
+                   )) AS pendente,
+                 -- E244: marcas pessoais de quem pede sobre o ciclo escolhido; uma linha pela PK.
+                 COALESCE(preferencia.marcada_nao_lida, FALSE) AS marcada_nao_lida,
+                 preferencia.fixado_em,
+                 COALESCE(preferencia.silenciado, FALSE) AS silenciado
             FROM escolhidos b LEFT JOIN nao_lidas n ON n.lead_id = b.lead_id
+            LEFT JOIN atendimento_preferencia_usuario preferencia
+              ON preferencia.atendimento_id = b.id AND preferencia.usuario_id = :usuario
             LEFT JOIN atividades ultima ON ultima.atendimento_id = b.id
             LEFT JOIN dialogos ultimo_dialogo ON ultimo_dialogo.atendimento_id = b.id
             LEFT JOIN esperas espera ON espera.atendimento_id = b.id
@@ -131,7 +137,7 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
         , contagens AS (
           SELECT atendente_id,
                  COALESCE(sum(nao_lidas) FILTER (WHERE status <> 'FINALIZADO'), 0) AS novas_mensagens,
-                 count(*) FILTER (WHERE status <> 'FINALIZADO' AND nao_lidas > 0) AS novas_conversas,
+                 count(*) FILTER (WHERE status <> 'FINALIZADO' AND (nao_lidas > 0 OR marcada_nao_lida)) AS novas_conversas,
                  count(*) FILTER (WHERE status = 'EM_ATENDIMENTO') AS ativos,
                  count(*) FILTER (WHERE pendente) AS pendentes,
                  count(*) FILTER (WHERE status <> 'FINALIZADO' AND espera_desde <= :corte) AS sem_resposta,
@@ -200,7 +206,8 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
                 r.getLong("nao_lidas"), instante(r, "atividade_em"), instante(r, "espera_desde"),
                 r.getString("etapa_nome"), r.getString("etapa_cor"), r.getString("situacao"),
                 CitacaoDeMensagem.sanitizar(r.getString("previa")), r.getString("ultima_tipo"),
-                instante(r, "ultima_em"), r.getBoolean("respondido"), r.getString("canal_tipo"), r.getBoolean("convite_pendente")));
+                instante(r, "ultima_em"), r.getBoolean("respondido"), r.getString("canal_tipo"), r.getBoolean("convite_pendente"),
+                r.getBoolean("marcada_nao_lida"), instante(r, "fixado_em"), r.getBoolean("silenciado")));
     }
 
     /** Parametros de {@link #sqlDaFila}. Visivel ao pacote para o EXPLAIN da listagem (E244) usar o mesmo texto. */
@@ -217,22 +224,30 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
     static String sqlDaFila(FiltroOperacional filtro, UUID usuario) {
         String criterio = switch (filtro.fila()) {
             case EM_ABERTO -> "b.status <> 'FINALIZADO'";
-            case NOVAS -> "b.status <> 'FINALIZADO' AND b.nao_lidas > 0";
+            case NOVAS -> "b.status <> 'FINALIZADO' AND (b.nao_lidas > 0 OR b.marcada_nao_lida)";
             case ATIVOS -> "b.status = 'EM_ATENDIMENTO'";
             case PENDENTES -> "b.pendente";
             case SEM_RESPOSTA -> "b.status <> 'FINALIZADO' AND b.espera_desde <= :corte";
             case FINALIZADOS -> "b.status = 'FINALIZADO'";
             case POTENCIAIS -> "b.status = 'EM_IA'";
         };
-        return baseFiltrada(filtro, usuario) + """
-            , pagina AS MATERIALIZED (
-              SELECT b.id, b.lead_id, b.nome, b.empresa, b.foto_referencia, b.foto_url,
+        // E244: os fixados de quem pede entram so na primeira pagina (sem cursor), antes dos demais, e saem de todas
+        // as paginas normais. A parte normal continua o mesmo keyset (atividade_em, id) e o mesmo LIMIT; os dois
+        // ramos leem a mesma `filtrada` no mesmo comando, entao o BASE e calculado uma vez so.
+        String colunas = """
+              b.id, b.lead_id, b.nome, b.empresa, b.foto_referencia, b.foto_url,
                      b.status, b.atendente_id, b.nao_lidas, b.atividade_em, b.espera_desde,
-                     b.etapa_atendimento_id, b.pendente, b.respondido, b.convite_pendente
-                FROM filtrada b WHERE
-            """ + criterio
+                     b.etapa_atendimento_id, b.pendente, b.respondido, b.convite_pendente,
+                     b.marcada_nao_lida, b.fixado_em, b.silenciado
+            """;
+        return baseFiltrada(filtro, usuario)
+                + ", fixados AS MATERIALIZED (SELECT " + colunas + " FROM filtrada b WHERE " + criterio
+                + " AND b.fixado_em IS NOT NULL AND :depois::timestamptz IS NULL)"
+                + ", normais AS MATERIALIZED (SELECT " + colunas + " FROM filtrada b WHERE " + criterio
+                + " AND b.fixado_em IS NULL"
                 + " AND (:depois::timestamptz IS NULL OR (b.atividade_em, b.id) < (:depois, :depoisId::uuid))"
-                + " ORDER BY b.atividade_em DESC, b.id DESC LIMIT :tamanho) "
+                + " ORDER BY b.atividade_em DESC, b.id DESC LIMIT :tamanho)"
+                + ", pagina AS (SELECT * FROM fixados UNION ALL SELECT * FROM normais) "
                 + """
             SELECT b.id, b.lead_id, b.nome, b.empresa,
                    CASE WHEN b.foto_referencia IS NOT NULL THEN '/api/v1/leads/' || b.lead_id::text || '/foto'
@@ -241,7 +256,8 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
                    b.nao_lidas, b.atividade_em, b.espera_desde, e.nome AS etapa_nome, e.cor_visual AS etapa_cor,
                    CASE WHEN b.pendente THEN 'PENDENTE' ELSE b.status::text END AS situacao,
                    ultima.previa, ultima.tipo::text AS ultima_tipo, ultima.enviado_em AS ultima_em, b.respondido,
-                   canal.tipo::text AS canal_tipo, b.convite_pendente
+                   canal.tipo::text AS canal_tipo, b.convite_pendente,
+                   b.marcada_nao_lida, b.fixado_em, b.silenciado
               FROM pagina b LEFT JOIN usuario_visivel u ON u.id = b.atendente_id
               LEFT JOIN atendimento ciclo ON ciclo.id = b.id
               LEFT JOIN canal ON canal.id = ciclo.canal_id
@@ -251,14 +267,14 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
                        m.tipo, m.enviado_em FROM mensagem m WHERE m.atendimento_id = b.id
                  ORDER BY m.enviado_em DESC, m.id DESC LIMIT 1
               ) ultima ON true
-             ORDER BY b.atividade_em DESC, b.id DESC
+             ORDER BY (b.fixado_em IS NULL), b.fixado_em DESC, b.atividade_em DESC, b.id DESC
             """;
     }
 
     private static String baseFiltrada(FiltroOperacional filtro, UUID usuario) {
         String sinal = switch (filtro.sinal()) {
             case TODOS -> "true";
-            case NOVAS -> "b.status <> 'FINALIZADO' AND b.nao_lidas > 0";
+            case NOVAS -> "b.status <> 'FINALIZADO' AND (b.nao_lidas > 0 OR b.marcada_nao_lida)";
             case SEM_RESPOSTA -> "b.status <> 'FINALIZADO' AND b.espera_desde <= :corte";
         };
         String escopo = filtro.entrada() ? "b.atendente_id IS NULL"
@@ -267,7 +283,8 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
                                 + " AND b.id IN (SELECT atendimento_id FROM participacoes_ativas)))"
                         : "(:dono::uuid IS NULL OR b.atendente_id = :dono)";
         return BASE + ", filtrada AS (SELECT b.id, b.lead_id, b.atendente_id, b.status, b.nome, b.empresa,"
-                + " b.foto_referencia, b.foto_url, b.etapa_atendimento_id, b.nao_lidas, b.atividade_em, b.espera_desde, b.pendente, b.respondido, b.convite_pendente"
+                + " b.foto_referencia, b.foto_url, b.etapa_atendimento_id, b.nao_lidas, b.atividade_em, b.espera_desde, b.pendente, b.respondido, b.convite_pendente,"
+                + " b.marcada_nao_lida, b.fixado_em, b.silenciado"
                 + " FROM base b WHERE " + sinal
                 + " AND " + escopo
                 + " AND (:etapa::uuid IS NULL OR b.etapa_atendimento_id = :etapa)"
