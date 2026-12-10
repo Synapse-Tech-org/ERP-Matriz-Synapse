@@ -39,6 +39,11 @@ export interface ConversaOperacional {
   canalTipo?: string | null;
   /** Campo aditivo; ausente em respostas antigas equivale a não mostrar a marca. */
   convitePendente?: boolean;
+  /** E244: marcas pessoais do usuário autenticado (aditivas, como `convitePendente`). */
+  marcadaNaoLida?: boolean;
+  fixado?: boolean;
+  fixadoEm?: string | null;
+  silenciado?: boolean;
 }
 interface PaginaOperacional { itens: ConversaOperacional[]; proximoCursor: string | null }
 /** Estado mínimo consumido pela lista; não inventa variantes do resultado discriminado do Query. */

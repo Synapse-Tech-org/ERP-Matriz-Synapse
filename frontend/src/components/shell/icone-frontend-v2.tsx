@@ -160,6 +160,13 @@ const glifos = {
   "settings-3-line": "\uf0e6",
   "chat-new-line": "\ueb63",
   "send-plane-2-fill": "\uf0d7",
+  // E244 \u2014 menu "\u22ee" do card (codepoints conferidos em remixicon@4.5.0/fonts/remixicon.css).
+  "mail-unread-line": "\uef02",
+  "pushpin-line": "\uf039",
+  "pushpin-fill": "\uf038",
+  "unpin-line": "\uf377",
+  "notification-off-line": "\uef9c",
+  "check-double-line": "\ueb79",
 } as const;
 
 export type NomeIconeFrontendV2 = keyof typeof glifos;

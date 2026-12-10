@@ -32,6 +32,7 @@ import {
   pedidoDaNotificacao,
   removerAtendimentoRevogadoDaInbox,
 } from "@/lib/atendimento/atualizacao-do-painel";
+import { limparMarcaDeNaoLidaDoLead } from "@/lib/atendimento/marcas-do-cartao";
 import { atualizarReacoesDoChatInterno, substituirReacoesDoHistorico } from "@/lib/atendimento/reacoes-cache";
 import {
   abrirAtendimentoParaLead,
@@ -183,6 +184,9 @@ export function PaginaAtendimentosCliente({
   const [avisoRevogacao, setAvisoRevogacao] = useState(false);
   // Perda de acesso causada pela transferência que o próprio usuário fez: confirmação, não alerta.
   const [avisoTransferencia, setAvisoTransferencia] = useState<string | null>(null);
+  // E244: "Transferir" do menu do card abre a conversa e pede o painel de transferência do cabeçalho.
+  const [transferenciaPedidaPara, setTransferenciaPedidaPara] = useState<string | null>(null);
+  const concluirPedidoDeTransferencia = useCallback(() => setTransferenciaPedidaPara(null), []);
   // A mesma consulta já alimenta o chat interno; o rollout não adiciona requisição nem polling.
   const { data: flags } = useQuery({ queryKey: ["config", "features"], queryFn: () => apiFetch<string[]>("/api/v1/config/features") });
   const layoutV2 = flags?.includes("atendimentos_layout_v2") ?? false;
@@ -301,6 +305,8 @@ export function PaginaAtendimentosCliente({
       };
       emVoo.pendentes += 1;
       leiturasEmVoo.current.set(leadId, emVoo);
+      // E244: a marca de não lida é sempre pessoal; abrir a conversa a apaga (o POST /leitura faz o mesmo).
+      limparMarcaDeNaoLidaDoLead(cache, leadId);
       // Cancela um GET amplo que possa ter começado antes do clique; seu retorno também pode ser
       // anterior à leitura e sobrescrever o zero otimista.
       if (leituraPessoal) {
@@ -349,6 +355,8 @@ export function PaginaAtendimentosCliente({
       }
       setAvisoRevogacao(false);
       setAvisoTransferencia(null);
+      // Um pedido de transferência vale só para a abertura que o fez (o menu pede logo depois de abrir).
+      setTransferenciaPedidaPara(null);
       setConversaInternaId(null);
       setBuscaAberta(false);
       setErroDeAbertura(null);
@@ -397,6 +405,7 @@ export function PaginaAtendimentosCliente({
   }, [acessoPainel.permitido]);
 
   function abrirFilaOperacional(id: string) {
+    setTransferenciaPedidaPara(null);
     window.history.pushState(null, "", `/atendimentos?atendimentoId=${encodeURIComponent(id)}`);
     aberturaProcessada.current = null;
     setAtendimentoParaAbrirId(id);
@@ -1260,6 +1269,8 @@ export function PaginaAtendimentosCliente({
         onFiltroOperacionalAlterado={filtrarOperacional}
         onVoltarPainel={acessoPainel.permitido ? () => { voltarAoPainelOperacional(); if (conversaEmColunaUnica) setFiltroOperacional(null); } : undefined}
         onAbrirFilaOperacional={abrirFilaOperacional}
+        onPedirTransferencia={setTransferenciaPedidaPara}
+        onAtendimentoFinalizado={aposAtendimentoFinalizado}
         selecionadoId={conversa?.leadId ?? conversaInternaId}
         leadInicialId={leadParaAbrir}
         leadInicialGatilho={leadParaAbrirGatilho}
@@ -1350,6 +1361,8 @@ export function PaginaAtendimentosCliente({
               }
               abrindoNovoAtendimento={abrirNovoAtendimento.isPending}
               onAtendimentoFinalizado={aposAtendimentoFinalizado}
+              abrirTransferencia={transferenciaPedidaPara != null && transferenciaPedidaPara === atendimentoSelecionadoId}
+              onTransferenciaConcluida={concluirPedidoDeTransferencia}
               onVoltar={
                 listaOculta
                   ? () => {

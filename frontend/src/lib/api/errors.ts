@@ -9,6 +9,8 @@ export interface ProblemaHttp {
   motivo?: string;
   codigo?: string;
   vinculos?: {recurso:string;registroId:string}[];
+  /** E244: teto de conversas fixadas, junto do motivo LIMITE_DE_FIXADOS (409). */
+  limite?: number;
 }
 
 /**
