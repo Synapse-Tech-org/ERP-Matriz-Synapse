@@ -54,3 +54,9 @@ CREATE POLICY rls_atendimento_preferencia_usuario ON atendimento_preferencia_usu
 CREATE POLICY acesso_clientes ON atendimento_preferencia_usuario AS RESTRICTIVE FOR ALL
     USING ((SELECT app_pode_acessar_clientes()))
     WITH CHECK ((SELECT app_pode_acessar_clientes()));
+
+-- A view da V107 identifica a FK para usuario. Como na V128 e na V138, a tabela nova recebe o guard explicitamente:
+-- conta de teste e somente leitura e nao grava marca pessoal (o filtro HTTP ja recusa antes com 403).
+CREATE TRIGGER impedir_vinculo_conta_teste
+    BEFORE INSERT OR UPDATE OF usuario_id ON atendimento_preferencia_usuario
+    FOR EACH ROW EXECUTE FUNCTION app_impedir_vinculo_conta_teste('usuario_id');

@@ -98,6 +98,7 @@ class PreferenciaDoAtendimentoController {
 
     @Operation(
             summary = "Desafixar conversa",
+            description = "Tira o card do topo da lista do usuário autenticado; volta à posição normal.",
             responses = {
                 @ApiResponse(responseCode = "204", description = "Desafixada (ou já não estava fixada)."),
                 @ApiResponse(responseCode = "404", description = "Atendimento inexistente ou não visível.")
@@ -123,6 +124,7 @@ class PreferenciaDoAtendimentoController {
 
     @Operation(
             summary = "Reativar notificações da conversa",
+            description = "Volta a tocar som e mostrar aviso das mensagens do cliente deste atendimento para o usuário.",
             responses = {
                 @ApiResponse(responseCode = "204", description = "Reativadas (ou já estavam)."),
                 @ApiResponse(responseCode = "404", description = "Atendimento inexistente ou não visível.")

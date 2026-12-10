@@ -251,28 +251,33 @@ class PreferenciaDoAtendimentoIT extends PostgresIT {
                     .as("Bruno nao le linhas da Ana").isZero();
             assertThat(consulta.update("UPDATE atendimento_preferencia_usuario SET silenciado = FALSE"))
                     .as("Bruno nao altera linhas da Ana").isZero();
-            assertThat(gravacaoRecusada(consulta, atendimentoDaAna, bruno))
-                    .as("Bruno nao grava marca em atendimento que nao alcanca").isTrue();
+            assertThat(consulta.queryForObject("SELECT count(*) FROM atendimento WHERE id = ?", Long.class,
+                    atendimentoDaAna)).as("premissa: Bruno nao alcanca o atendimento da Ana").isZero();
+            assertThat(tentarGravar(consulta, atendimentoDaAna, bruno))
+                    .as("Bruno nao grava marca em atendimento que nao alcanca").contains("row-level security");
         });
         new TransactionTemplate(new DataSourceTransactionManager(chat)).executeWithoutResult(tx -> {
             tx.setRollbackOnly();
             comoAplicacao(consulta, "ATENDENTE", bruno);
-            assertThat(gravacaoRecusada(consulta, atendimentoDoBruno, ana))
-                    .as("Bruno nao grava linha em nome da Ana").isTrue();
+            assertThat(tentarGravar(consulta, atendimentoDoBruno, ana))
+                    .as("Bruno nao grava linha em nome da Ana").contains("row-level security");
         });
         assertThat(marca(atendimentoDaAna, ana, "silenciado")).isEqualTo(true);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM atendimento_preferencia_usuario WHERE usuario_id = ?",
+                Long.class, bruno)).isZero();
     }
 
-    private static boolean gravacaoRecusada(JdbcTemplate consulta, UUID atendimentoId, UUID usuarioId) {
+    /** Mensagem do erro da tentativa, ou "gravou" se o banco aceitou (o que reprova o teste com a causa visivel). */
+    private static String tentarGravar(JdbcTemplate consulta, UUID atendimentoId, UUID usuarioId) {
+        consulta.execute("SAVEPOINT tentativa");
         try {
-            consulta.execute("SAVEPOINT tentativa");
             consulta.update("INSERT INTO atendimento_preferencia_usuario (atendimento_id, usuario_id, fixado_em)"
                     + " VALUES (?, ?, now())", atendimentoId, usuarioId);
             consulta.execute("RELEASE SAVEPOINT tentativa");
-            return false;
+            return "gravou";
         } catch (org.springframework.dao.DataAccessException recusada) {
             consulta.execute("ROLLBACK TO SAVEPOINT tentativa");
-            return recusada.getMessage().contains("row-level security");
+            return String.valueOf(recusada.getMostSpecificCause().getMessage());
         }
     }
 

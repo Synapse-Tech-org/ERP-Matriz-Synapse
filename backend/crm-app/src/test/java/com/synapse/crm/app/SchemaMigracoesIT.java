@@ -74,6 +74,8 @@ class SchemaMigracoesIT extends PostgresIT {
                     "canal_transicao",
                     "canal_transicao_programada",
                     "atendimento_leitura",
+                    // V141 (E244): marcas pessoais do card (nao lida, fixado, silenciado), por usuario.
+                    "atendimento_preferencia_usuario",
                     // V101: card interno com o que o chatbot coletou na transferencia (nao e mensagem).
                     "atendimento_informacao_chatbot",
                     "audit_log",
