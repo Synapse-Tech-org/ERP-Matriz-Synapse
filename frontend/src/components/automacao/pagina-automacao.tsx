@@ -221,6 +221,7 @@ function normalizarAba(valor: string | null, visualV2: boolean): AbaAutomacaoV2 
 }
 
 const CHAVE_FILA_AGUARDANDO_HUMANO = "ia.distribuicao.fila_aguardando_humano";
+const CHAVE_FERIAS = "ia.distribuicao.ferias_substituicao";
 
 function RegrasDeComportamento({ parametros, podeEditar }: {
   parametros: ParametroAutomacao[];
@@ -231,11 +232,16 @@ function RegrasDeComportamento({ parametros, podeEditar }: {
     ? [{ chave: CHAVE_FILA_AGUARDANDO_HUMANO, quando: textos.filaAguardandoHumano.quando,
         acao: textos.filaAguardandoHumano.titulo, ajuda: textos.filaAguardandoHumano.ajuda }]
     : [];
+  const ferias = parametros.some((p) => p.chave === CHAVE_FERIAS)
+    ? [{ chave: CHAVE_FERIAS, quando: textos.feriasNaDistribuicao.quando,
+        acao: textos.feriasNaDistribuicao.titulo, ajuda: textos.feriasNaDistribuicao.ajuda }]
+    : [];
   const regras: { chave: string; quando: string; acao: string; ajuda?: string }[] = [
     { chave: "ia.transferir_apos_mensagens", quando: "A conversa atinge o limite de mensagens", acao: "Sugerir transferência para um atendente" },
     { chave: "ia.distribuicao.perguntar_preferencia", quando: "Antes de transferir", acao: "Perguntar por preferência de atendente" },
     { chave: "ia.distribuicao.atendente_vinculado", quando: "O contato já tem um atendente vinculado", acao: "Priorizar o atendente vinculado, se estiver disponível" },
     ...filaDeEspera,
+    ...ferias,
   ];
   const disponiveis = regras.flatMap((regra) => {
     const parametro = parametros.find((p) => p.chave === regra.chave);

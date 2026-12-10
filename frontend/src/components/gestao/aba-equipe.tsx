@@ -23,6 +23,7 @@ import { Switch } from "@/components/ui/switch";
 import { Seletor } from "@/components/ui/seletor";
 import { useTextos } from "@/lib/config/textos-provider";
 import { useFuncionalidadesHabilitadas } from "@/lib/config/use-funcionalidades";
+import { useFeriasVigentes } from "@/lib/equipe/ferias";
 import { recebeAtendimento, visivelNaEquipe } from "@/lib/equipe/papel";
 import type { PapelGerenciavel, StatusPresenca, UsuarioEquipe } from "@/lib/equipe/types";
 import {
@@ -47,6 +48,7 @@ import { DialogoUsuario } from "./dialogo-usuario";
 import { PainelDeSetores, SetorDoIntegrante } from "./painel-de-setores";
 import { DialogoClassificacaoTeste } from "./dialogo-classificacao-teste";
 import { PainelPresencaOperacional } from "./painel-presenca-operacional";
+import { PainelFerias } from "./painel-ferias";
 
 const COR_PRESENCA: Record<StatusPresenca, string> = {
   ONLINE: "var(--cor-sucesso)",
@@ -91,6 +93,7 @@ export function AbaEquipe({
   const perfis = usePerfis();
   const permissoes = usePermissoesDaEquipe();
   const atorFixo = perfilFixoDoAtor(minhas);
+  const deFerias = useFeriasVigentes();
   const avaliacoes = useAvaliacoesEquipe(atorFixo);
   const desempenho = useDesempenhoEquipe(atorFixo);
   const desativar = useDesativarUsuario();
@@ -111,6 +114,8 @@ export function AbaEquipe({
   const [classificar,setClassificar]=useState<UsuarioEquipe|null>(null);
   const [classificacaoSalva,setClassificacaoSalva]=useState(false);
   const adm=minhas.papel==="ADMINISTRADOR";
+  // Mais restrito que a capacidade: o subgestor pode receber "equipe.editar", mas não agenda férias.
+  const podeGerirFerias = (adm || minhas.papel === "GESTOR") && pode(minhas, "equipe.editar");
 
   if (equipe.isLoading || perfis.isLoading) return <p className="text-sm text-muted-foreground">{textos.carregando}</p>;
   if (equipe.isError || perfis.isError) {
@@ -309,6 +314,7 @@ export function AbaEquipe({
                           {layoutV2 ? <button type="button" className={visual.nomePessoa} onClick={() => abrirPessoa(u.id)}>{u.nome}</button>
                             : <span className="truncate font-bold text-foreground">{u.nome}</span>}
                           {adm&&u.usuarioTeste&&<PillDeStatus tom="neutro">{usuariosTeste.selo}</PillDeStatus>}
+                          {deFerias.has(u.id) && <PillDeStatus tom="atencao">{textos.ferias.selo.replace("{data}", deFerias.get(u.id) ?? "")}</PillDeStatus>}
                           {!u.ativo && (
                             <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-muted-foreground uppercase">
                               {textos.equipe.desativado}
@@ -438,6 +444,9 @@ export function AbaEquipe({
                 onSujoChange={setDetalheSujo} />
                 <PainelPresencaOperacional key={detalhe.id} usuarioId={detalhe.id}
                   textos={textos.presencaOperacional} disponivelParaIa={detalhe.disponivelParaIa === true} />
+                {podeGerirFerias && detalhe.ativo && !detalhe.usuarioTeste && recebeAtendimento(detalhe.papel) && <PainelFerias
+                  key={"ferias-" + detalhe.id} usuarioId={detalhe.id} textos={textos.ferias}
+                  colegas={(equipe.data ?? []).filter((u) => u.id !== detalhe.id && u.ativo && !u.usuarioTeste && recebeAtendimento(u.papel))} />}
               </>}
           </div>
         </DialogContent>
