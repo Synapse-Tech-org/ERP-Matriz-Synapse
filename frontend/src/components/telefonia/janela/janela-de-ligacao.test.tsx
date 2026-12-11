@@ -9,6 +9,7 @@ import { TextosProvider } from "@/lib/config/textos-provider";
 import { useJanelaDeLigacao, type ChamadaNaJanela } from "@/lib/telefonia/janela-de-ligacao";
 import type { ModoDeGravacao } from "@/lib/telefonia/tipos";
 import { useAberturaDeLigacao } from "@/lib/telefonia/use-telefonia";
+import { definirCapacidadesDeTeste } from "@/test/capacidades-de-teste";
 import { textosReais } from "@/test/textos-reais";
 
 import { BotaoLigarContato } from "./botao-ligar-contato";
@@ -89,6 +90,8 @@ async function ligarParaOLead(janela: HTMLElement) {
 }
 
 beforeEach(() => {
+  // Estes testes são da demonstração: sem telefonia.ligar. O modo real (E239) fica em janela-modo-real.test.tsx.
+  definirCapacidadesDeTeste({ negadas: ["telefonia.ligar"] });
   useJanelaDeLigacao.setState(useJanelaDeLigacao.getInitialState(), true);
 });
 

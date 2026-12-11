@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { preencher } from "@/components/telefonia/apoio";
 import { alvoEscolhido, podeLigarPara, useJanelaDeLigacao } from "@/lib/telefonia/janela-de-ligacao";
-import { carregarControleDeChamada } from "@/lib/telefonia/porta";
+import { motivoDaIndisponibilidade, useControleDeChamada, useSoftphoneReal } from "@/lib/telefonia/use-controle-de-chamada";
 import { calcularDeslocamento, DISTANCIA_DA_BORDA, type Deslocamento } from "@/lib/telefonia/reservar-espaco";
 import {
   CHAVES_TELEFONIA,
@@ -22,7 +22,6 @@ import { TelaFim } from "./tela-fim";
 
 const LARGURA_DA_JANELA = 380;
 const UM_SEGUNDO_MS = 1_000;
-const CHAVE_DO_CONTROLE = ["telefonia", "controle"] as const;
 
 /** Segundos desde que a ligação foi atendida, contados no navegador enquanto ela durar. */
 function useSegundosDeConversa(conectadaEm: number | null): number {
@@ -120,12 +119,17 @@ export function JanelaDeLigacao() {
   const definirControle = useJanelaDeLigacao((estado) => estado.definirControle);
   const definirModoDeGravacao = useJanelaDeLigacao((estado) => estado.definirModoDeGravacao);
   const fechar = useJanelaDeLigacao((estado) => estado.fechar);
+  const linha = useJanelaDeLigacao((estado) => estado.linha);
 
+  // Softphone real (E239): ramal e gravação vêm do controle; equipe e recentes da demonstração não
+  // aparecem — a fonte real dessas listas é de outra fase.
+  const real = useSoftphoneReal();
+  const controle = useControleDeChamada(real);
   const fonte = useFonteDeTelefonia();
-  const controle = useQuery({ queryKey: CHAVE_DO_CONTROLE, queryFn: carregarControleDeChamada, staleTime: Infinity, gcTime: Infinity });
-  const softphone = useSoftphone(fonte.data);
-  const equipe = useEquipeDaTelefonia(fonte.data);
-  const recentes = useRecentesDaTelefonia(fonte.data);
+  const fonteDaJanela = real ? undefined : fonte.data;
+  const softphone = useSoftphone(fonteDaJanela);
+  const equipe = useEquipeDaTelefonia(fonteDaJanela);
+  const recentes = useRecentesDaTelefonia(fonteDaJanela);
   const segundos = useSegundosDeConversa(chamada?.conectadaEm ?? null);
   const deslocamento = useDeslocamentoDaJanela();
 
@@ -134,9 +138,10 @@ export function JanelaDeLigacao() {
   }, [controle.data, controleNaStore, definirControle]);
   // A regra da Gestão vale da próxima ligação em diante: nunca troca o modo com alguém na linha.
   const emChamada = chamada !== null;
+  const modoDaFonte = real ? (controle.data ? "desligada" : undefined) : softphone.data?.modoDeGravacao;
   useEffect(() => {
-    if (softphone.data && !emChamada) definirModoDeGravacao(softphone.data.modoDeGravacao);
-  }, [softphone.data, emChamada, definirModoDeGravacao]);
+    if (modoDaFonte && !emChamada) definirModoDeGravacao(modoDaFonte);
+  }, [modoDaFonte, emChamada, definirModoDeGravacao]);
   // Ligação encerrada: o log de Chamadas e os Recentes buscam de novo (na demonstração, a ligação
   // da sessão entra nas duas listas).
   useEffect(() => {
@@ -145,9 +150,16 @@ export function JanelaDeLigacao() {
     void queryClient.invalidateQueries({ queryKey: CHAVES_TELEFONIA.recentes });
   }, [encerradas, queryClient]);
 
-  const pronta = Boolean(controleNaStore && fonte.data && softphone.data);
-  const falhou = controle.isError || fonte.isError || softphone.isError;
+  const pronta = real
+    ? Boolean(controle.data && controleNaStore === controle.data)
+    : Boolean(controleNaStore && fonte.data && softphone.data);
+  const falhou = controle.isError || (!real && (fonte.isError || softphone.isError));
+  const indisponivel = motivoDaIndisponibilidade(controle.error);
   const demonstracao = controleNaStore?.modo !== "real";
+  const meuRamal = real ? (controle.data?.ramal ?? null) : (softphone.data?.ramal ?? null);
+  const listaDeEquipe = real ? [] : equipe.data;
+  const listaDeRecentes = real ? [] : recentes.data;
+  const avisoDaLinha = real && linha && linha !== "registrada" ? t.linha[linha] : null;
   const estilo = {
     "--janela-direita": `${deslocamento.direita}px`,
     "--janela-baixo": `${deslocamento.baixo}px`,
@@ -156,6 +168,7 @@ export function JanelaDeLigacao() {
 
   function tentarDeNovo() {
     void controle.refetch();
+    if (real) return;
     void fonte.refetch();
     void softphone.refetch();
   }
@@ -182,17 +195,29 @@ export function JanelaDeLigacao() {
                   {t.titulo}
                   {pronta && demonstracao && <span className={estilos.seloDemonstracao}>{t.demonstracao}</span>}
                 </div>
-                {softphone.data && (
+                {meuRamal && !avisoDaLinha && (
                   <div className={estilos.voce}>
                     <span className={estilos.pontoVerde} aria-hidden />
-                    {preencher(t.voce, { ramal: softphone.data.ramal })}
+                    {preencher(t.voce, { ramal: meuRamal })}
+                  </div>
+                )}
+                {avisoDaLinha && (
+                  <div className={estilos.voce} role="status" data-linha={linha}>
+                    {avisoDaLinha}
                   </div>
                 )}
               </div>
               <BotaoIcone icone="close-line" rotulo={t.fechar} onClick={fechar} />
             </div>
           )}
-          {falhou && !pronta && (
+          {indisponivel && !pronta && (
+            <div className={estilos.vazio} role="alert" data-indisponivel={indisponivel}>
+              <strong>{t.indisponivel[indisponivel].titulo}</strong>
+              <p>{t.indisponivel[indisponivel].ajuda}</p>
+              <button type="button" className={estilos.botaoTexto} onClick={tentarDeNovo}>{t.tentarNovamente}</button>
+            </div>
+          )}
+          {falhou && !indisponivel && !pronta && (
             <div className={estilos.vazio} role="alert">
               <strong>{t.erro}</strong>
               <button type="button" className={estilos.botaoTexto} onClick={tentarDeNovo}>{t.tentarNovamente}</button>
@@ -201,9 +226,9 @@ export function JanelaDeLigacao() {
           {!falhou && !pronta && <p className={estilos.vazio} role="status">{t.carregando}</p>}
           {pronta && tela === "discar" && (
             <TelaDiscar
-              equipe={equipe.data}
-              recentes={recentes.data}
-              meuRamal={softphone.data?.ramal ?? null}
+              equipe={listaDeEquipe}
+              recentes={listaDeRecentes}
+              meuRamal={meuRamal}
               erroNasListas={equipe.isError || recentes.isError}
             />
           )}
@@ -212,8 +237,8 @@ export function JanelaDeLigacao() {
               chamada={chamada}
               segundos={segundos}
               modoDeGravacao={modoDeGravacao}
-              equipe={equipe.data}
-              meuRamal={softphone.data?.ramal ?? null}
+              equipe={listaDeEquipe}
+              meuRamal={meuRamal}
             />
           )}
           {pronta && tela === "fim" && fim && <TelaFim fim={fim} demonstracao={demonstracao} />}

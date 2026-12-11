@@ -9,6 +9,8 @@ import { BotaoIcone, estilos, useTextosDaJanela, type TextosDaJanela } from "./p
 
 function tituloDoFim(fim: FimDaLigacao, t: TextosDaJanela): string {
   if (fim.resultado === "transferida") return preencher(t.fim.transferida, { nome: fim.transferidaPara?.nome ?? "" });
+  if (fim.resultado === "falhou") return t.fim.falhou;
+  if (fim.resultado === "perdida") return t.fim.perdida;
   return fim.resultado === "nao_atendeu" ? t.fim.naoAtendeu : t.fim.encerrada;
 }
 
@@ -40,6 +42,7 @@ export function TelaFim({ fim, demonstracao }: { fim: FimDaLigacao; demonstracao
         </span>
         <strong>{tituloDoFim(fim, t)}</strong>
         <p>{resumo}</p>
+        {fim.motivoDaFalha && <p role="alert">{t.fim.motivos[fim.motivoDaFalha]}</p>}
       </div>
       <div className={estilos.corpoFim}>
         <label>

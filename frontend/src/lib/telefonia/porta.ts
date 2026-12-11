@@ -57,13 +57,38 @@ export interface FonteDeTelefonia {
 }
 
 /**
- * Controle da chamada (discar, desligar, mudo, espera, DTMF, transferir, gravar). Hoje só existe a
- * simulação local; a real fala com o backend do CRM, que fala com a central — nunca SIP/WebRTC
- * no navegador. Também por `import()` dinâmico.
+ * Controle da chamada (discar, desligar, mudo, espera, DTMF, transferir, gravar), sempre por
+ * `import()` dinâmico. Com `real` (flag `telefonia` + capacidade `telefonia.ligar`), pede a credencial
+ * do ramal do usuário e devolve o softphone SIP no navegador (E239); 404 `SEM_RAMAL` e 503
+ * `TELEFONIA_NAO_CONFIGURADA` rejeitam com `SoftphoneIndisponivel` — a janela mostra o estado e nunca
+ * cai na demonstração. Sem `real`, devolve a simulação local de sempre.
  */
-export async function carregarControleDeChamada(): Promise<ControleDeChamada> {
-  const modulo = await import("./demonstracao-chamada");
-  return modulo.criarControleDeDemonstracao();
+export async function carregarControleDeChamada(opcoes: { real?: boolean } = {}): Promise<ControleDeChamada> {
+  if (!opcoes.real) {
+    const modulo = await import("./demonstracao-chamada");
+    return modulo.criarControleDeDemonstracao();
+  }
+  const { buscarCredencialDoSoftphone } = await import("./sip/credencial");
+  const credencial = await buscarCredencialDoSoftphone();
+  const [jssip, real, abaUnica, toque] = await Promise.all([
+    import("jssip"),
+    import("./sip/controle-real"),
+    import("./sip/aba-unica"),
+    import("./sip/toque"),
+  ]);
+  return real.criarControleReal(credencial, {
+    jssip: moduloPadrao(jssip),
+    buscarCredencial: buscarCredencialDoSoftphone,
+    eleicao: abaUnica.criarEleicaoDaAba(),
+    toque: toque.criarToque(),
+    criarAudio: () => new Audio(),
+    janela: window,
+  });
+}
+
+/** O JsSIP é CommonJS: conforme o empacotador, o `import()` devolve o módulo direto ou em `default`. */
+function moduloPadrao<T extends object>(modulo: T | { default: T }): T {
+  return "default" in modulo && modulo.default ? modulo.default : (modulo as T);
 }
 
 /** Carregada por `import()` dinâmico: as fixtures ficam fora do bundle principal. */

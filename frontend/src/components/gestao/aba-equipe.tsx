@@ -19,6 +19,7 @@ import {
 import { ErroDeCarregamento } from "@/components/ui/erro-de-carregamento";
 import { Input } from "@/components/ui/input";
 import { PillDeStatus } from "@/components/ui/pill-de-status";
+import { CabecalhoDaColunaRamal, CelulaDoRamal } from "@/components/telefonia/ramal-do-integrante";
 import { Switch } from "@/components/ui/switch";
 import { Seletor } from "@/components/ui/seletor";
 import { useTextos } from "@/lib/config/textos-provider";
@@ -37,6 +38,8 @@ import { FLAG_SETORES, useSetores } from "@/lib/gestao/setores";
 import type { MinhasPermissoes, Papel, Perfil } from "@/lib/gestao/types";
 import { normalizar } from "@/lib/gestao/rascunho";
 import { CHAVE_GESTAO, usePerfis, usePermissoesDaEquipe } from "@/lib/gestao/use-gestao";
+import { useRamaisDaCentral } from "@/lib/telefonia/ramais-da-central";
+import { FLAG_TELEFONIA } from "@/lib/telefonia/use-telefonia";
 import { cn } from "@/lib/utils";
 
 import { ICONE_DO_PAPEL, perfilFixoDoAtor, pode, preencher, useConfirmacaoDeDescarte, type TextosGestao } from "./apoio";
@@ -86,6 +89,9 @@ export function AbaEquipe({
   const setoresLigados = funcionalidades.data?.includes(FLAG_SETORES) === true;
   const setores = useSetores(setoresLigados);
   const setorPorUsuario = new Map((setores.data?.atribuicoes ?? []).map((a) => [a.usuarioId, a.setorId]));
+  // Ramal da FS PBX (E239): só com a flag `telefonia` e quem edita a equipe; sem isso a central nem é consultada.
+  const ramaisLigados = funcionalidades.data?.includes(FLAG_TELEFONIA) === true && pode(minhas, "equipe.editar");
+  const ramais = useRamaisDaCentral(ramaisLigados);
   const cache = useQueryClient();
   const equipe = useEquipe();
   const perfis = usePerfis();
@@ -127,6 +133,7 @@ export function AbaEquipe({
     && (!termo || normalizar(u.nome + " " + u.email).includes(termo))) : todosUsuarios;
   const detalhe = todosUsuarios.find((u) => u.id === detalheId);
   // O filtro administrativo altera a grade, nao a equipe operacional medida pelos indicadores.
+  const nomePorUsuario = new Map((equipe.data ?? []).map((u) => [u.id, u.nome]));
   const integrantesOperacionais=(equipe.data??[]).filter(u=>visivelNaEquipe(u.papel)&&!u.usuarioTeste);
   const excecoesPorId = new Map((permissoes.data ?? []).map((p) => [p.id, p.excecoes]));
   const visiveisNasExcecoes = new Set((permissoes.data ?? []).map((p) => p.id));
@@ -270,6 +277,7 @@ export function AbaEquipe({
               <th scope="col" className="w-2/3 px-5 py-3.5 text-left sm:w-auto">{textos.equipe.colunas.usuario}</th>
               <th scope="col" className="hidden px-3 py-3.5 text-left md:table-cell">{textos.equipe.colunas.funcao}</th>
               {setoresLigados && <th scope="col" className="hidden px-3 py-3.5 text-left lg:table-cell">{textosSetores.colunaSetor}</th>}
+              {ramaisLigados && <CabecalhoDaColunaRamal />}
               <th scope="col" className="hidden px-3 py-3.5 text-left sm:table-cell">{textos.equipe.colunas.presenca}</th>
               <th scope="col" className="hidden px-3 py-3.5 text-left lg:table-cell">{layoutV2 ? textos.v2.rodizioIa : textos.equipe.colunas.ia}</th>
               {atorFixo && <th scope="col" className="hidden px-3 py-3.5 text-left xl:table-cell">{textos.equipe.colunas.avaliacao}</th>}
@@ -280,7 +288,7 @@ export function AbaEquipe({
           <tbody>
             {usuarios.length === 0 && (
               <tr>
-                <td colSpan={setoresLigados ? 8 : 7} className="px-5 py-10 text-center text-muted-foreground">{textos.equipe.vazio}{layoutV2 && <span className="mt-1 block">{textos.v2.vazioEquipe}</span>}</td>
+                <td colSpan={(setoresLigados ? 8 : 7) + (ramaisLigados ? 1 : 0)} className="px-5 py-10 text-center text-muted-foreground">{textos.equipe.vazio}{layoutV2 && <span className="mt-1 block">{textos.v2.vazioEquipe}</span>}</td>
               </tr>
             )}
             {usuarios.map((u) => {
@@ -338,6 +346,17 @@ export function AbaEquipe({
                           podeAtribuir={podeGerenciar && u.ativo && pode(minhas, "equipe.editar")}
                         />
                       )}
+                    </td>
+                  )}
+                  {ramaisLigados && (
+                    <td className="hidden px-3 py-3.5 lg:table-cell">
+                      <CelulaDoRamal
+                        consulta={ramais}
+                        usuarioId={u.id}
+                        nome={u.nome}
+                        pessoas={nomePorUsuario}
+                        podeAtribuir={podeGerenciar && u.ativo}
+                      />
                     </td>
                   )}
                   <td className="hidden px-3 py-3.5 sm:table-cell">
