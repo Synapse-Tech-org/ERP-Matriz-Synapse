@@ -103,10 +103,15 @@ class MensagensProgramadasIT extends PostgresIT {
         assertThat(jdbc.queryForObject("SELECT tipo FROM mensagem_origem_automacao WHERE lead_id=? AND regra_id=?", String.class, lead, id.toString())).isEqualTo("PROGRAMADA");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_evento WHERE payload->>'mensagemProgramadaId'=?", Integer.class, id.toString())).isOne();
 
-        publicador.publicarPendentes();
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(canal.enviados()).hasSize(1));
+        // A outbox e unica para todos os ITs e cada rodada publica um lote do que estiver pendente, inclusive
+        // sobra de outro teste: a prova olha so o destino deste lead e roda ate a linha dele sair.
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            publicador.publicarPendentes();
+            assertThat(canal.enviados()).filteredOn(envio -> "5561999888777".equals(envio.telefoneDestino())).hasSize(1);
+        });
         agendador.processarPendentes();
-        assertThat(canal.enviados()).hasSize(1);
+        publicador.publicarPendentes();
+        assertThat(canal.enviados()).filteredOn(envio -> "5561999888777".equals(envio.telefoneDestino())).hasSize(1);
     }
     @Test @DisplayName("scheduler automatico fica desligado na integracao, mas o ponto manual continua disponivel") void schedulerNaoERegistradoNoContextoDeIntegracao(){
         assertThat(contexto.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class)).isEmpty();
