@@ -21,13 +21,8 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.synapse.crm.atendimento.application.AtendimentoRepositorio;
-import com.synapse.crm.atendimento.application.referencia.OrigemDeMensagem;
-import com.synapse.crm.atendimento.application.referencia.OrigemDeMensagemRepositorio;
 import com.synapse.crm.atendimento.domain.atendimento.Atendimento;
-import com.synapse.crm.atendimento.domain.mensagem.Mensagem;
 import com.synapse.crm.atendimento.domain.mensagem.ReferenciaDeMensagem;
-import com.synapse.crm.atendimento.domain.mensagem.Remetente;
-import com.synapse.crm.atendimento.domain.mensagem.TipoMensagem;
 import com.synapse.crm.atendimento.domain.mensagem.TipoReferencia;
 
 class DetectorDeRespostaDeAvaliacaoTest {
@@ -38,7 +33,6 @@ class DetectorDeRespostaDeAvaliacaoTest {
 
     private AtendimentoRepositorio atendimentos;
     private ConviteDeAvaliacaoRepositorio convites;
-    private OrigemDeMensagemRepositorio origens;
     private DetectorDeRespostaDeAvaliacao detector;
     private Atendimento finalizado;
 
@@ -46,8 +40,7 @@ class DetectorDeRespostaDeAvaliacaoTest {
     void preparar() {
         atendimentos = mock(AtendimentoRepositorio.class);
         convites = mock(ConviteDeAvaliacaoRepositorio.class);
-        origens = mock(OrigemDeMensagemRepositorio.class);
-        detector = new DetectorDeRespostaDeAvaliacao(atendimentos, convites, origens);
+        detector = new DetectorDeRespostaDeAvaliacao(atendimentos, convites);
         finalizado = Atendimento.abrirComIa(UUID.randomUUID(), LEAD, null, null, AGORA.minusSeconds(600))
                 .finalizar(AGORA.minusSeconds(8));
         when(convites.habilitada()).thenReturn(true);
@@ -128,37 +121,6 @@ class DetectorDeRespostaDeAvaliacaoTest {
 
     private Optional<Atendimento> avaliar(String conteudo, ReferenciaDeMensagem referencia) {
         return detector.atendimentoAvaliado(LEAD, conteudo, referencia, AGORA);
-    }
-
-    @Test
-    void conviteCitado_comOpcoes_eAchadoPeloIdExterno() {
-        OrigemDeMensagem origem = origem();
-        when(origens.buscarPorWamid("wamid-convite")).thenReturn(Optional.of(origem));
-
-        assertThat(detector.conviteCitado("wamid-convite")).contains(origem);
-    }
-
-    @Test
-    void conviteCitado_queNaoEConviteComOpcoes_naoEResolvido() {
-        OrigemDeMensagem origem = origem();
-        when(origens.buscarPorWamid("wamid-outra")).thenReturn(Optional.of(origem));
-        when(convites.opcoesDoConvite(any(), any())).thenReturn(List.of());
-
-        assertThat(detector.conviteCitado("wamid-outra")).isEmpty();
-    }
-
-    @Test
-    void conviteCitado_comAChaveDesligada_naoConsultaOHistorico() {
-        when(convites.habilitada()).thenReturn(false);
-
-        assertThat(detector.conviteCitado("wamid-convite")).isEmpty();
-        verifyNoInteractions(origens);
-    }
-
-    private OrigemDeMensagem origem() {
-        var mensagem = Mensagem.interativa(
-                CONVITE, finalizado.id(), Remetente.ia(), TipoMensagem.BOTOES, "Como foi?", "[]", AGORA.minusSeconds(5));
-        return new OrigemDeMensagem(mensagem, LEAD, "Cliente", null, false);
     }
 
     private static ReferenciaDeMensagem citando(UUID atendimentoId, Instant enviadaEm) {

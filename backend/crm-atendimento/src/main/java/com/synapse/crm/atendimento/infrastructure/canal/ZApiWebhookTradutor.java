@@ -19,6 +19,8 @@ import com.synapse.crm.atendimento.domain.mensagem.StatusEntrega;
  * no filtro dedicado, nunca nos verificadores HMAC do endpoint Meta/Uzapi.
  */
 public final class ZApiWebhookTradutor implements TradutorDeCanal {
+    private static final List<String> CHAVES_DO_ID_DO_BOTAO = List.of("id", "buttonId", "selectedButtonId");
+    private static final List<String> CHAVES_DO_ROTULO_DO_BOTAO = List.of("text", "message", "title", "selectedDisplayText");
     private final ObjectMapper json;
     private final String instancia;
     private final String namespaceStatus;
@@ -138,7 +140,7 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
         String nome = texto(no, "senderName");
         // Resposta interativa tem prioridade sobre text.message, ausente em callbacks oficiais.
         // messageId identifica o voto/clique; pollMessageId/referenceMessageId mantem os papeis distintos.
-        List<String> interacoes = List.of("buttonsResponseMessage", "listResponseMessage", "pollVote").stream()
+        List<String> interacoes = List.of("buttonsResponseMessage", "buttonReply", "listResponseMessage", "pollVote").stream()
                 .filter(no::has).toList();
         if (interacoes.size() > 1) return descarte("resposta_interativa", MotivoDeDescarte.ITEM_MALFORMADO);
         if (!interacoes.isEmpty()) {
@@ -165,9 +167,12 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
                         identidade("WHATSAPP", id).chaveInterna(), instancia, telefone, nome,
                         String.join(", ", rotulos), horario), no, interativa);
             }
-            String escolha = texto(resposta, "buttonsResponseMessage".equals(campo) ? "buttonId" : "selectedRowId");
+            boolean respostaDeBotao = !"listResponseMessage".equals(campo);
+            String escolha = "buttonReply".equals(campo) ? campoDoBotao(resposta, CHAVES_DO_ID_DO_BOTAO)
+                    : texto(resposta, "buttonsResponseMessage".equals(campo) ? "buttonId" : "selectedRowId");
             String titulo = texto(resposta, "title");
-            String rotulo = conteudo(resposta, "message");
+            String rotulo = "buttonReply".equals(campo) ? campoDoBotao(resposta, CHAVES_DO_ROTULO_DO_BOTAO)
+                    : conteudo(resposta, "message");
             // Em callbacks de lista, o provedor pode deixar message vazio e ainda enviar
             // title com o rótulo selecionado. Não aplicar esse fallback a respostas de botão.
             if (rotulo == null && "listResponseMessage".equals(campo)) rotulo = titulo;
@@ -175,7 +180,7 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
                     || (resposta.hasNonNull("title") && !resposta.path("title").isTextual()))
                 return descarte(campo, MotivoDeDescarte.ITEM_MALFORMADO);
             var interativa = json.createObjectNode();
-            interativa.put("tipo", "buttonsResponseMessage".equals(campo) ? "BOTAO" : "LISTA");
+            interativa.put("tipo", respostaDeBotao ? "BOTAO" : "LISTA");
             interativa.put("identificador", escolha);
             if (titulo != null) interativa.put("titulo", titulo);
             return comDadosDoEvento(MensagemRecebidaDoCanal.texto(
@@ -237,6 +242,21 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
                 .allMatch(campo -> !no.has(campo) || no.path(campo).isBoolean());
     }
     private static boolean flag(JsonNode no, String campo) { return no.path(campo).isBoolean() && no.path(campo).booleanValue(); }
+    /**
+     * Valor unico de um {@code buttonReply}, que a Z-API entrega com nomes diferentes conforme a versao. Mesma regra
+     * da Automacao: as chaves presentes precisam ser texto valido e concordar; sem chave presente, ou com conflito,
+     * o clique e malformado.
+     */
+    private static String campoDoBotao(JsonNode botao, List<String> chaves) {
+        String valor = null;
+        for (String chave : chaves) {
+            if (!botao.hasNonNull(chave)) continue;
+            String atual = texto(botao, chave);
+            if (atual == null || (valor != null && !valor.equals(atual))) return null;
+            valor = atual;
+        }
+        return valor;
+    }
     private static boolean valido(String texto) { return texto != null && !texto.isBlank() && texto.chars().noneMatch(Character::isISOControl); }
     private static String texto(JsonNode no, String campo) { JsonNode valor = no.path(campo); return valor.isTextual() && valido(valor.asText()) ? valor.asText() : null; }
     private static String conteudo(JsonNode no, String campo) { JsonNode valor = no.path(campo); return valor.isTextual() && !valor.asText().isBlank() ? valor.asText() : null; }

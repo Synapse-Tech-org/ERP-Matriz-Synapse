@@ -745,8 +745,11 @@ Nada mudou no contrato de `mensagens-enviadas`: ele já aceita `opcoes`, `tipo` 
 - `titulo` tem que ser o mesmo rótulo que o cliente vê no botão: é com ele que o toque é comparado.
 - Na Z-API, `wamid` é o `messageId` devolvido no envio, o mesmo que volta em `referenceMessageId` no toque.
 - `chaveDeEnvio` continua opcional: envie só se o convite foi reservado antes do envio.
-- Na Z-API e na Evolution, o CRM resolve a citação do convite pelo `wamid` registrado; só para convite de
-  avaliação com opções e com a chave ligada.
+- Na Z-API e na Evolution, o CRM resolve a citação de qualquer mensagem registrada em `mensagens-enviadas` pelo
+  `wamid`, desde que a mensagem citada seja do mesmo lead. Isso vale com a chave desligada também: a chave só
+  decide onde a resposta fica, não se ela aparece citando a mensagem original. O toque no botão chega como
+  `buttonsResponseMessage` ou `buttonReply` (`id`/`buttonId`/`selectedButtonId` e
+  `text`/`message`/`title`/`selectedDisplayText`, sem conflito entre as chaves).
 
 ### O que o n8n precisa fazer antes de ligar a chave
 
