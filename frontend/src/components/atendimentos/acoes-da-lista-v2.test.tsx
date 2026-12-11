@@ -139,7 +139,7 @@ describe("header de Atendimentos V2 (E236 §6)", () => {
     definirCapacidadesDeTeste({ negadas: ["atendimentos.finalizar_lote"] });
     renderizar(lista());
     fireEvent.click(within(acoes()).getByRole("button", { name: textos.atendimentos.finalizar.todosMenu }));
-    expect(await screen.findByRole("menuitem", { name: new RegExp(textos.atendimentos.lista.configuracoes) })).toHaveAttribute("href", "/configuracoes");
+    expect(await screen.findByRole("menuitem", { name: new RegExp(textos.atendimentos.lista.configuracoes) })).toHaveAttribute("href", "/gestao?aba=geral");
     expect(screen.queryByRole("menuitem", { name: textos.atendimentos.lista.finalizados })).not.toBeInTheDocument();
     expect(within(screen.getByRole("menu")).queryByText(textos.atendimentos.lista.menuTitulo)).not.toBeInTheDocument();
   });
@@ -150,5 +150,43 @@ describe("header de Atendimentos V2 (E236 §6)", () => {
       onAbrirAtendimento={vi.fn()} onFiltroOperacionalAlterado={vi.fn()} onVoltarPainel={vi.fn()} />);
     fireEvent.click(within(acoes()).getByRole("button", { name: textos.atendimentos.finalizar.todosMenu }));
     expect(await screen.findByRole("menuitem", { name: textos.atendimentos.lista.finalizados })).toBeInTheDocument();
+  });
+
+  const abrirMenu = () => fireEvent.click(within(acoes()).getByRole("button", { name: textos.atendimentos.finalizar.todosMenu }));
+  // Por conteúdo parcial: o ícone de cada item entra no textContent como um caractere de fonte.
+  const conferirItens = (rotulos: string[]) => {
+    const itens = within(screen.getByRole("menu")).getAllByRole("menuitem");
+    expect(itens).toHaveLength(rotulos.length);
+    rotulos.forEach((rotulo, indice) => expect(itens[indice]).toHaveTextContent(rotulo));
+  };
+  const separador = () => screen.getByRole("menu").querySelector('[data-slot="dropdown-menu-separator"]');
+  const listaComFinalizadosNoMenu = () => <ListaConversas selecionadoId={null} visaoAtual="TODOS" painelOperacionalPermitido
+    finalizadosSoNoMenu layoutV2 onAbrirAtendimento={vi.fn()} onFiltroOperacionalAlterado={vi.fn()} onVoltarPainel={vi.fn()} />;
+
+  it("com automacao.ver, Configurações de atendimento vem depois de Finalizados e Finalizar em massa (E243)", async () => {
+    renderizar(listaComFinalizadosNoMenu());
+    abrirMenu();
+    await screen.findByRole("menu");
+    conferirItens([textos.atendimentos.lista.finalizados, textos.atendimentos.finalizar.todos, textos.atendimentos.lista.configuracoes]);
+    expect(separador()).toBeInTheDocument();
+  });
+
+  it.each([
+    ["sem automacao.ver", { negadas: ["automacao.ver"] }],
+    ["sem acesso à Gestão", { acessaGestao: false }],
+  ])("%s, o item some sem deixar separador e os outros ficam iguais (E243)", async (_cenario, capacidades) => {
+    definirCapacidadesDeTeste(capacidades);
+    renderizar(listaComFinalizadosNoMenu());
+    abrirMenu();
+    await screen.findByRole("menu");
+    conferirItens([textos.atendimentos.lista.finalizados, textos.atendimentos.finalizar.todos]);
+    expect(separador()).not.toBeInTheDocument();
+  });
+
+  it("sem nenhum item para o perfil, o botão ⋯ não aparece (E243)", () => {
+    definirCapacidadesDeTeste({ negadas: ["automacao.ver", "atendimentos.finalizar_lote"] });
+    renderizar(lista());
+    expect(ordem()[0]).toBe("dashboard-sino");
+    expect(within(acoes()).queryByRole("button", { name: textos.atendimentos.finalizar.todosMenu })).not.toBeInTheDocument();
   });
 });

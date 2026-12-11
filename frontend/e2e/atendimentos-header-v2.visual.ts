@@ -13,6 +13,8 @@ const usuarioId = "a0000000-0000-4000-8000-000000000001";
 const FLAGS = ["atendimentos_layout_v2", "telefonia", "chat_interno"];
 const lead = cartoesFixture[0].leadNome;
 const CONTRASTE_MINIMO = 4.5;
+// Cabeçalho completo: o ⋯ só existe para quem tem algum item no menu (E243).
+const COM_MENU = { acessaGestao: true, capacidadesExtras: ["automacao.ver"] };
 
 function painel(): SnapshotOperacional {
   const agora = new Date();
@@ -96,7 +98,7 @@ async function contrasteDaLinha(linha: Locator): Promise<number> {
 
 test("ordem do header, Painel sem azul e Nova ligação só com a flag", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const fixture = await prepararFrontendV2(page, { features: FLAGS, painelOperacional: painel(), contatosChat: [], iniciaConversa: true });
+  const fixture = await prepararFrontendV2(page, { ...COM_MENU, features: FLAGS, painelOperacional: painel(), contatosChat: [], iniciaConversa: true });
   await page.goto("/atendimentos");
   await expect(acoes(page)).toBeVisible();
   const ordem = await acoes(page).locator(":scope > *").evaluateAll((filhos) => filhos.map((filho) => filho.getAttribute("data-slot")));
@@ -116,7 +118,7 @@ test("ordem do header, Painel sem azul e Nova ligação só com a flag", async (
 
 test("sem a flag de telefonia o header não tem Nova ligação", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await prepararFrontendV2(page, { features: ["atendimentos_layout_v2"], painelOperacional: painel(), iniciaConversa: true });
+  await prepararFrontendV2(page, { ...COM_MENU, features: ["atendimentos_layout_v2"], painelOperacional: painel(), iniciaConversa: true });
   await page.goto("/atendimentos");
   await expect(acoes(page).locator('[data-slot="novo-atendimento"]')).toBeVisible();
   await expect(acoes(page).locator('[data-slot="nova-ligacao"]')).toHaveCount(0);
@@ -127,7 +129,7 @@ for (const tema of ["claro", "escuro"] as const) {
     test(`header, Filtros e Novo atendimento ${tema} em ${largura}px`, async ({ page }) => {
       await page.setViewportSize({ width: largura, height: altura });
       await noTema(page, tema);
-      const fixture = await prepararFrontendV2(page, { features: FLAGS, painelOperacional: painel(), contatosChat: [], iniciaConversa: true });
+      const fixture = await prepararFrontendV2(page, { ...COM_MENU, features: FLAGS, painelOperacional: painel(), contatosChat: [], iniciaConversa: true });
       const erros: string[] = [];
       page.on("pageerror", (erro) => erros.push(erro.message));
 
@@ -179,7 +181,7 @@ for (const [largura, altura] of [[1024, 768], [1280, 800]] as const) {
   for (const comFicha of [false, true]) {
     test(`header V2 em ${largura}px ${comFicha ? "com" : "sem"} a ficha do lead`, async ({ page }) => {
       await page.setViewportSize({ width: largura, height: altura });
-      const fixture = await prepararFrontendV2(page, { features: FLAGS, painelOperacional: painel(), contatosChat: [], iniciaConversa: true });
+      const fixture = await prepararFrontendV2(page, { ...COM_MENU, features: FLAGS, painelOperacional: painel(), contatosChat: [], iniciaConversa: true });
       await page.goto("/atendimentos");
       await expect(acoes(page)).toBeVisible();
       if (comFicha) {
