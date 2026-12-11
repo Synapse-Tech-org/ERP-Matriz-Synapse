@@ -28,7 +28,8 @@ class ListarFilaOperacionalFixadosTest {
     private final ConsultaDeFuncionalidades funcionalidades = mock(ConsultaDeFuncionalidades.class);
     private final Instant agora = Instant.parse("2026-12-10T12:00:00Z");
     private final ListarFilaOperacionalUseCase caso = new ListarFilaOperacionalUseCase(
-            repositorio, usuarios, Clock.fixed(agora, ZoneOffset.UTC), "America/Sao_Paulo", funcionalidades);
+            repositorio, usuarios, Clock.fixed(agora, ZoneOffset.UTC), "America/Sao_Paulo", funcionalidades,
+            com.synapse.crm.atendimento.application.filahumano.LeituraDaFilaAguardandoHumano.DESLIGADA);
     private final FiltroOperacional filtro =
             new FiltroOperacional(FiltroOperacional.Fila.EM_ABERTO, null, false, "", null, FiltroOperacional.Sinal.TODOS);
 

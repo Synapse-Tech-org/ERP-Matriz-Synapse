@@ -563,6 +563,7 @@ export const TextosSchema = z.object({
       semPerfil: z.string().default("Indisponível para o seu perfil."),
       semRespostaGenerico: z.string().default("Sem resposta acima do limite"),
       vazio: z.string().default("Nenhum atendente para filtrar."),
+      aguardandoHumano: z.string().default("Aguardando atendente"),
     }).prefault({}),
     abertura: z.object({
       erroAcesso: z.string(),
@@ -616,6 +617,7 @@ export const TextosSchema = z.object({
         indicadorSilenciado: z.string().default("Notificações silenciadas"),
         indicadorNaoLida: z.string().default("Marcada como não lida"),
       }).prefault({}),
+      aguardandoHumano: z.string().default("Aguardando atendente · há {minutos} min"),
     }),
     cabecalho: z.object({
       atendidoPor: z.string(),
@@ -707,6 +709,7 @@ export const TextosSchema = z.object({
       erroFinalizado: z.string(),
       erroIndisponivel: z.string(),
       sucessoPara: z.string(),
+      seloFerias: z.string().default("Férias até {data}"),
     }),
     finalizar: z.object({
       titulo: z.string(),
@@ -1936,6 +1939,16 @@ export const TextosSchema = z.object({
     }),
   }),
   automacao: z.object({
+    filaAguardandoHumano: z.object({
+      quando: z.string().default("Quando ninguém está online para receber"),
+      titulo: z.string().default("Fila aguardando atendente"),
+      ajuda: z.string().default("A automação coloca a conversa na fila e o CRM tenta de novo, entregando ao primeiro atendente elegível que ficar online."),
+    }).prefault({}),
+    feriasNaDistribuicao: z.object({
+      quando: z.string().default("Alguém da equipe está de férias"),
+      titulo: z.string().default("Respeitar férias e substitutos"),
+      ajuda: z.string().default("Quem está de férias sai da distribuição e o substituto cadastrado assume. As férias são agendadas em Gestão, Equipe, na ficha de cada pessoa."),
+    }).prefault({}),
     emBreve: z.object({
       selo: z.string().default("Em breve"),
       personalidade: z.string().default("Personalidade da IA"),

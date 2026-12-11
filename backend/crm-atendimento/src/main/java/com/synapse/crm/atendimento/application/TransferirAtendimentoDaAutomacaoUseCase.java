@@ -7,12 +7,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.synapse.crm.atendimento.domain.atendimento.Atendimento;
 import com.synapse.crm.equipe.application.disponibilidade.ListarAtendentesDisponiveisUseCase;
+import com.synapse.crm.equipe.application.ferias.ConsultaDeFeriasNaDistribuicao;
 import com.synapse.crm.equipe.domain.disponibilidade.AtendenteDisponivelParaIa;
 import com.synapse.crm.equipe.domain.disponibilidade.DiagnosticoDoRodizio;
+import com.synapse.crm.equipe.domain.ferias.Ferias;
 import com.synapse.crm.sharedkernel.persistencia.Pools;
 
 /**
@@ -34,18 +37,24 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
     private final AtendenteParaTransferenciaRepositorio destinos;
     private final TransferirAtendimentoUseCase transferir;
     private final VinculoDoLeadRepositorio vinculos;
+    private final ConsultaDeFeriasNaDistribuicao ferias;
+    private final ExpedienteDoAtendimento expediente;
 
     public TransferirAtendimentoDaAutomacaoUseCase(
             ListarAtendentesDisponiveisUseCase listarDisponiveis,
             AtendimentoRepositorio atendimentos,
             AtendenteParaTransferenciaRepositorio destinos,
             TransferirAtendimentoUseCase transferir,
-            VinculoDoLeadRepositorio vinculos) {
+            VinculoDoLeadRepositorio vinculos,
+            ConsultaDeFeriasNaDistribuicao ferias,
+            ExpedienteDoAtendimento expediente) {
         this.listarDisponiveis = listarDisponiveis;
         this.atendimentos = atendimentos;
         this.destinos = destinos;
         this.transferir = transferir;
         this.vinculos = vinculos;
+        this.ferias = ferias;
+        this.expediente = expediente;
     }
 
     @PreAuthorize("hasRole('SERVICO')")
@@ -65,11 +74,22 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
     public Atendimento executarNoSetor(UUID atendimentoId, UUID setorId) {
         atendimentos.bloquearDistribuicaoDaAutomacao();
 
-        AtendenteDisponivelParaIa destino = vinculadoElegivel(atendimentoId)
-                .or(() -> primeiroDoRodizio(setorId))
+        AtendenteDisponivelParaIa destino = escolherDestino(atendimentoId, setorId)
                 .orElseThrow(() -> semDestino(atendimentoId, setorId));
 
         return transferir.executarPelaAutomacao(atendimentoId, destino.usuarioId());
+    }
+
+    /**
+     * A escolha de quem recebe, sem transferir: vinculado elegivel, depois rodizio (estrategia, setor, presenca e
+     * pausa de gestao). E o unico caminho do rodizio, tambem para a nova tentativa da fila e para o
+     * {@code aguardar-atendente}: nenhum deles ve quem esta fora do rodizio (por exemplo, a cirurgia). Chame com o
+     * lock de distribuicao em maos.
+     */
+    @PreAuthorize("hasRole('SERVICO')")
+    @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER, propagation = Propagation.MANDATORY)
+    public Optional<AtendenteDisponivelParaIa> escolherDestino(UUID atendimentoId, UUID setorId) {
+        return vinculadoElegivel(atendimentoId).or(() -> primeiroDoRodizio(setorId));
     }
 
     private Optional<AtendenteDisponivelParaIa> vinculadoElegivel(UUID atendimentoId) {
@@ -122,14 +142,53 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
         return new NenhumAtendenteDisponivelException(motivo);
     }
 
-    /** Transferência explícita: o destino é validado no banco e nunca aceito como UUID arbitrário. */
+    /**
+     * Transferência explícita: o destino é validado no banco e nunca aceito como UUID arbitrário. Com a chave de
+     * férias ligada e o destino de férias, vale o substituto configurado: outro usuário ou o rodízio geral (sem
+     * setor), com o mesmo 409 {@code SEM_ATENDENTE_ONLINE} quando não há ninguém.
+     */
     @PreAuthorize("hasRole('SERVICO')")
     @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER)
-    public Atendimento executar(UUID atendimentoId, UUID atendenteId) {
+    public TransferenciaDireta executar(UUID atendimentoId, UUID atendenteId) {
         destinos.ativoAtendente(atendenteId)
                 .orElseThrow(() -> new AtendenteDestinoInvalidoException(atendenteId));
-        // Destino explícito representa pedido do cliente e pode mover uma conversa humana aberta;
-        // o rodízio (método acima) continua estrito a atendimentos EM_IA.
+        Ferias.Decisao decisao = ferias.decisaoPara(atendenteId);
+        return switch (decisao.tipo()) {
+            case SEM_FERIAS -> TransferenciaDireta.aoPedido(reatribuir(atendimentoId, atendenteId), false);
+            case DE_FERIAS_SEM_SUBSTITUTO ->
+                    TransferenciaDireta.aoPedido(reatribuir(atendimentoId, atendenteId), true);
+            case PARA_SUBSTITUTO -> paraSubstituto(atendimentoId, atendenteId, decisao.substitutoId());
+            case PARA_RODIZIO -> paraRodizio(atendimentoId, atendenteId);
+        };
+    }
+
+    /** Se a instância está agora dentro do expediente: a Automação escolhe o texto ao cliente por isto. */
+    @PreAuthorize("hasRole('SERVICO')")
+    public boolean dentroDoExpediente() {
+        return expediente.dentroDoExpedienteAgora();
+    }
+
+    /** Destino explícito pode mover uma conversa humana aberta; o rodízio continua estrito a EM_IA. */
+    private Atendimento reatribuir(UUID atendimentoId, UUID atendenteId) {
         return transferir.reatribuirPelaAutomacao(atendimentoId, atendenteId);
+    }
+
+    /** Substituto que deixou de receber atendimentos (desativado, outro papel) cai no rodízio. */
+    private TransferenciaDireta paraSubstituto(UUID atendimentoId, UUID original, UUID substitutoId) {
+        if (destinos.ativoAtendente(substitutoId).isEmpty()) {
+            return paraRodizio(atendimentoId, original);
+        }
+        return TransferenciaDireta.redirecionada(reatribuir(atendimentoId, substitutoId), original);
+    }
+
+    /**
+     * A escolha do {@code transferir-proximo-humano}, sem setor. A transferência continua sendo a explícita, para um
+     * pedido sobre conversa já humana não virar erro só porque o destino está de férias.
+     */
+    private TransferenciaDireta paraRodizio(UUID atendimentoId, UUID original) {
+        atendimentos.bloquearDistribuicaoDaAutomacao();
+        AtendenteDisponivelParaIa destino = escolherDestino(atendimentoId, null)
+                .orElseThrow(() -> semDestino(atendimentoId, null));
+        return TransferenciaDireta.redirecionada(reatribuir(atendimentoId, destino.usuarioId()), original);
     }
 }

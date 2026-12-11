@@ -13,6 +13,8 @@ export interface Capacidades {
   pode: (capacidade: string) => boolean;
   /** Recorte estrutural de `atendimentos.ver` (RN-CRM-01): `true` quando alcança todos os leads. */
   alcancaTodos: boolean;
+  /** A tela de Gestão abre para este usuário (regra do backend, não é uma capacidade). */
+  acessaGestao: boolean;
   bloqueioProvisorioDeClientes?: true;
   recarregar: () => void;
 }
@@ -39,10 +41,11 @@ export function capacidadesDe(
   recarregar: () => void,
 ): Capacidades {
   if (!minhas) {
-    return { estado: falhou ? "erro" : "carregando", pode: () => false, alcancaTodos: false, recarregar };
+    return { estado: falhou ? "erro" : "carregando", pode: () => false, alcancaTodos: false, acessaGestao: false, recarregar };
   }
   return {
     estado: "pronto",
+    acessaGestao: minhas.acessaGestao === true,
     bloqueioProvisorioDeClientes: minhas.bloqueioProvisorioDeClientes,
     pode: (capacidade) => minhas.capacidades[capacidade]?.permitido === true,
     alcancaTodos: minhas.capacidades["atendimentos.ver"]?.permitido === true

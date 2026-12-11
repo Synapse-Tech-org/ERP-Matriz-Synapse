@@ -83,6 +83,25 @@ class ListarInboxUnificadaFixadosTest {
                 ultimaMensagem, null, 0);
     }
 
+    @Test
+    void comOFiltroAguardandoHumanoNaoHaFixadosNoTopo() {
+        when(features.habilitadas()).thenReturn(List.of("atendimentos_layout_v2"));
+        var fila = Mockito.mock(com.synapse.crm.atendimento.application.filahumano.LeituraDaFilaAguardandoHumano.class);
+        when(fila.habilitada()).thenReturn(true);
+        CartaoAtendimento esperando = cartao(agora);
+        when(clientes.executarPaginadoAguardandoHumano(eq(VisaoAtendimento.TODOS), anyInt(), anyBoolean(), any(), any()))
+                .thenReturn(List.of(esperando));
+        var comFila = new ListarInboxUnificadaUseCase(clientes, Mockito.mock(ListarConversasChatUseCase.class),
+                features, usuarioContext, capacidades, fila);
+
+        InboxUnificada pagina = comFila.executar(VisaoAtendimento.TODOS, 50, null, null, true);
+
+        assertThat(pagina.itens()).extracting(InboxUnificada.Item::atendimentoId)
+                .containsExactly(esperando.atendimentoId());
+        assertThat(pagina.filaAguardandoHumano()).isTrue();
+        verify(clientes, never()).executarFixados(any(), any());
+    }
+
     private static CartaoAtendimento fixado(CartaoAtendimento c) {
         return new CartaoAtendimento(c.atendimentoId(), c.leadId(), c.leadNome(), null, null, null, c.canalTipo(), null,
                 null, null, c.status(), null, null, c.atendimentoAtivoId(), c.ultimaMensagemPreview(),

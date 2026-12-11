@@ -151,6 +151,33 @@ const CAPACIDADES_PADRAO: Record<string, string> = {
 };
 
 export const GestaoTextosSchema = z.object({
+    "ferias": z.object({
+      "titulo": z.string().default("Férias"),
+      "agendar": z.string().default("Agendar férias"),
+      "inicio": z.string().default("Data de início"),
+      "fim": z.string().default("Data de fim"),
+      "salvar": z.string().default("Salvar férias"),
+      "salvando": z.string().default("Salvando…"),
+      "desistir": z.string().default("Voltar"),
+      "cancelar": z.string().default("Cancelar"),
+      "cancelarRotulo": z.string().default("Cancelar férias de {inicio} a {fim}"),
+      "periodo": z.string().default("{inicio} a {fim}"),
+      "vazio": z.string().default("Nenhum período cadastrado."),
+      "quemAssume": z.string().default("Em férias, quem assume"),
+      "rodizio": z.string().default("Rodízio"),
+      "ninguem": z.string().default("Ninguém (entregar normalmente)"),
+      "indisponivel": z.string().default("Usuário indisponível"),
+      "erro": z.string().default("Não foi possível consultar as férias."),
+      "tentar": z.string().default("Tentar novamente"),
+      "erroSalvar": z.string().default("Não foi possível salvar. Confira os dados e tente novamente."),
+      "erroSobreposicao": z.string().default("Já existem férias nesse período."),
+      "selo": z.string().default("Férias até {data}"),
+      "situacoes": z.object({
+        "PASSADO": z.string().default("Encerradas"),
+        "ATUAL": z.string().default("Em andamento"),
+        "FUTURO": z.string().default("Agendadas"),
+      }).prefault({}),
+    }).prefault({}),
     "presencaOperacional": z.object({
       "titulo": z.string().default("Status operacional"),
       "alterar": z.string().default("Alterar status"),

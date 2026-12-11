@@ -61,6 +61,12 @@ public interface PainelDeAtendimentosRepositorio {
         throw new UnsupportedOperationException("filtro de atendente não implementado");
     }
 
+    /** Os leads com atendimento esperando na fila "aguardando humano", paginados como {@link #listarPaginado}. */
+    default List<CartaoAtendimento> listarAguardandoHumano(UUID usuarioId, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite) {
+        throw new UnsupportedOperationException("filtro aguardando humano não implementado");
+    }
+
     /**
      * E244: a mesma pagina de {@link #listarPaginado}, sem os leads que o usuario fixou (que vem a parte, por
      * {@link #listarFixados}). So para o layout V2; sem ele a ordem continua a de {@link #listarPaginado}.

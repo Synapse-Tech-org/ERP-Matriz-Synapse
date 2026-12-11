@@ -33,6 +33,8 @@ import type {
 export interface PaginaInbox {
   itens: ItemInbox[];
   proximoCursor: string | null;
+  /** Presente e verdadeiro só com a fila "aguardando humano" ligada na instância. */
+  filaAguardandoHumano?: boolean;
 }
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -47,10 +49,12 @@ export async function listarInboxUnificada(
   limite = 50,
   atendenteId?: string | null,
   signal?: AbortSignal,
+  aguardandoHumano?: boolean,
 ): Promise<PaginaInbox> {
   const params = new URLSearchParams({ visao, limite: String(limite) });
   if (cursor) params.set("cursor", cursor);
   if (atendenteId) params.set("atendenteId", atendenteId);
+  if (aguardandoHumano) params.set("aguardandoHumano", "true");
   const caminho = `/api/v1/atendimentos/inbox?${params.toString()}`;
   const pagina = await (signal ? apiFetch<PaginaInbox>(caminho, { signal }) : apiFetch<PaginaInbox>(caminho));
   return {

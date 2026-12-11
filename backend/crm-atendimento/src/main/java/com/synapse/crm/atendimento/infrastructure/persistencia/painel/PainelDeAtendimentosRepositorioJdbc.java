@@ -259,6 +259,11 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
     static final String WHERE_POTENCIAIS = " WHERE EXISTS (SELECT 1 FROM atendimento visivel"
             + " WHERE visivel.lead_id = a.lead_id AND visivel.status = 'EM_IA')";
 
+    /** Filtro "Aguardando humano": leads com um atendimento ativo na fila e ainda na IA, sem atendente. */
+    private static final String WHERE_AGUARDANDO_HUMANO = " WHERE a.lead_id IN (SELECT em_espera.lead_id"
+            + " FROM fila_aguardando_humano fila JOIN atendimento em_espera ON em_espera.id = fila.atendimento_id"
+            + " WHERE fila.saiu_em IS NULL AND em_espera.status = 'EM_IA' AND em_espera.atendente_id IS NULL)";
+
     /**
      * "Todos" mostra e conta so leads com atendimento aberto (EM_ATENDIMENTO/EM_IA) — o inverso exato
      * de {@link #WHERE_SEM_ATENDIMENTO_ABERTO} (E136). Quem quiser ver o historico com finalizados usa
@@ -535,6 +540,24 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
                 .toList();
     }
 
+    @Override
+    public List<CartaoAtendimento> listarAguardandoHumano(UUID usuarioId, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite) {
+        TransacaoObrigatoria.exigir("listarAguardandoHumano");
+        Escolha escolha = escolherAguardandoHumano(usuarioId, depoisSemAtendimentoAberto, depoisDe, depoisDoId, limite);
+        return chat.query(cartoesDe(escolha.sql()), MAPEADOR, escolha.parametros().toArray());
+    }
+
+    /** Primeira fase da pagina do filtro "Aguardando atendente"; a mesma que {@link #escolherPagina} faz para as abas. */
+    static Escolha escolherAguardandoHumano(UUID usuarioId, boolean depoisSemAtendimentoAberto, Instant depoisDe,
+            UUID depoisDoId, int limite) {
+        List<Object> parametros = new java.util.ArrayList<>();
+        parametros.add(usuarioId);
+        String sql = paginar(escolher(WHERE_AGUARDANDO_HUMANO), parametros, depoisSemAtendimentoAberto,
+                depoisDe, depoisDoId, limite);
+        return new Escolha(sql, parametros);
+    }
+
     /** Primeira fase de uma pagina: o texto que escolhe as ids e os parametros, na ordem dos {@code ?} do texto final. */
     record Escolha(String sql, List<Object> parametros) {}
 
@@ -623,6 +646,14 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
             // the latest message (and thus representative row) belongs to an older cycle.
             parametros.add(filtroAtendenteId);
         }
+        return new Escolha(
+                paginar(sql, parametros, depoisSemAtendimentoAberto, depoisDe, depoisDoId, limite), parametros);
+    }
+
+    /** Acrescenta cursor, ordem e LIMIT a uma escolha que termina no {@code WHERE}, e os respectivos parametros. */
+    private static String paginar(String escolha, List<Object> parametros, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite) {
+        String sql = escolha;
         if (depoisDoId != null) {
             int grupoDoCursor = depoisSemAtendimentoAberto ? 1 : 0;
             sql += " AND (sem_atendimento_aberto > ? OR (sem_atendimento_aberto = ? AND (";
@@ -642,7 +673,7 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
         }
         sql += ORDEM_ESCOLHA + " LIMIT ?";
         parametros.add(Math.min(LIMITE_DA_PAGINA, Math.max(1, limite)));
-        return new Escolha(sql, parametros);
+        return sql;
     }
 
     @Override

@@ -78,6 +78,8 @@ export type ContagemPorVisao = Partial<Record<VisaoAtendimento, number>>;
 export interface CartaoAtendimento {
   /** Convite vigente destinado exclusivamente ao usuário autenticado. */
   convitePendente?: boolean;
+  /** Desde quando espera na fila "aguardando humano"; ausente fora dela ou com a chave desligada. */
+  aguardandoHumanoDesde?: string | null;
   tipo?: "CLIENTE";
   atendimentoId: string;
   leadId: string;

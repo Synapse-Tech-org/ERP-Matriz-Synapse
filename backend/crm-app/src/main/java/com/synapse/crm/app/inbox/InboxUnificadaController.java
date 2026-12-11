@@ -49,8 +49,12 @@ class InboxUnificadaController {
             @Parameter(description = "Cursor opaco devolvido pela página anterior.")
                     @RequestParam(required = false) String cursor,
             @Parameter(description = "Filtra os cartões pelo responsável. Em FINALIZADOS, filtra ciclos encerrados; em outras visões, filtra o cartão atual. Atendentes só podem informar o próprio ID nos finalizados.")
-                    @RequestParam(required = false) UUID atendenteId) {
-        return listar.executar(visao, limite, cursor, atendenteId);
+                    @RequestParam(required = false) UUID atendenteId,
+            @Parameter(description = "Só quem espera na fila \"aguardando humano\". Ignorado com a chave desligada.")
+                    @RequestParam(defaultValue = "false") boolean aguardandoHumano) {
+        return aguardandoHumano
+                ? listar.executar(visao, limite, cursor, atendenteId, true)
+                : listar.executar(visao, limite, cursor, atendenteId);
     }
 
     @ExceptionHandler({TransientDataAccessException.class, DataAccessResourceFailureException.class,

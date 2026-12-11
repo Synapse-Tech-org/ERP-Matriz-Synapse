@@ -280,6 +280,8 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
             case TODOS -> "true";
             case NOVAS -> "b.status <> 'FINALIZADO' AND (b.nao_lidas > 0 OR b.marcada_nao_lida)";
             case SEM_RESPOSTA -> "b.status <> 'FINALIZADO' AND b.espera_desde <= :corte";
+            case AGUARDANDO_HUMANO -> "b.status = 'EM_IA' AND b.atendente_id IS NULL AND b.id IN"
+                    + " (SELECT fila.atendimento_id FROM fila_aguardando_humano fila WHERE fila.saiu_em IS NULL)";
         };
         String escopo = filtro.entrada() ? "b.atendente_id IS NULL"
                 : filtro.incluiParticipacoesDe(usuario)

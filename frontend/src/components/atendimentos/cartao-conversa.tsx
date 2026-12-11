@@ -10,6 +10,7 @@ import { atendenteEstaAtrasado } from "@/lib/atendimento/atraso-do-atendente";
 import { useTextos } from "@/lib/config/textos-provider";
 import { alvoDoCartao } from "@/lib/atendimento/marcas-do-cartao";
 import { cn } from "@/lib/utils";
+import { SeloAguardandoHumano } from "./selo-aguardando-humano";
 
 import { IndicadoresDoCartao, MenuDoCartao, PontoDeNaoLida, useAcoesDoCartao } from "./menu-do-cartao";
 
@@ -178,7 +179,10 @@ export function CartaoConversa({
           </p>
         )}
 
-        <div className={cn("mt-2 flex min-h-5 items-center gap-1.5", acoes && "pr-7")}>
+        <div className={cn("mt-2 flex min-h-5 flex-wrap items-center gap-1.5", acoes && "pr-7")}>
+          {cartao.status === "EM_IA" && cartao.aguardandoHumanoDesde && (
+            <SeloAguardandoHumano desde={cartao.aguardandoHumanoDesde} agora={agora} />
+          )}
           {cartao.convitePendente && (
             <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[0.65rem] font-semibold text-primary">
               {textos.cartao.convidado}

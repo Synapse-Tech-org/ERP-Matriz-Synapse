@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import com.synapse.crm.atendimento.domain.atendimento.OrigemResultadoVenda;
 import com.synapse.crm.atendimento.domain.atendimento.ResultadoVenda;
 import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
@@ -26,6 +28,8 @@ import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
  * @param marcadaNaoLida E244: o usuario autenticado marcou o card como nao lido (ponto sem numero). Pessoal.
  * @param fixadoEm E244: quando o usuario autenticado fixou o card no topo; nulo = nao fixado. Pessoal.
  * @param silenciado E244: o usuario autenticado silenciou as mensagens do cliente deste atendimento. Pessoal.
+ * @param aguardandoHumanoDesde so preenchido enquanto o atendimento espera na fila "aguardando humano" com a
+ *     chave ligada; ausente do JSON no resto do tempo.
  */
 public record CartaoAtendimento(
         UUID atendimentoId,
@@ -57,7 +61,25 @@ public record CartaoAtendimento(
         boolean convitePendente,
         boolean marcadaNaoLida,
         Instant fixadoEm,
-        boolean silenciado) {
+        boolean silenciado,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant aguardandoHumanoDesde) {
+
+    /** O cartao como a consulta o monta, antes de saber da fila. */
+    public CartaoAtendimento(
+            UUID atendimentoId, UUID leadId, String leadNome, String leadFotoUrl, String leadEmpresa,
+            String leadCodigo, String canalTipo, UUID etapaId, String etapaNome, String etapaCor,
+            StatusAtendimento status, UUID atendenteId, String atendenteNome, UUID atendimentoAtivoId,
+            String ultimaMensagemPreview, String ultimaMensagemRemetenteTipo, Instant ultimaMensagemEm,
+            Instant ultimaMensagemDoLeadEm, long naoLidas, boolean emNegociacao, ResultadoVenda resultadoVenda,
+            BigDecimal valorVenda, UUID vendaRegistradaPorId, String vendaRegistradaPorNome,
+            Instant vendaRegistradaEm, OrigemResultadoVenda origemResultadoVenda, boolean convitePendente,
+            boolean marcadaNaoLida, Instant fixadoEm, boolean silenciado) {
+        this(atendimentoId, leadId, leadNome, leadFotoUrl, leadEmpresa, leadCodigo, canalTipo, etapaId,
+                etapaNome, etapaCor, status, atendenteId, atendenteNome, atendimentoAtivoId,
+                ultimaMensagemPreview, ultimaMensagemRemetenteTipo, ultimaMensagemEm, ultimaMensagemDoLeadEm,
+                naoLidas, emNegociacao, resultadoVenda, valorVenda, vendaRegistradaPorId, vendaRegistradaPorNome,
+                vendaRegistradaEm, origemResultadoVenda, convitePendente, marcadaNaoLida, fixadoEm, silenciado, null);
+    }
 
     /** Compatibilidade para fixtures e consumidores que ainda não projetam as marcas pessoais (E244). */
     public CartaoAtendimento(
@@ -91,5 +113,18 @@ public record CartaoAtendimento(
                 etapaNome, etapaCor, status, atendenteId, atendenteNome, atendimentoAtivoId,
                 ultimaMensagemPreview, ultimaMensagemRemetenteTipo, ultimaMensagemEm,
                 ultimaMensagemDoLeadEm, naoLidas, false, null, null, null, null, null, null, false, false, null, false);
+    }
+
+    /** O atendimento que o cartao abre: o ativo do lead e, sem ele, o da propria linha. */
+    public UUID atendimentoExibido() {
+        return atendimentoAtivoId != null ? atendimentoAtivoId : atendimentoId;
+    }
+
+    public CartaoAtendimento comAguardandoHumanoDesde(Instant desde) {
+        return new CartaoAtendimento(atendimentoId, leadId, leadNome, leadFotoUrl, leadEmpresa, leadCodigo,
+                canalTipo, etapaId, etapaNome, etapaCor, status, atendenteId, atendenteNome, atendimentoAtivoId,
+                ultimaMensagemPreview, ultimaMensagemRemetenteTipo, ultimaMensagemEm, ultimaMensagemDoLeadEm,
+                naoLidas, emNegociacao, resultadoVenda, valorVenda, vendaRegistradaPorId, vendaRegistradaPorNome,
+                vendaRegistradaEm, origemResultadoVenda, convitePendente, marcadaNaoLida, fixadoEm, silenciado, desde);
     }
 }

@@ -13,7 +13,11 @@ import com.synapse.crm.atendimento.domain.atendimento.ResultadoVenda;
 import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
 
 /** Contrato discriminado da lista de Atendimentos. Nunca mistura os modelos de domínio. */
-public record InboxUnificada(List<Item> itens, String proximoCursor) {
+public record InboxUnificada(
+        List<Item> itens,
+        String proximoCursor,
+        // So vai no JSON (como true) com a chave da fila "aguardando humano" ligada: e assim que a tela sabe dela.
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean filaAguardandoHumano) {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Item(
             Tipo tipo,
@@ -54,7 +58,8 @@ public record InboxUnificada(List<Item> itens, String proximoCursor) {
             Boolean marcadaNaoLida,
             Boolean fixado,
             Instant fixadoEm,
-            Boolean silenciado) {
+            Boolean silenciado,
+            Instant aguardandoHumanoDesde) {
 
         /** Conversas internas e leads operacionais vêm antes dos leads sem atendimento aberto. */
         int grupoDeOrdenacao() {
@@ -100,7 +105,8 @@ public record InboxUnificada(List<Item> itens, String proximoCursor) {
                     cartao.marcadaNaoLida(),
                     cartao.fixado(),
                     cartao.fixadoEm(),
-                    cartao.silenciado());
+                    cartao.silenciado(),
+                    cartao.aguardandoHumanoDesde());
         }
 
         public static Item equipe(
@@ -138,6 +144,7 @@ public record InboxUnificada(List<Item> itens, String proximoCursor) {
                     null,
                     participantes,
                     tipoConversa,
+                    null,
                     null,
                     null,
                     null,
