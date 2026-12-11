@@ -54,6 +54,11 @@ public record InboxUnificada(
             String vendaRegistradaPorNome,
             Instant vendaRegistradaEm,
             OrigemResultadoVenda origemResultadoVenda,
+            // E244: marcas pessoais do usuario autenticado; nulas no chat interno.
+            Boolean marcadaNaoLida,
+            Boolean fixado,
+            Instant fixadoEm,
+            Boolean silenciado,
             Instant aguardandoHumanoDesde) {
 
         /** Conversas internas e leads operacionais vêm antes dos leads sem atendimento aberto. */
@@ -97,6 +102,10 @@ public record InboxUnificada(
                     cartao.vendaRegistradaPorNome(),
                     cartao.vendaRegistradaEm(),
                     cartao.origemResultadoVenda(),
+                    cartao.marcadaNaoLida(),
+                    cartao.fixado(),
+                    cartao.fixadoEm(),
+                    cartao.silenciado(),
                     cartao.aguardandoHumanoDesde());
         }
 
@@ -135,6 +144,10 @@ public record InboxUnificada(
                     null,
                     participantes,
                     tipoConversa,
+                    null,
+                    null,
+                    null,
+                    null,
                     null,
                     null,
                     null,

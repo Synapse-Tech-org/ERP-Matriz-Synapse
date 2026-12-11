@@ -88,6 +88,19 @@ export function marcarAtendimentoComoLido(atendimentoId: string): Promise<void> 
   });
 }
 
+/** E244: marcas pessoais do card. PUT liga, DELETE desliga; o DELETE de `nao-lida` é a leitura completa. */
+export type MarcaDoCartao = "nao-lida" | "fixado" | "silenciado";
+
+export function definirMarcaDoCartao(atendimentoId: string, marca: MarcaDoCartao, ligada: boolean): Promise<void> {
+  return apiFetch<void>(`/api/v1/atendimentos/${atendimentoId}/${marca}`, {
+    method: ligada ? "PUT" : "DELETE",
+  });
+}
+
+export function listarAtendimentosSilenciados(signal?: AbortSignal): Promise<string[]> {
+  return apiFetch<string[]>("/api/v1/atendimentos/silenciados", signal ? { signal } : {});
+}
+
 export function definirReacao(
   atendimentoId: string,
   mensagemId: string,

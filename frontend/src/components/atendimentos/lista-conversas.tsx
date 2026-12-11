@@ -29,7 +29,8 @@ import {
   useContagemDeAtendimentos,
 } from "@/lib/atendimento/use-atendimentos";
 import { useQuantidadeAtendimentosFinalizaveis } from "@/lib/atendimento/use-transferir-finalizar";
-import type { ItemInbox, VisaoAtendimento } from "@/lib/atendimento/types";
+import type { AtendimentoResumo, ItemInbox, VisaoAtendimento } from "@/lib/atendimento/types";
+import { fixadosPrimeiro } from "@/lib/atendimento/marcas-do-cartao";
 import {
   ABAS_ATENDENTE,
   ABAS_GESTAO,
@@ -44,6 +45,7 @@ import { cn } from "@/lib/utils";
 import type { ChatContato } from "@/lib/chat-interno/types";
 
 import { CartaoConversa } from "./cartao-conversa";
+import { ProvedorDeAcoesDoCartao } from "./menu-do-cartao";
 import { JanelaFinalizacaoEmMassa } from "./finalizacao-em-massa/janela-finalizacao-em-massa";
 import { DialogoSelecionarPessoa } from "@/components/chat-interno/dialogo-selecionar-pessoa";
 import { DialogoCriarGrupo } from "@/components/chat-interno/dialogo-criar-grupo";
@@ -80,6 +82,10 @@ type Props = {
   onFiltroOperacionalAlterado?: (filtro: FiltroOperacional | null, nome?: string) => void;
   onVoltarPainel?: () => void;
   onAbrirFilaOperacional?: (id: string) => void;
+  /** E244: "Transferir" do menu do card — a página abre a conversa e o painel de transferência. */
+  onPedirTransferencia?: (atendimentoId: string) => void;
+  /** E244: "Finalizar" do menu do card — o mesmo pós-finalização do cabeçalho. */
+  onAtendimentoFinalizado?: (resumo: AtendimentoResumo) => void;
 };
 
 type VisaoDeAba = Exclude<VisaoAtendimento, "FINALIZADOS">;
@@ -226,6 +232,8 @@ function ListaConversasBase({
   operacional,
   abaInterna,
   consultaInterna,
+  onPedirTransferencia,
+  onAtendimentoFinalizado,
 }: PropsDaLista & { consultaInterna?: ConsultaInterna }) {
   const catalogo = useTextos();
   const abrirLigacao = useAberturaDeLigacao();
@@ -425,7 +433,8 @@ function ListaConversasBase({
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLocaleLowerCase("pt-BR");
-    return cartoes.filter((cartao) => {
+    // E244: o servidor já manda os fixados primeiro; reordenar aqui só cobre o otimista de fixar/desafixar.
+    return (layoutV2 ? fixadosPrimeiro(cartoes) : cartoes).filter((cartao) => {
       const correspondeABusca =
         !termo ||
         [cartao.tipo === "EQUIPE_INTERNA" ? cartao.nome : cartao.leadNome,
@@ -441,7 +450,7 @@ function ListaConversasBase({
           || cartao.atendenteId === filtroAtendenteDaConsulta)
       );
     });
-  }, [busca, cartoes, filtroAtendenteDaConsulta, filtroEtapa]);
+  }, [busca, cartoes, filtroAtendenteDaConsulta, filtroEtapa, layoutV2]);
   const indicePrimeiroFinalizado = visao === "TODOS"
     ? filtrados.findIndex(
         (cartao) =>
@@ -585,7 +594,7 @@ function ListaConversasBase({
   );
   const erroInternos = (mostrandoInternos || operacional?.mostrarInternos) && consultaInterna?.isError;
 
-  return (
+  const lista = (
     <div data-slot="lista-conversas" className={cn("flex h-full min-h-0 flex-col overflow-hidden border-r border-border bg-background", painelOperacionalPermitido && "bg-card", className)}>
       <div data-slot="lista-conversas-cabecalho" className="px-4 pt-4">
         <div data-slot="lista-conversas-titulo" ref={tituloRef} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -861,4 +870,10 @@ function ListaConversasBase({
       />
     </div>
   );
+  // E244: o menu "⋮" e os indicadores existem só no layout V2; sem o provedor o card é o de antes.
+  return layoutV2 ? (
+    <ProvedorDeAcoesDoCartao onPedirTransferencia={onPedirTransferencia} onAtendimentoFinalizado={onAtendimentoFinalizado}>
+      {lista}
+    </ProvedorDeAcoesDoCartao>
+  ) : lista;
 }

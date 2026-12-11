@@ -113,6 +113,19 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
             """;
 
     /**
+     * E244: a leitura tambem apaga o ponto de "nao lida" que o proprio usuario pos no card, no mesmo alcance da
+     * leitura (todos os ciclos do lead que ele enxerga). Nao cria linha: sem marca, nao ha o que limpar.
+     */
+    private static final String SQL_LIMPAR_MARCA_DE_NAO_LIDA =
+            """
+            UPDATE atendimento_preferencia_usuario SET marcada_nao_lida = FALSE, atualizado_em = ?
+             WHERE usuario_id = ? AND marcada_nao_lida
+               AND atendimento_id IN (
+                     SELECT a.id FROM atendimento a
+                      WHERE a.lead_id = (SELECT origem.lead_id FROM atendimento origem WHERE origem.id = ?))
+            """;
+
+    /**
      * Atualiza a linha que quem pede ja enxerga. Nao usar {@code INSERT ON CONFLICT}: o Postgres
      * avalia a politica RLS na tupla proposta (dono novo, {@code EM_ATENDIMENTO}), e o atendente
      * que transfere para um colega deixa de passar no {@code USING} — 500 em vez de gravar.
@@ -290,6 +303,7 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
     public void marcarComoLido(UUID atendimentoId, UUID usuarioId, Instant quando) {
         TransacaoObrigatoria.exigir("marcarComoLido");
         chat.update(SQL_MARCAR_COMO_LIDO, usuarioId, Timestamp.from(quando), atendimentoId);
+        chat.update(SQL_LIMPAR_MARCA_DE_NAO_LIDA, Timestamp.from(quando), usuarioId, atendimentoId);
     }
 
     @Override

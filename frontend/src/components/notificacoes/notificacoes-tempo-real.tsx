@@ -11,6 +11,8 @@ import {
 } from "@/lib/atendimento/atualizacao-do-painel";
 import { useConexaoTempoReal } from "@/lib/atendimento/tempo-real";
 import { ehAvisoPainelOperacional } from "@/lib/atendimento/aviso-painel-operacional";
+import { ehAvisoDePreferenciaDoAtendimento } from "@/lib/atendimento/aviso-de-preferencia-do-atendimento";
+import { CHAVE_SILENCIADOS, useAtendimentosSilenciados } from "@/lib/atendimento/marcas-do-cartao";
 import { ehAvisoDeFotoDoLead, invalidarFotosDeLeads } from "@/lib/atendimento/aviso-de-foto-do-lead";
 import { ehAvisoDeCancelamentos } from "@/lib/cancelamentos/aviso";
 import {
@@ -62,6 +64,7 @@ export function NotificacoesTempoReal() {
   const { chatInternoHabilitado } = usePreferenciaChatInternoDeNotificacao();
   const { duracaoSegundos } = usePreferenciaDuracaoDeNotificacao();
   const { posicao } = usePreferenciaPosicaoDeNotificacao();
+  const atendimentosSilenciados = useAtendimentosSilenciados();
   const [avisos, setAvisos] = useState<NotificacaoTempoReal[]>([]);
   const [avisosDeFinalizacao, setAvisosDeFinalizacao] = useState<AvisoDeFinalizacaoEmMassa[]>([]);
   const finalizacoesJaAvisadas = useRef(new Set<string>());
@@ -85,6 +88,12 @@ export function NotificacoesTempoReal() {
     if (ehAvisoPainelOperacional(bruto)) {
       atualizarPainelDeAtendimentos(cache, { chave: bruto.eventoId });
       return; // Sem toast, som ou alteração da própria presença.
+    }
+    if (ehAvisoDePreferenciaDoAtendimento(bruto)) {
+      // E244: marca pessoal mudada em outra aba/aparelho. A lista relê (e os silenciados com ela); sem som nem toast.
+      atualizarPainelDeAtendimentos(cache, { chave: bruto.eventoId });
+      void cache.invalidateQueries({ queryKey: CHAVE_SILENCIADOS });
+      return;
     }
     if (ehAvisoDeFinalizacaoEmMassa(bruto)) {
       // O servidor reenvia o aviso se a primeira entrega falhar (at-least-once); o `eventoId` e o mesmo, entao um
@@ -132,6 +141,7 @@ export function NotificacoesTempoReal() {
       somHabilitado,
       visualHabilitado,
       chatInternoHabilitado,
+      atendimentosSilenciados,
     });
     if (!decisao) return;
     if (decisao.atualizarAtendimentos) {
@@ -165,7 +175,7 @@ export function NotificacoesTempoReal() {
         ...atuais.filter((atual) => chaveTecnicaDaNotificacao(atual) !== decisao.chave),
       ].slice(0, MAXIMO_DE_AVISOS_VISUAIS));
     }
-  }, [acessoChatInterno, acessoClientes, cache, chatInternoHabilitado, pathname, somHabilitado, textos, textosAtendimentos.tempoReal, usuarioId, visualHabilitado]);
+  }, [acessoChatInterno, acessoClientes, atendimentosSilenciados, cache, chatInternoHabilitado, pathname, somHabilitado, textos, textosAtendimentos.tempoReal, usuarioId, visualHabilitado]);
 
   const { ciclo } = useConexaoTempoReal(() => accessToken, undefined, aoReceber);
 

@@ -39,6 +39,11 @@ export interface ConversaOperacional {
   canalTipo?: string | null;
   /** Campo aditivo; ausente em respostas antigas equivale a não mostrar a marca. */
   convitePendente?: boolean;
+  /** E244: marcas pessoais do usuário autenticado (aditivas, como `convitePendente`). */
+  marcadaNaoLida?: boolean;
+  fixado?: boolean;
+  fixadoEm?: string | null;
+  silenciado?: boolean;
   /** Desde quando espera na fila "aguardando humano"; ausente fora dela ou com a chave desligada. */
   aguardandoHumanoDesde?: string | null;
 }

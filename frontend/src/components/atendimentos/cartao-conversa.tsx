@@ -8,8 +8,11 @@ import { AvatarDoGrupo } from "@/components/chat-interno/avatar-do-grupo";
 import type { ItemInbox } from "@/lib/atendimento/types";
 import { atendenteEstaAtrasado } from "@/lib/atendimento/atraso-do-atendente";
 import { useTextos } from "@/lib/config/textos-provider";
+import { alvoDoCartao } from "@/lib/atendimento/marcas-do-cartao";
 import { cn } from "@/lib/utils";
 import { SeloAguardandoHumano } from "./selo-aguardando-humano";
+
+import { IndicadoresDoCartao, MenuDoCartao, PontoDeNaoLida, useAcoesDoCartao } from "./menu-do-cartao";
 
 type Props = {
   cartao: ItemInbox;
@@ -27,6 +30,8 @@ export function CartaoConversa({
 }: Props) {
   const catalogo = useTextos();
   const textos = catalogo.atendimentos;
+  // E244: só a lista V2 fornece as ações; sem elas o card é exatamente o de antes.
+  const acoes = useAcoesDoCartao();
   if (cartao.tipo === "EQUIPE_INTERNA") {
     const hora = formatarHoraDaLista(
       cartao.ultimaMensagemEm,
@@ -87,8 +92,11 @@ export function CartaoConversa({
     cartao.status,
     agora,
   );
+  const fixado = cartao.fixado === true;
+  const silenciado = cartao.silenciado === true;
+  const pontoDeNaoLida = acoes != null && cartao.marcadaNaoLida === true && cartao.naoLidas === 0 && !selecionado;
 
-  return (
+  const botao = (
     <button
       data-slot="cartao-conversa"
       type="button"
@@ -131,9 +139,11 @@ export function CartaoConversa({
             {cartao.leadNome}
           </p>
           <span className="flex shrink-0 items-center gap-1.5">
+            {acoes && <IndicadoresDoCartao fixado={fixado} silenciado={silenciado} />}
             {hora && (
               <time className="text-[0.7rem] text-muted-foreground">{hora}</time>
             )}
+            {pontoDeNaoLida && <PontoDeNaoLida />}
             {cartao.naoLidas > 0 && (
               <Badge
                 className="h-5 min-w-5 justify-center rounded-full px-1 text-[0.625rem]"
@@ -169,7 +179,7 @@ export function CartaoConversa({
           </p>
         )}
 
-        <div className="mt-2 flex min-h-5 flex-wrap items-center gap-1.5">
+        <div className={cn("mt-2 flex min-h-5 flex-wrap items-center gap-1.5", acoes && "pr-7")}>
           {cartao.status === "EM_IA" && cartao.aguardandoHumanoDesde && (
             <SeloAguardandoHumano desde={cartao.aguardandoHumanoDesde} agora={agora} />
           )}
@@ -224,6 +234,28 @@ export function CartaoConversa({
         </div>
       </div>
     </button>
+  );
+  if (!acoes) return botao;
+  return (
+    <div data-slot="cartao-com-menu" className="relative">
+      {botao}
+      <MenuDoCartao
+        className="absolute right-3 bottom-3"
+        onAbrir={onAbrirAtendimento}
+        alvo={{
+          atendimentoId: alvoDoCartao(cartao),
+          leadNome: cartao.leadNome,
+          status: cartao.status,
+          naoLidas: cartao.naoLidas,
+          marcadaNaoLida: cartao.marcadaNaoLida === true,
+          fixado,
+          silenciado,
+          convitePendente: cartao.convitePendente === true,
+          emNegociacao: cartao.emNegociacao === true,
+          resultadoVenda: cartao.resultadoVenda ?? null,
+        }}
+      />
+    </div>
   );
 }
 

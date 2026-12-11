@@ -17,24 +17,33 @@ public record PainelOperacional(Instant atualizadoEm, Instant finalizadosInicio,
             long naoLidas, Instant atividadeEm, Instant esperaDesde, String etapaNome, String etapaCor,
             String situacao, String ultimaMensagemPreview, String ultimaMensagemTipo,
             Instant ultimaMensagemEm, boolean respondido, String canalTipo, boolean convitePendente,
+            // E244: marcas pessoais de quem pede.
+            boolean marcadaNaoLida, boolean fixado, Instant fixadoEm, boolean silenciado,
             @JsonInclude(JsonInclude.Include.NON_NULL) Instant aguardandoHumanoDesde) {
+
+        // `fixado` e componente (e nao metodo derivado) para sair no JSON da fila, como na inbox.
+        public Conversa {
+            fixado = fixadoEm != null;
+        }
 
         /** A linha como a consulta a monta, antes de saber da fila "aguardando humano". */
         public Conversa(UUID atendimentoId, UUID leadId, String leadNome, String leadFotoUrl, String leadEmpresa,
                 String status, UUID atendenteId, String atendenteNome, long naoLidas, Instant atividadeEm,
                 Instant esperaDesde, String etapaNome, String etapaCor, String situacao,
                 String ultimaMensagemPreview, String ultimaMensagemTipo, Instant ultimaMensagemEm,
-                boolean respondido, String canalTipo, boolean convitePendente) {
-            this(atendimentoId, leadId, leadNome, leadFotoUrl, leadEmpresa, status, atendenteId, atendenteNome,
-                    naoLidas, atividadeEm, esperaDesde, etapaNome, etapaCor, situacao, ultimaMensagemPreview,
-                    ultimaMensagemTipo, ultimaMensagemEm, respondido, canalTipo, convitePendente, null);
+                boolean respondido, String canalTipo, boolean convitePendente, boolean marcadaNaoLida,
+                boolean fixado, Instant fixadoEm, boolean silenciado) {
+            this(atendimentoId, leadId, leadNome, leadFotoUrl, leadEmpresa, status, atendenteId,
+                    atendenteNome, naoLidas, atividadeEm, esperaDesde, etapaNome, etapaCor, situacao,
+                    ultimaMensagemPreview, ultimaMensagemTipo, ultimaMensagemEm, respondido, canalTipo,
+                    convitePendente, marcadaNaoLida, fixado, fixadoEm, silenciado, null);
         }
 
         Conversa comAguardandoHumanoDesde(Instant desde) {
             return new Conversa(atendimentoId, leadId, leadNome, leadFotoUrl, leadEmpresa, status, atendenteId,
                     atendenteNome, naoLidas, atividadeEm, esperaDesde, etapaNome, etapaCor, situacao,
                     ultimaMensagemPreview, ultimaMensagemTipo, ultimaMensagemEm, respondido, canalTipo,
-                    convitePendente, desde);
+                    convitePendente, marcadaNaoLida, fixado, fixadoEm, silenciado, desde);
         }
     }
 

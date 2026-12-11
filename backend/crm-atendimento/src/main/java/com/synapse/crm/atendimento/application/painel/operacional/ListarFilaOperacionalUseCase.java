@@ -16,22 +16,28 @@ import org.springframework.transaction.annotation.Transactional;
 import com.synapse.crm.atendimento.application.filahumano.LeituraDaFilaAguardandoHumano;
 import com.synapse.crm.core.domain.lead.VisibilidadeLead;
 import com.synapse.crm.sharedkernel.identidade.UsuarioContext;
+import com.synapse.crm.sharedkernel.permissao.ConsultaDeFuncionalidades;
 
 @Service
 public class ListarFilaOperacionalUseCase {
+    /** Flag do layout V2 de Atendimentos: so com ela a fila prioriza os fixados (E244). */
+    static final String LAYOUT_V2 = "atendimentos_layout_v2";
+
     private final PainelOperacionalRepositorio repositorio;
     private final UsuarioContext usuarios;
     private final Clock relogio;
     private final ZoneId fuso;
+    private final ConsultaDeFuncionalidades funcionalidades;
     private final LeituraDaFilaAguardandoHumano filaDeEspera;
 
     public ListarFilaOperacionalUseCase(PainelOperacionalRepositorio repositorio, UsuarioContext usuarios,
-            Clock relogio, @Value("${synapse.tenant.timezone}") String fuso,
+            Clock relogio, @Value("${synapse.tenant.timezone}") String fuso, ConsultaDeFuncionalidades funcionalidades,
             LeituraDaFilaAguardandoHumano filaDeEspera) {
         this.repositorio = repositorio;
         this.usuarios = usuarios;
         this.relogio = relogio;
         this.fuso = ZoneId.of(fuso);
+        this.funcionalidades = funcionalidades;
         this.filaDeEspera = filaDeEspera;
     }
 
@@ -54,21 +60,30 @@ public class ListarFilaOperacionalUseCase {
                 throw new IllegalArgumentException("cursor inválido");
             }
         }
+        // E244: fixados primeiro so no layout V2; sem ele a fila e exatamente a de antes (mesma ordem e paginacao).
+        boolean fixadosPrimeiro = funcionalidades.habilitadas().contains(LAYOUT_V2);
         var linhas = repositorio.listar(VisibilidadeLead.de(usuario), usuario.id(), agora,
                 dia.atStartOfDay(fuso).toInstant(), dia.plusDays(1).atStartOfDay(fuso).toInstant(),
-                repositorio.limiteMinutos(), filtro, depois, id, tamanho + 1);
-        boolean mais = linhas.size() > tamanho;
-        var pagina = java.util.List.copyOf(linhas.subList(0, Math.min(tamanho, linhas.size())));
+                repositorio.limiteMinutos(), filtro, depois, id, tamanho + 1, fixadosPrimeiro);
+        // E244: os fixados (so na primeira pagina) vem antes e ficam fora do keyset; o tamanho e o cursor sao dos demais.
+        var fixados = fixadosPrimeiro ? linhas.stream().filter(PainelOperacional.Conversa::fixado).toList()
+                : java.util.List.<PainelOperacional.Conversa>of();
+        var normais = fixadosPrimeiro ? linhas.stream().filter(conversa -> !conversa.fixado()).toList() : linhas;
+        boolean mais = normais.size() > tamanho;
+        var normaisDaPagina = normais.subList(0, Math.min(tamanho, normais.size()));
+        var pagina = new java.util.ArrayList<>(fixados);
+        pagina.addAll(normaisDaPagina);
         String proximo = null;
         if (mais) {
-            var ultima = pagina.getLast();
+            var ultima = normaisDaPagina.getLast();
             proximo = Base64.getUrlEncoder().withoutPadding().encodeToString(
                     (ultima.atividadeEm() + "|" + ultima.atendimentoId()).getBytes(StandardCharsets.UTF_8));
         }
+        var itens = java.util.List.copyOf(pagina);
         if (!filaDeEspera.habilitada()) {
-            return new PainelOperacional.Pagina(pagina, proximo, null);
+            return new PainelOperacional.Pagina(itens, proximo, null);
         }
-        return new PainelOperacional.Pagina(marcarEspera(pagina), proximo, Boolean.TRUE);
+        return new PainelOperacional.Pagina(marcarEspera(itens), proximo, Boolean.TRUE);
     }
 
     private List<PainelOperacional.Conversa> marcarEspera(List<PainelOperacional.Conversa> conversas) {

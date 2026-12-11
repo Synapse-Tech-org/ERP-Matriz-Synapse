@@ -634,6 +634,10 @@ synapse:
       intervalo-ms: ${ATENDIMENTOS_FINALIZAR_INATIVOS_INTERVALO_MS:300000}
     historico:
       tamanho-pagina: ${HISTORICO_MENSAGENS_TAMANHO_PAGINA:50}
+    # E244: quantas conversas cada usuario pode fixar no topo da lista (como no WhatsApp). Sem variavel de ambiente
+    # nova: o padrao basta; um filho que precise de outro valor sobrescreve a propriedade.
+    fixados:
+      limite: 3
     particao:
       meses-a-frente: ${MENSAGEM_PARTICAO_MESES_A_FRENTE:3}
       # Quantos meses alem do corrente precisam existir para o boot passar.
