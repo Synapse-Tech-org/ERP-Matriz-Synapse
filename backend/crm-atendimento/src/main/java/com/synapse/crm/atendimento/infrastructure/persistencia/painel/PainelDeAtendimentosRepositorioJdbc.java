@@ -21,6 +21,7 @@ import com.synapse.crm.atendimento.application.painel.ListaDoPainel;
 import com.synapse.crm.atendimento.application.painel.PainelDeAtendimentosRepositorio;
 import com.synapse.crm.atendimento.application.painel.VisaoAtendimento;
 import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
+import com.synapse.crm.atendimento.infrastructure.persistencia.SqlDeRespostaDeAvaliacao;
 import com.synapse.crm.core.infrastructure.persistencia.TransacaoObrigatoria;
 import com.synapse.crm.sharedkernel.persistencia.Pools;
 
@@ -77,6 +78,11 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
                      WHERE nao_lida.atendimento_id = atendimento_do_lead.id
                        AND nao_lida.remetente_tipo = 'LEAD'
                        AND nao_lida.enviado_em > COALESCE(leitura_do_lead.lido_ate, 'epoch'::timestamptz)
+                       -- E245: a resposta da avaliacao fica no atendimento encerrado e nao e pendencia.
+                       AND NOT """
+                    + SqlDeRespostaDeAvaliacao.condicao("nao_lida", "atendimento_do_lead")
+                    + """
+
                 )), 0)
                   FROM atendimento atendimento_do_lead
                   LEFT JOIN atendimento_leitura leitura_do_lead

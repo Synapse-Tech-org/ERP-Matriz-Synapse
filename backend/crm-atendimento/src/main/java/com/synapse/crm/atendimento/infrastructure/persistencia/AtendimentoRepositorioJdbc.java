@@ -53,6 +53,9 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
             + " WHERE lead_id = ? AND status <> 'FINALIZADO'"
             + " ORDER BY iniciado_em DESC LIMIT 1";
 
+    private static final String SQL_MAIS_RECENTE_DO_LEAD = "SELECT " + COLUNAS + " FROM atendimento"
+            + " WHERE lead_id = ? ORDER BY iniciado_em DESC, id DESC LIMIT 1";
+
     private static final String SQL_IDS_INATIVOS =
             """
             SELECT a.id
@@ -207,6 +210,12 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
     public Optional<Atendimento> abertoDoLead(UUID leadId) {
         TransacaoObrigatoria.exigir("abertoDoLead");
         return primeiro(chat.query(SQL_ABERTO_DO_LEAD, MAPEADOR, leadId));
+    }
+
+    @Override
+    public Optional<Atendimento> maisRecenteDoLead(UUID leadId) {
+        TransacaoObrigatoria.exigir("maisRecenteDoLead");
+        return primeiro(chat.query(SQL_MAIS_RECENTE_DO_LEAD, MAPEADOR, leadId));
     }
 
     @Override

@@ -684,3 +684,75 @@ Com a chave desligada, `redirecionadoPorFerias` e `destinoEmFerias` são sempre 
   originalmente, mesmo que ela volte antes.
 - Um redirecionamento pedido sobre conversa **já em atendimento humano** e sem ninguém online devolve o mesmo
   `409`, mas o `/aguardar-atendente` responde `ATENDIMENTO_NAO_AGUARDA`: a conversa continua com quem está.
+
+## 13. E245 — resposta à avaliação não abre atendimento novo (11/12/2026)
+
+Chave `atendimento.resposta_avaliacao_no_finalizado` (`BOOLEAN`, valor inicial `"false"`, V142). Ligada na
+tela de Automação, em "Regras de comportamento". Desligada, o comportamento é o de antes.
+
+### Quando a regra vale
+
+Todas as condições:
+
+1. a chave está ligada;
+2. o lead não tem atendimento aberto;
+3. a mensagem recebida cita uma mensagem registrada com `origemTipo = "AVALIACAO"`;
+4. o atendimento da mensagem citada está `FINALIZADO` e é o mais recente do lead;
+5. a mensagem citada foi enviada há no máximo 24 horas;
+6. o texto recebido é uma das opções do convite, ignorando acento, caixa e espaços das pontas.
+
+Convite sem `opcoes` não entra na regra. Texto livre citando o convite abre atendimento, como antes.
+
+### O que muda quando vale
+
+A mensagem é gravada no atendimento avaliado, que continua `FINALIZADO`. O CRM não abre atendimento, não
+muda o status nem o responsável do lead, não notifica e não conta como não lida. A janela de 24 horas do
+WhatsApp é renovada. O evento canônico é `MENSAGEM_RECEBIDA`, nunca `ATENDIMENTO_INICIADO`.
+`POST /internal/v1/atendimentos/{id}/avaliacao` segue funcionando no atendimento finalizado.
+
+### Campo novo (aditivo)
+
+`GET /internal/v1/mensagens-recebidas/atendimento` e `GET /internal/v1/leads/{leadId}/atendimento-ativo`
+passam a devolver `respostaDeAvaliacao` (sempre presente; em `atendimento-ativo` é sempre `false`).
+
+```json
+{
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "leadId": "2c9a41e7-6d0b-4b52-8d0e-3f1a7c5b9e10",
+  "status": "FINALIZADO",
+  "ativo": false,
+  "respostaDeAvaliacao": true
+}
+```
+
+### Como registrar o convite
+
+Nada mudou no contrato de `mensagens-enviadas`: ele já aceita `opcoes`, `tipo` e `origemTipo`. `opcoes` é um
+**texto** com um JSON dentro; cada item pode ser `{"id","titulo"}` ou o próprio rótulo.
+
+`POST /internal/v1/atendimentos/{id}/mensagens-enviadas`
+
+```json
+{
+  "wamid": "<id da mensagem devolvido pelo provedor no envio>",
+  "tipo": "BOTOES",
+  "conteudo": "Como foi seu atendimento? Toque em uma opção",
+  "opcoes": "[{\"id\":\"avaliacao:ruim\",\"titulo\":\"Ruim\"},{\"id\":\"avaliacao:bom\",\"titulo\":\"Bom\"},{\"id\":\"avaliacao:otimo\",\"titulo\":\"Ótimo\"}]",
+  "origemTipo": "AVALIACAO"
+}
+```
+
+- `titulo` tem que ser o mesmo rótulo que o cliente vê no botão: é com ele que o toque é comparado.
+- Na Z-API, `wamid` é o `messageId` devolvido no envio, o mesmo que volta em `referenceMessageId` no toque.
+- `chaveDeEnvio` continua opcional: envie só se o convite foi reservado antes do envio.
+- Na Z-API e na Evolution, o CRM resolve a citação do convite pelo `wamid` registrado; só para convite de
+  avaliação com opções e com a chave ligada.
+
+### O que o n8n precisa fazer antes de ligar a chave
+
+1. Registrar o convite como no exemplo acima. Hoje ele chega sem `origemTipo` e sem `opcoes`, e o CRM não
+   adivinha o convite pelo texto.
+2. No fluxo de avaliação, continuar lendo a resposta e gravando a nota no atendimento finalizado. Não haverá
+   mais o atendimento `EM_IA` extra: o passo que o finalizava precisa aceitar que não existe atendimento
+   aberto (não chamar a finalização, ou tratar o `409` como sucesso).
+3. No fluxo de conversa, ignorar a mensagem quando `respostaDeAvaliacao = true` (ou `status = "FINALIZADO"`).

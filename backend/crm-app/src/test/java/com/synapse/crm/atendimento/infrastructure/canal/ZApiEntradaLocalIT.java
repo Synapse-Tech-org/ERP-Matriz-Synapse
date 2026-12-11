@@ -2,7 +2,9 @@ package com.synapse.crm.atendimento.infrastructure.canal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -53,6 +55,7 @@ import com.synapse.crm.app.seguranca.ApoioAutenticacao;
 import com.synapse.crm.atendimento.application.WebhookEntrada;
 import com.synapse.crm.atendimento.application.referencia.CorrelacionarMensagemDoCanalUseCase;
 import com.synapse.crm.atendimento.application.referencia.CorrelacionarMensagemDoCanalUseCase.Vinculo;
+import com.synapse.crm.atendimento.application.respostaavaliacao.ConviteDeAvaliacaoRepositorio;
 import com.synapse.crm.atendimento.domain.canal.CanalGateway;
 import com.synapse.crm.atendimento.domain.canal.IdentidadeDeMensagemDoCanal;
 import com.synapse.crm.atendimento.domain.canal.ResultadoDeEnvio;
@@ -71,7 +74,7 @@ import com.synapse.crm.sharedkernel.persistencia.Pools;
 @ActiveProfiles("dev")
 @Import(ZApiEntradaLocalIT.ConfiguracaoLocal.class)
 @RecordApplicationEvents
-@TestPropertySource(properties = {"synapse.canal.whatsapp.provedor=z-api", "synapse.canal.whatsapp.numero-principal=ZAPI-LOCAL-A", "synapse.canal.z-api.habilitado=false"})
+@TestPropertySource(properties = {"synapse.canal.whatsapp.provedor=z-api", "synapse.canal.whatsapp.numero-principal=ZAPI-LOCAL-A", "synapse.canal.z-api.habilitado=false", "synapse.seguranca.token-interno=token-zapi-local"})
 class ZApiEntradaLocalIT extends PostgresIT {
     private static final String INSTANCIA = "ZAPI-LOCAL-A";
     private static final String PREFIXO = "ZAPI-ENTRADA-";
@@ -121,6 +124,7 @@ class ZApiEntradaLocalIT extends PostgresIT {
     @Autowired ZApiWebhookTradutor tradutor;
     @Autowired Simulador simulador;
     @Autowired ArmazenamentoDeMidia armazenamento;
+    @Autowired ConviteDeAvaliacaoRepositorio convites;
     @Autowired ApplicationEvents eventos;
     @Autowired @Qualifier(Pools.CHAT_TRANSACTION_MANAGER) PlatformTransactionManager gerente;
     UUID lead;
@@ -304,6 +308,55 @@ class ZApiEntradaLocalIT extends PostgresIT {
         var chave = new IdentidadeDeMensagemDoCanal("z-api", INSTANCIA, "WHATSAPP", "caso-" + mensagem);
         vincular(chave, mensagem); observar(chave, anterior); observar(chave, novo);
         assertThat(estado(mensagem)).isEqualTo((novo.ehPosteriorA(anterior) ? novo : anterior).name());
+    }
+
+    /**
+     * E245: o convite de avaliacao entra pelo registro da Automacao, que grava o id externo mas nao a correlacao de
+     * canal. Sem resolver a citacao por esse id, o toque no botao abriria um atendimento novo na Z-API.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void toqueNoBotaoDoConviteDeAvaliacao(boolean chaveLigada) throws Exception {
+        String convite = PREFIXO + "convite-" + lead;
+        HttpHeaders interno = new HttpHeaders();
+        interno.set("X-Synapse-Token", "token-zapi-local");
+        interno.setContentType(MediaType.APPLICATION_JSON);
+        var registrado = http.postForEntity("/internal/v1/atendimentos/" + atendimento + "/mensagens-enviadas",
+                new HttpEntity<>(Map.of("wamid", convite, "tipo", "BOTOES", "conteudo", "Como foi seu atendimento?",
+                        "opcoes", "[{\"id\":\"avaliacao:otimo\",\"titulo\":\"Otimo\"}]", "origemTipo", "AVALIACAO"), interno),
+                String.class);
+        assertThat(registrado.getStatusCode()).as(registrado.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(http.postForEntity("/api/v1/atendimentos/" + atendimento + "/finalizar", new HttpEntity<>(headers), String.class)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        ligarRespostaDeAvaliacao(chaveLigada);
+        try {
+            ObjectNode toque = fixture("received.json");
+            toque.remove("text");
+            toque.put("messageId", "toque-" + lead).put("referenceMessageId", convite);
+            toque.putObject("buttonsResponseMessage").put("buttonId", "avaliacao:otimo").put("message", "Otimo");
+            assertThat(injetar(toque.toString())).isTrue();
+
+            processador.processarPendentes();
+
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM atendimento WHERE lead_id=?", Integer.class, lead))
+                    .isEqualTo(chaveLigada ? 1 : 2);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM mensagem WHERE atendimento_id=? AND remetente_tipo='LEAD' AND conteudo='Otimo'",
+                    Integer.class, atendimento)).isEqualTo(chaveLigada ? 1 : 0);
+            // Desligada, nada muda: a citacao continua sem ser resolvida nesse caminho, como hoje.
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM mensagem_referencia WHERE origem_atendimento_id=?", Integer.class,
+                    atendimento)).isEqualTo(chaveLigada ? 1 : 0);
+        } finally {
+            ligarRespostaDeAvaliacao(false);
+        }
+    }
+
+    /** A chave fica em memoria por {@code synapse.permissoes.revalidacao}: espera a leitura nova. */
+    private void ligarRespostaDeAvaliacao(boolean valor) {
+        jdbc.update("UPDATE configuracao_automacao SET valor=? WHERE chave='atendimento.resposta_avaliacao_no_finalizado'",
+                Boolean.toString(valor));
+        var transacao = new TransactionTemplate(gerente);
+        await().atMost(Duration.ofSeconds(5))
+                .until(() -> Boolean.valueOf(valor).equals(transacao.execute(s -> convites.habilitada())));
     }
 
     private void vincular(IdentidadeDeMensagemDoCanal chave, UUID mensagem) {

@@ -48,6 +48,8 @@ class AtendimentoDaAutomacaoInternalController {
             description = "Devolve o atendimento em que o CRM registrou a mensagem recebida do cliente com este id do provedor. "
                     + "É a âncora da resposta ao evento: nunca devolve atendimento de outro lead nem id antigo. "
                     + "Se o atendimento já foi finalizado, ativo=false e a Automação não deve responder nele. "
+                    + "respostaDeAvaliacao=true indica a resposta ao convite de avaliação, gravada no atendimento "
+                    + "avaliado (FINALIZADO): não é conversa nova. "
                     + "404 com Retry-After enquanto o CRM ainda não processou a entrada; consulte de novo um número LIMITADO de vezes.",
             responses = {
                 @ApiResponse(responseCode = "200", description = "Mensagem registrada; atendimento resolvido."),
@@ -124,10 +126,15 @@ class AtendimentoDaAutomacaoInternalController {
         return problema;
     }
 
-    record AtendimentoResolvido(UUID atendimentoId, UUID leadId, String status, boolean ativo) {
+    record AtendimentoResolvido(
+            UUID atendimentoId, UUID leadId, String status, boolean ativo, boolean respostaDeAvaliacao) {
         static AtendimentoResolvido de(Vinculo vinculo) {
             return new AtendimentoResolvido(
-                    vinculo.atendimentoId(), vinculo.leadId(), vinculo.status().name(), vinculo.status().estaAberto());
+                    vinculo.atendimentoId(),
+                    vinculo.leadId(),
+                    vinculo.status().name(),
+                    vinculo.status().estaAberto(),
+                    vinculo.respostaDeAvaliacao());
         }
     }
 

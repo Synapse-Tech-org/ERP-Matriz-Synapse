@@ -19,6 +19,7 @@ import com.synapse.crm.atendimento.application.painel.operacional.FiltroOperacio
 import com.synapse.crm.atendimento.application.painel.operacional.PainelOperacional;
 import com.synapse.crm.atendimento.application.painel.operacional.PainelOperacionalRepositorio;
 import com.synapse.crm.atendimento.domain.mensagem.CitacaoDeMensagem;
+import com.synapse.crm.atendimento.infrastructure.persistencia.SqlDeRespostaDeAvaliacao;
 import com.synapse.crm.core.domain.lead.VisibilidadeLead;
 import com.synapse.crm.core.infrastructure.persistencia.TransacaoObrigatoria;
 import com.synapse.crm.sharedkernel.persistencia.Pools;
@@ -86,6 +87,11 @@ class PainelOperacionalRepositorioJdbc implements PainelOperacionalRepositorio, 
                                             THEN b.atendente_id ELSE :usuario END
             JOIN mensagem m ON m.atendimento_id = ciclo.id AND m.remetente_tipo = 'LEAD'
               AND m.enviado_em > COALESCE(leitura.lido_ate, 'epoch'::timestamptz)
+              -- E245: a resposta da avaliacao fica no atendimento encerrado e nao e pendencia.
+              AND NOT """
+            + SqlDeRespostaDeAvaliacao.condicao("m", "ciclo")
+            + """
+
            GROUP BY b.lead_id
         ), mensagens_do_ciclo AS MATERIALIZED (
           SELECT m.id, m.atendimento_id, m.enviado_em, m.remetente_tipo, m.status_entrega

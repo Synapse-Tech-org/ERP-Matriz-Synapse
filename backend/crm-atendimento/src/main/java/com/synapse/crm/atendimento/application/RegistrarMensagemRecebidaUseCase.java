@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.synapse.crm.atendimento.application.participacao.ParticipacaoAtendimentoRepositorio;
 import com.synapse.crm.atendimento.application.referencia.MensagemReferenciaRepositorio;
 import com.synapse.crm.atendimento.application.referencia.MontadorDeReferenciaDeMensagem;
+import com.synapse.crm.atendimento.application.respostaavaliacao.DetectorDeRespostaDeAvaliacao;
 import com.synapse.crm.atendimento.domain.atendimento.Atendimento;
 import com.synapse.crm.atendimento.domain.evento.EventoCanonicoDeAtendimento;
 import com.synapse.crm.atendimento.domain.evento.EventoDeAtendimento;
@@ -36,9 +39,14 @@ import com.synapse.crm.sharedkernel.persistencia.Pools;
  * <p>Dentro da transacao acontece o minimo: abrir o atendimento se nao houver, gravar a mensagem,
  * somar contadores. Timeline e auditoria sao {@code AFTER_COMMIT}. Nada aqui pode falhar ou demorar
  * por causa de terceiro.
+ *
+ * <p>Unica excecao a "abrir se nao houver": a resposta ao convite de avaliacao (E245), que pertence
+ * ao atendimento ja encerrado. Quem decide e o {@link DetectorDeRespostaDeAvaliacao}.
  */
 @Service
 public class RegistrarMensagemRecebidaUseCase {
+
+    private static final Logger LOG = LoggerFactory.getLogger(RegistrarMensagemRecebidaUseCase.class);
 
     private final AtendimentoRepositorio atendimentos;
     private final MensagemRepositorio mensagens;
@@ -47,6 +55,7 @@ public class RegistrarMensagemRecebidaUseCase {
     private final Clock relogio;
     private final MensagemReferenciaRepositorio referencias;
     private final ParticipacaoAtendimentoRepositorio participacoes;
+    private final DetectorDeRespostaDeAvaliacao avaliacoes;
 
     public RegistrarMensagemRecebidaUseCase(
             AtendimentoRepositorio atendimentos,
@@ -55,7 +64,8 @@ public class RegistrarMensagemRecebidaUseCase {
             ApplicationEventPublisher eventos,
             Clock relogio,
             MensagemReferenciaRepositorio referencias,
-            ParticipacaoAtendimentoRepositorio participacoes) {
+            ParticipacaoAtendimentoRepositorio participacoes,
+            DetectorDeRespostaDeAvaliacao avaliacoes) {
         this.atendimentos = atendimentos;
         this.mensagens = mensagens;
         this.leads = leads;
@@ -63,6 +73,7 @@ public class RegistrarMensagemRecebidaUseCase {
         this.relogio = relogio;
         this.referencias = referencias;
         this.participacoes = participacoes;
+        this.avaliacoes = avaliacoes;
     }
 
     /**
@@ -82,8 +93,17 @@ public class RegistrarMensagemRecebidaUseCase {
         // mensagem do cliente viraria um atendimento novo e a metrica de atendimentos
         // por lead (RF-CRM-71) mediria mensagens, nao conversas.
         Atendimento aberto = atendimentos.abertoDoLead(entrada.leadId()).orElse(null);
-        boolean abriu = aberto == null;
-        if (abriu) {
+        // Resposta ao convite de avaliacao fica no atendimento avaliado, que continua FINALIZADO:
+        // nao abre outro, nao muda o status do lead e nao mexe no responsavel.
+        Atendimento avaliado = aberto == null
+                ? avaliacoes
+                        .atendimentoAvaliado(entrada.leadId(), entrada.conteudo(), entrada.referencia(), agora)
+                        .orElse(null)
+                : null;
+        boolean abriu = aberto == null && avaliado == null;
+        if (avaliado != null) {
+            aberto = avaliado;
+        } else if (abriu) {
             aberto = atendimentos.salvar(Atendimento.abrirComIa(
                     UUID.randomUUID(),
                     entrada.leadId(),
@@ -104,6 +124,10 @@ public class RegistrarMensagemRecebidaUseCase {
 
         if (entrada.referencia() != null) {
             referencias.gravar(gravada.id(), gravada.enviadoEm(), entrada.referencia());
+        }
+        if (avaliado != null) {
+            // Sem conteudo nem telefone no log: so os ids para achar o caso.
+            LOG.info("[RESPOSTA_AVALIACAO_NO_FINALIZADO] atendimentoId={} mensagemId={}", aberto.id(), gravada.id());
         }
 
         // A divida da E03b, paga na MESMA transacao e na MESMA conexao: enquanto
@@ -143,7 +167,9 @@ public class RegistrarMensagemRecebidaUseCase {
                 MontadorDeReferenciaDeMensagem.citacaoDe(entrada.referencia()),
                 null,
                 leads.nomeParaTempoReal(entrada.leadId()).orElse(""),
-                destinatariosDoAtendimento(aberto)));
+                // Atendimento encerrado nao esta em lista de ativos: a tela aberta recebe pelo canal
+                // do atendimento, e ninguem ganha notificacao de mensagem nova.
+                avaliado != null ? java.util.List.of() : destinatariosDoAtendimento(aberto)));
 
         return new Resultado(aberto, gravada, abriu);
     }

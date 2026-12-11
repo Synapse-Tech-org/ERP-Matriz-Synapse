@@ -146,6 +146,7 @@ class RecebimentoDeMidiaUzapiPontaAPontaTest {
                 mock(com.synapse.crm.atendimento.application.reacao.RegistrarReacaoDoClienteUseCase.class),
                 mock(MensagemIdExternoRepositorio.class),
                 mock(OrigemDeMensagemRepositorio.class),
+                mock(com.synapse.crm.atendimento.application.respostaavaliacao.DetectorDeRespostaDeAvaliacao.class),
                 mock(AtendimentoRepositorio.class),
                 configuracaoDoReset,
                 configuracaoDoResetGeral,
