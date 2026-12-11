@@ -93,12 +93,13 @@ public class AguardarAtendenteDaAutomacaoUseCase {
         if (entrada.primeiraVez()) {
             LogDaFila.entrou(atendimentoId, setorId);
         }
-        return AguardarAtendenteResposta.aguardando(atendimentoId, entrada);
+        return AguardarAtendenteResposta.aguardando(atendimentoId, entrada, distribuicao.dentroDoExpediente());
     }
 
     /** Quem ja esperava e achou destino aqui sai como DISTRIBUIDO, nao como "mudou": a fila foi quem entregou. */
     private AguardarAtendenteResposta transferirAgora(UUID atendimentoId, UUID atendenteId, Instant agora) {
         fila.encerrarAtivoDoAtendimento(atendimentoId, MotivoSaidaDaFila.DISTRIBUIDO, atendenteId, agora);
-        return AguardarAtendenteResposta.transferido(transferir.executarPelaAutomacao(atendimentoId, atendenteId));
+        return AguardarAtendenteResposta.transferido(
+                transferir.executarPelaAutomacao(atendimentoId, atendenteId), distribuicao.dentroDoExpediente());
     }
 }

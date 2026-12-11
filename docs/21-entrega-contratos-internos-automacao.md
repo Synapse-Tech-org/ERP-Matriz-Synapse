@@ -474,7 +474,7 @@ Chave `ia.distribuicao.fila_aguardando_humano` (`BOOLEAN`, valor inicial `"false
 nenhuma instância.**
 
 **`POST /internal/v1/atendimentos/{id}/transferir-proximo-humano` não muda**, com a chave desligada ou ligada:
-mesmos `200`, `409` e `422`, sem `202` e sem campo novo. Quem enfileira é um endpoint separado.
+mesmos `200`, `409` e `422`, sem `202`. Quem enfileira é um endpoint separado. (O E242 acrescentou campos ao `200`: seção 12.)
 
 ### Quando chamar
 
@@ -588,3 +588,99 @@ Checklist do n8n **antes** de ligar a chave:
 - [ ] Remover o lembrete provisório e o plantão criados para o `409` de ninguém online.
 - [ ] Rever o fluxo de `ia.distribuicao.fora_expediente`.
 - [ ] Manter a cirurgia pelo `/transferir` com `atendenteId`, sem mudança.
+
+## 12. E242 — férias com substituto e expediente na resposta (10/12/2026)
+
+Chave `ia.distribuicao.ferias_substituicao` (`BOOLEAN`, valor inicial `"false"`, V140). Configuração pelo
+operador em `docs/79-ferias-e-substituto.md`.
+
+### Campos novos (aditivos)
+
+Nas respostas de sucesso de `/transferir`, `/transferir-proximo-humano` e `/aguardar-atendente`. Nada foi
+removido nem renomeado; `/modo-ia` não mudou.
+
+| Campo | Quando vem | Significado |
+|---|---|---|
+| `dentroDoExpediente` | sempre, com a chave ligada ou desligada | o expediente da instância (`alerta.horario_cliente.*`) estava aberto quando o comando foi atendido. Não considera feriado: o CRM não tem cadastro de feriados |
+| `redirecionadoPorFerias` | sempre | `true` quando o destino pedido estava de férias e outra pessoa recebeu |
+| `destinoOriginalId` | só com `redirecionadoPorFerias = true` | quem foi pedido no `/transferir` |
+| `destinoEmFerias` | sempre | `true` quando foi entregue a quem está de férias, porque não há substituto configurado |
+
+Com a chave desligada, `redirecionadoPorFerias` e `destinoEmFerias` são sempre `false`. A repetição da mesma
+`Idempotency-Key` devolve a resposta guardada, inclusive o `dentroDoExpediente` daquele momento.
+
+### Exemplos
+
+`200` de `/transferir` ou `/transferir-proximo-humano`, dentro do expediente, sem redirecionamento:
+
+```json
+{
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "atendenteId": "2c9a41e7-6d0b-4b52-8d0e-3f1a7c5b9e10",
+  "status": "EM_ATENDIMENTO",
+  "dentroDoExpediente": true,
+  "redirecionadoPorFerias": false,
+  "destinoEmFerias": false
+}
+```
+
+`200` de `/transferir` redirecionado por férias, fora do expediente:
+
+```json
+{
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "atendenteId": "2c9a41e7-6d0b-4b52-8d0e-3f1a7c5b9e10",
+  "status": "EM_ATENDIMENTO",
+  "dentroDoExpediente": false,
+  "redirecionadoPorFerias": true,
+  "destinoOriginalId": "b7d1f6a2-0c39-4a8e-9f25-6e4d3c2b1a00",
+  "destinoEmFerias": false
+}
+```
+
+`200 TRANSFERIDO` de `/aguardar-atendente` (o rodízio já deixa de fora quem está de férias):
+
+```json
+{
+  "resultado": "TRANSFERIDO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "atendenteId": "2c9a41e7-6d0b-4b52-8d0e-3f1a7c5b9e10",
+  "status": "EM_ATENDIMENTO",
+  "dentroDoExpediente": true,
+  "redirecionadoPorFerias": false,
+  "destinoEmFerias": false
+}
+```
+
+`202 AGUARDANDO`, fora do expediente:
+
+```json
+{
+  "resultado": "AGUARDANDO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "aguardandoDesde": "2026-12-10T22:02:11.512Z",
+  "primeiraVez": true,
+  "dentroDoExpediente": false,
+  "redirecionadoPorFerias": false,
+  "destinoEmFerias": false
+}
+```
+
+### `/transferir` para quem está de férias (chave ligada)
+
+| Configuração do destino | O que acontece |
+|---|---|
+| Rodízio | mesma escolha do `transferir-proximo-humano`, sem setor. Sem ninguém online: `409 SEM_ATENDENTE_ONLINE` |
+| Um usuário | vai para o substituto, sem exigir que esteja online (como em toda transferência direta). Se ele está de férias ou deixou de receber atendimentos, segue como Rodízio |
+| Ninguém (sem configuração) | entrega ao destino pedido, com `destinoEmFerias: true` |
+
+### O que o n8n precisa fazer
+
+- Escolher o texto ao cliente por `dentroDoExpediente`.
+- Com `redirecionadoPorFerias = true`, mandar o texto normal: o cliente não fica sabendo.
+- Continuar mandando a cirurgia pelo `/transferir` com `atendenteId`, sem consultar férias.
+- No `409 SEM_ATENDENTE_ONLINE`, **inclusive o que vier de um redirecionamento**, seguir com
+  `/aguardar-atendente` (com a chave da fila ligada). A fila entrega pelo rodízio, não à pessoa pedida
+  originalmente, mesmo que ela volte antes.
+- Um redirecionamento pedido sobre conversa **já em atendimento humano** e sem ninguém online devolve o mesmo
+  `409`, mas o `/aguardar-atendente` responde `ATENDIMENTO_NAO_AGUARDA`: a conversa continua com quem está.

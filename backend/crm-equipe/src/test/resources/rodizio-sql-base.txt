@@ -1,0 +1,210 @@
+=== listar EscopoDoRodizio[setorId=null, excluirSetoresQueNaoRecebem=false]
+WITH carga AS (
+    SELECT a.atendente_id,
+           count(*) FILTER (WHERE a.status = 'EM_ATENDIMENTO') AS atendimentos_abertos
+      FROM atendimento a
+     WHERE a.atendente_id IS NOT NULL
+     GROUP BY a.atendente_id
+), recebimentos AS (
+    SELECT atendente_id, max(recebido_em) AS ultimo_recebido_em
+      FROM (
+            SELECT a.atendente_id, a.iniciado_em AS recebido_em
+              FROM atendimento a
+             WHERE a.atendente_id IS NOT NULL
+            UNION ALL
+            SELECT (e.dados ->> 'paraAtendenteId')::uuid, e.criado_em
+              FROM evento_timeline e
+             WHERE e.tipo = 'ATENDIMENTO_TRANSFERIDO'
+               AND e.dados ->> 'paraAtendenteId' IS NOT NULL
+            UNION ALL
+            SELECT e.ator_id, e.criado_em
+              FROM evento_timeline e
+             WHERE e.tipo = 'LEAD_TRANSFERIDO_POR_ENVIO'
+               AND e.ator_id IS NOT NULL
+      ) recebimento
+     GROUP BY atendente_id
+)
+SELECT u.id, u.nome, u.email
+  FROM disponibilidade_atendente_ia d
+  JOIN usuario u ON u.id = d.atendente_id
+  LEFT JOIN carga c ON c.atendente_id = u.id
+  LEFT JOIN recebimentos r ON r.atendente_id = u.id
+ WHERE d.disponivel_para_ia = TRUE AND u.ativo = TRUE AND NOT u.usuario_teste
+   -- Espelha PapelUsuario.recebeAtendimento()
+   AND u.papel IN ('ATENDENTE', 'SUBGESTOR') AND u.status_presenca = 'ONLINE'
+    AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)
+ ORDER BY COALESCE(c.atendimentos_abertos, 0),
+          r.ultimo_recebido_em NULLS FIRST,
+          u.id
+
+---
+=== diagnosticar EscopoDoRodizio[setorId=null, excluirSetoresQueNaoRecebem=false]
+SELECT count(*) FILTER (WHERE u.ativo = TRUE) AS ativos,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')) AS com_papel_permitido,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+                          AND d.disponivel_para_ia = TRUE) AS disponiveis_para_ia,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+                          AND d.disponivel_para_ia = TRUE
+                          AND u.status_presenca = 'ONLINE'
+                           AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)) AS online,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+                          AND d.atendente_id IS NULL) AS sem_registro
+  FROM usuario u
+  LEFT JOIN disponibilidade_atendente_ia d ON d.atendente_id = u.id
+ WHERE NOT u.usuario_teste
+
+---
+=== listar EscopoDoRodizio[setorId=null, excluirSetoresQueNaoRecebem=true]
+WITH carga AS (
+    SELECT a.atendente_id,
+           count(*) FILTER (WHERE a.status = 'EM_ATENDIMENTO') AS atendimentos_abertos
+      FROM atendimento a
+     WHERE a.atendente_id IS NOT NULL
+     GROUP BY a.atendente_id
+), recebimentos AS (
+    SELECT atendente_id, max(recebido_em) AS ultimo_recebido_em
+      FROM (
+            SELECT a.atendente_id, a.iniciado_em AS recebido_em
+              FROM atendimento a
+             WHERE a.atendente_id IS NOT NULL
+            UNION ALL
+            SELECT (e.dados ->> 'paraAtendenteId')::uuid, e.criado_em
+              FROM evento_timeline e
+             WHERE e.tipo = 'ATENDIMENTO_TRANSFERIDO'
+               AND e.dados ->> 'paraAtendenteId' IS NOT NULL
+            UNION ALL
+            SELECT e.ator_id, e.criado_em
+              FROM evento_timeline e
+             WHERE e.tipo = 'LEAD_TRANSFERIDO_POR_ENVIO'
+               AND e.ator_id IS NOT NULL
+      ) recebimento
+     GROUP BY atendente_id
+)
+SELECT u.id, u.nome, u.email
+  FROM disponibilidade_atendente_ia d
+  JOIN usuario u ON u.id = d.atendente_id
+  LEFT JOIN carga c ON c.atendente_id = u.id
+  LEFT JOIN recebimentos r ON r.atendente_id = u.id
+ WHERE d.disponivel_para_ia = TRUE AND u.ativo = TRUE AND NOT u.usuario_teste
+   -- Espelha PapelUsuario.recebeAtendimento()
+   AND u.papel IN ('ATENDENTE', 'SUBGESTOR') AND u.status_presenca = 'ONLINE'
+    AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)
+ AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+                 WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))
+ORDER BY COALESCE(c.atendimentos_abertos, 0),
+          r.ultimo_recebido_em NULLS FIRST,
+          u.id
+
+---
+=== diagnosticar EscopoDoRodizio[setorId=null, excluirSetoresQueNaoRecebem=true]
+SELECT count(*) FILTER (WHERE u.ativo = TRUE) AS ativos,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')) AS com_papel_permitido,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+                          AND d.disponivel_para_ia = TRUE) AS disponiveis_para_ia,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+                          AND d.disponivel_para_ia = TRUE
+                          AND u.status_presenca = 'ONLINE'
+                           AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)) AS online,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+                          AND d.atendente_id IS NULL) AS sem_registro
+  FROM usuario u
+  LEFT JOIN disponibilidade_atendente_ia d ON d.atendente_id = u.id
+ WHERE NOT u.usuario_teste
+AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+                 WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))
+---
+=== listar EscopoDoRodizio[setorId=00000000-0000-0000-0000-000000000001, excluirSetoresQueNaoRecebem=true]
+WITH carga AS (
+    SELECT a.atendente_id,
+           count(*) FILTER (WHERE a.status = 'EM_ATENDIMENTO') AS atendimentos_abertos
+      FROM atendimento a
+     WHERE a.atendente_id IS NOT NULL
+     GROUP BY a.atendente_id
+), recebimentos AS (
+    SELECT atendente_id, max(recebido_em) AS ultimo_recebido_em
+      FROM (
+            SELECT a.atendente_id, a.iniciado_em AS recebido_em
+              FROM atendimento a
+             WHERE a.atendente_id IS NOT NULL
+            UNION ALL
+            SELECT (e.dados ->> 'paraAtendenteId')::uuid, e.criado_em
+              FROM evento_timeline e
+             WHERE e.tipo = 'ATENDIMENTO_TRANSFERIDO'
+               AND e.dados ->> 'paraAtendenteId' IS NOT NULL
+            UNION ALL
+            SELECT e.ator_id, e.criado_em
+              FROM evento_timeline e
+             WHERE e.tipo = 'LEAD_TRANSFERIDO_POR_ENVIO'
+               AND e.ator_id IS NOT NULL
+      ) recebimento
+     GROUP BY atendente_id
+)
+SELECT u.id, u.nome, u.email
+  FROM disponibilidade_atendente_ia d
+  JOIN usuario u ON u.id = d.atendente_id
+  LEFT JOIN carga c ON c.atendente_id = u.id
+  LEFT JOIN recebimentos r ON r.atendente_id = u.id
+ WHERE d.disponivel_para_ia = TRUE AND u.ativo = TRUE AND NOT u.usuario_teste
+   -- Espelha PapelUsuario.recebeAtendimento()
+   AND u.papel IN ('ATENDENTE', 'SUBGESTOR') AND u.status_presenca = 'ONLINE'
+    AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)
+ AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = u.id AND us.setor_id = ?)AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+                 WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))
+ORDER BY COALESCE(c.atendimentos_abertos, 0),
+          r.ultimo_recebido_em NULLS FIRST,
+          u.id
+
+---
+=== diagnosticar EscopoDoRodizio[setorId=00000000-0000-0000-0000-000000000001, excluirSetoresQueNaoRecebem=true]
+SELECT count(*) FILTER (WHERE u.ativo = TRUE) AS ativos,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')) AS com_papel_permitido,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+                          AND d.disponivel_para_ia = TRUE) AS disponiveis_para_ia,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+                          AND d.disponivel_para_ia = TRUE
+                          AND u.status_presenca = 'ONLINE'
+                           AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)) AS online,
+       count(*) FILTER (WHERE u.ativo = TRUE
+                          AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+                          AND d.atendente_id IS NULL) AS sem_registro
+  FROM usuario u
+  LEFT JOIN disponibilidade_atendente_ia d ON d.atendente_id = u.id
+ WHERE NOT u.usuario_teste
+ AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = u.id AND us.setor_id = ?)AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+                 WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))
+---
+=== disponivelPorId comSetores=false
+SELECT u.id, u.nome, u.email
+  FROM disponibilidade_atendente_ia d
+  JOIN usuario u ON u.id = d.atendente_id
+ WHERE u.id = ?
+   AND d.disponivel_para_ia = TRUE AND u.ativo = TRUE AND NOT u.usuario_teste
+   -- Espelha PapelUsuario.recebeAtendimento()
+   AND u.papel IN ('ATENDENTE', 'SUBGESTOR') AND u.status_presenca = 'ONLINE'
+    AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)
+
+---
+=== disponivelPorId comSetores=true
+SELECT u.id, u.nome, u.email
+  FROM disponibilidade_atendente_ia d
+  JOIN usuario u ON u.id = d.atendente_id
+ WHERE u.id = ?
+   AND d.disponivel_para_ia = TRUE AND u.ativo = TRUE AND NOT u.usuario_teste
+   -- Espelha PapelUsuario.recebeAtendimento()
+   AND u.papel IN ('ATENDENTE', 'SUBGESTOR') AND u.status_presenca = 'ONLINE'
+    AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)
+AND EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+             WHERE us.usuario_id = u.id AND s.recebe_da_triagem = TRUE AND s.ativo = TRUE)AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+                 WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))
+---

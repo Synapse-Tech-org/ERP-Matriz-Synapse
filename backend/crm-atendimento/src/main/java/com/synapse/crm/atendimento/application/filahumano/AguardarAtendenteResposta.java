@@ -19,19 +19,26 @@ public record AguardarAtendenteResposta(
         UUID atendenteId,
         String status,
         Instant aguardandoDesde,
-        Boolean primeiraVez) {
+        Boolean primeiraVez,
+        Boolean dentroDoExpediente,
+        Boolean redirecionadoPorFerias,
+        Boolean destinoEmFerias) {
 
     public static final String TRANSFERIDO = "TRANSFERIDO";
     public static final String AGUARDANDO = "AGUARDANDO";
 
-    static AguardarAtendenteResposta transferido(Atendimento atendimento) {
+    /** A fila escolhe pelo rodízio, que já deixa de fora quem está de férias: os dois avisos são sempre falsos. */
+    static AguardarAtendenteResposta transferido(Atendimento atendimento, boolean dentroDoExpediente) {
         return new AguardarAtendenteResposta(
-                TRANSFERIDO, atendimento.id(), atendimento.atendenteId(), atendimento.status().name(), null, null);
+                TRANSFERIDO, atendimento.id(), atendimento.atendenteId(), atendimento.status().name(), null, null,
+                dentroDoExpediente, false, false);
     }
 
-    static AguardarAtendenteResposta aguardando(UUID atendimentoId, FilaAguardandoHumanoRepositorio.Entrada entrada) {
+    static AguardarAtendenteResposta aguardando(
+            UUID atendimentoId, FilaAguardandoHumanoRepositorio.Entrada entrada, boolean dentroDoExpediente) {
         return new AguardarAtendenteResposta(
-                AGUARDANDO, atendimentoId, null, null, entrada.aguardandoDesde(), entrada.primeiraVez());
+                AGUARDANDO, atendimentoId, null, null, entrada.aguardandoDesde(), entrada.primeiraVez(),
+                dentroDoExpediente, false, false);
     }
 
     /** O status HTTP segue o resultado: 202 para quem ficou na fila, 200 para quem foi transferido. */

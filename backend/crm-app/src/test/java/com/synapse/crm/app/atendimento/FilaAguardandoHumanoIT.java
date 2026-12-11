@@ -199,9 +199,9 @@ class FilaAguardandoHumanoIT extends PostgresIT {
         ResponseEntity<String> transferido = proximoHumano(atendimento, "ph-3");
 
         assertThat(transferido.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(transferido.getBody()).isEqualTo(
+        assertThat(semCamposDeDistribuicao(transferido.getBody())).isEqualTo(json.readTree(
                 "{\"atendimentoId\":\"" + atendimento + "\",\"atendenteId\":\"" + atendente
-                        + "\",\"status\":\"EM_ATENDIMENTO\"}");
+                        + "\",\"status\":\"EM_ATENDIMENTO\"}"));
         assertThat(linhasNaFila()).isZero();
     }
 
@@ -236,7 +236,7 @@ class FilaAguardandoHumanoIT extends PostgresIT {
 
         assertThat(primeira.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         JsonNode corpo = json.readTree(primeira.getBody());
-        assertThat(corpo.fieldNames()).toIterable()
+        assertThat(semCamposDeDistribuicao(primeira.getBody()).fieldNames()).toIterable()
                 .containsExactly("resultado", "atendimentoId", "aguardandoDesde", "primeiraVez");
         assertThat(corpo.path("resultado").asText()).isEqualTo("AGUARDANDO");
         assertThat(corpo.path("atendimentoId").asText()).isEqualTo(atendimento.toString());
@@ -279,7 +279,7 @@ class FilaAguardandoHumanoIT extends PostgresIT {
         ResponseEntity<String> retry = aguardar(atendimento, "na-hora-1");
 
         assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(json.readTree(resposta.getBody())).isEqualTo(json.readTree("""
+        assertThat(semCamposDeDistribuicao(resposta.getBody())).isEqualTo(json.readTree("""
                 {"resultado":"TRANSFERIDO","atendimentoId":"%s","atendenteId":"%s","status":"EM_ATENDIMENTO"}
                 """.formatted(atendimento, atendente)));
         assertThat(retry.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -929,5 +929,17 @@ class FilaAguardandoHumanoIT extends PostgresIT {
             }
         }
         return json.missingNode();
+    }
+    /**
+     * A resposta sem os campos aditivos do E242, conferindo antes o valor deles: sem ferias cadastradas os dois avisos
+     * sao sempre falsos e o expediente sempre vem.
+     */
+    private JsonNode semCamposDeDistribuicao(String corpo) throws Exception {
+        var resposta = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(corpo);
+        assertThat(resposta.path("dentroDoExpediente").isBoolean()).isTrue();
+        assertThat(resposta.path("redirecionadoPorFerias").asText()).isEqualTo("false");
+        assertThat(resposta.path("destinoEmFerias").asText()).isEqualTo("false");
+        assertThat(resposta.has("destinoOriginalId")).isFalse();
+        return resposta.remove(java.util.List.of("dentroDoExpediente", "redirecionadoPorFerias", "destinoEmFerias"));
     }
 }

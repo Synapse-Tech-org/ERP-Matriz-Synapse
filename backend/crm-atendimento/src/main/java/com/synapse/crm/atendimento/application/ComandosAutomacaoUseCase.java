@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -97,7 +98,14 @@ public class ComandosAutomacaoUseCase {
                 atendimentoId,
                 atendenteId.toString(),
                 TransferenciaResposta.class,
-                () -> TransferenciaResposta.de(transferir.executar(atendimentoId, atendenteId)));
+                () -> {
+                    TransferenciaDireta direta = transferir.executar(atendimentoId, atendenteId);
+                    return TransferenciaResposta.daDistribuicao(
+                            direta.atendimento(),
+                            transferir.dentroDoExpediente(),
+                            direta.destinoOriginalId(),
+                            direta.destinoEmFerias());
+                });
     }
 
     @PreAuthorize("hasRole('SERVICO')")
@@ -131,7 +139,11 @@ public class ComandosAutomacaoUseCase {
                 atendimentoId,
                 setorId == null ? "" : "setor=" + setorId,
                 TransferenciaResposta.class,
-                () -> TransferenciaResposta.de(transferir.executarNoSetor(atendimentoId, setorId)));
+                () -> {
+                    var atendimento = transferir.executarNoSetor(atendimentoId, setorId);
+                    return TransferenciaResposta.daDistribuicao(
+                            atendimento, transferir.dentroDoExpediente(), null, false);
+                });
     }
 
     /**
@@ -360,10 +372,34 @@ public class ComandosAutomacaoUseCase {
         }
     }
 
-    public record TransferenciaResposta(UUID atendimentoId, UUID atendenteId, String status) {
+    /**
+     * Os quatro últimos campos são aditivos (E242) e só vêm nas respostas de distribuição; o {@code modo-ia}, que usa
+     * o mesmo formato, continua com os três de sempre.
+     */
+    public record TransferenciaResposta(
+            UUID atendimentoId,
+            UUID atendenteId,
+            String status,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean dentroDoExpediente,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean redirecionadoPorFerias,
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID destinoOriginalId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean destinoEmFerias) {
+
         static TransferenciaResposta de(Atendimento atendimento) {
             return new TransferenciaResposta(
-                    atendimento.id(), atendimento.atendenteId(), atendimento.status().name());
+                    atendimento.id(), atendimento.atendenteId(), atendimento.status().name(), null, null, null, null);
+        }
+
+        static TransferenciaResposta daDistribuicao(
+                Atendimento atendimento, boolean dentroDoExpediente, UUID destinoOriginalId, boolean destinoEmFerias) {
+            return new TransferenciaResposta(
+                    atendimento.id(),
+                    atendimento.atendenteId(),
+                    atendimento.status().name(),
+                    dentroDoExpediente,
+                    destinoOriginalId != null,
+                    destinoOriginalId,
+                    destinoEmFerias);
         }
     }
 

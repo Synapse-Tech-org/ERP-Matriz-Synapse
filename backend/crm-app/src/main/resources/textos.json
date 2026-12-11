@@ -714,7 +714,8 @@
       "erroDestino": "Este atendente não pode receber atendimentos agora. Escolha outro.",
       "erroFinalizado": "Este atendimento já foi finalizado.",
       "erroIndisponivel": "Esta conversa não está mais disponível para você.",
-      "sucessoPara": "Atendimento transferido para {nome}."
+      "sucessoPara": "Atendimento transferido para {nome}.",
+      "seloFerias": "Férias até {data}"
     },
     "finalizar": {
       "titulo": "Finalizar atendimento",
@@ -2633,6 +2634,11 @@
       "titulo": "Fila aguardando atendente",
       "ajuda": "A automação coloca a conversa na fila e o CRM tenta de novo, entregando ao primeiro atendente elegível que ficar online."
     },
+    "feriasNaDistribuicao": {
+      "quando": "Alguém da equipe está de férias",
+      "titulo": "Respeitar férias e substitutos",
+      "ajuda": "Quem está de férias sai da distribuição e o substituto cadastrado assume. As férias são agendadas em Gestão, Equipe, na ficha de cada pessoa."
+    },
     "emBreve": {
       "selo": "Em breve",
       "personalidade": "Personalidade da IA",
@@ -3075,6 +3081,33 @@
       "telefone": "Telefone"
   },
   "gestao": {
+    "ferias": {
+      "titulo": "Férias",
+      "agendar": "Agendar férias",
+      "inicio": "Data de início",
+      "fim": "Data de fim",
+      "salvar": "Salvar férias",
+      "salvando": "Salvando…",
+      "desistir": "Voltar",
+      "cancelar": "Cancelar",
+      "cancelarRotulo": "Cancelar férias de {inicio} a {fim}",
+      "periodo": "{inicio} a {fim}",
+      "vazio": "Nenhum período cadastrado.",
+      "quemAssume": "Em férias, quem assume",
+      "rodizio": "Rodízio",
+      "ninguem": "Ninguém (entregar normalmente)",
+      "indisponivel": "Usuário indisponível",
+      "erro": "Não foi possível consultar as férias.",
+      "tentar": "Tentar novamente",
+      "erroSalvar": "Não foi possível salvar. Confira os dados e tente novamente.",
+      "erroSobreposicao": "Já existem férias nesse período.",
+      "selo": "Férias até {data}",
+      "situacoes": {
+        "PASSADO": "Encerradas",
+        "ATUAL": "Em andamento",
+        "FUTURO": "Agendadas"
+      }
+    },
     "presencaOperacional": {
       "titulo": "Status operacional",
       "alterar": "Alterar status",

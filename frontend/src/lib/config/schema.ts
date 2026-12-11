@@ -685,6 +685,7 @@ export const TextosSchema = z.object({
       erroFinalizado: z.string(),
       erroIndisponivel: z.string(),
       sucessoPara: z.string(),
+      seloFerias: z.string().default("Férias até {data}"),
     }),
     finalizar: z.object({
       titulo: z.string(),
@@ -1918,6 +1919,11 @@ export const TextosSchema = z.object({
       quando: z.string().default("Quando ninguém está online para receber"),
       titulo: z.string().default("Fila aguardando atendente"),
       ajuda: z.string().default("A automação coloca a conversa na fila e o CRM tenta de novo, entregando ao primeiro atendente elegível que ficar online."),
+    }).prefault({}),
+    feriasNaDistribuicao: z.object({
+      quando: z.string().default("Alguém da equipe está de férias"),
+      titulo: z.string().default("Respeitar férias e substitutos"),
+      ajuda: z.string().default("Quem está de férias sai da distribuição e o substituto cadastrado assume. As férias são agendadas em Gestão, Equipe, na ficha de cada pessoa."),
     }).prefault({}),
     emBreve: z.object({
       selo: z.string().default("Em breve"),

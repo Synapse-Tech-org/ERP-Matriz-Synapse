@@ -1695,7 +1695,16 @@
           "format" : "uuid",
           "type" : "string"
         },
+        "dentroDoExpediente" : {
+          "type" : "boolean"
+        },
+        "destinoEmFerias" : {
+          "type" : "boolean"
+        },
         "primeiraVez" : {
+          "type" : "boolean"
+        },
+        "redirecionadoPorFerias" : {
           "type" : "boolean"
         },
         "resultado" : {
@@ -3022,6 +3031,19 @@
         "atendimentoId" : {
           "format" : "uuid",
           "type" : "string"
+        },
+        "dentroDoExpediente" : {
+          "type" : "boolean"
+        },
+        "destinoEmFerias" : {
+          "type" : "boolean"
+        },
+        "destinoOriginalId" : {
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "redirecionadoPorFerias" : {
+          "type" : "boolean"
         },
         "status" : {
           "type" : "string"
