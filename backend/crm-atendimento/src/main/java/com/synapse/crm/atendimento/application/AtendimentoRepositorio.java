@@ -44,6 +44,15 @@ public interface AtendimentoRepositorio {
     record SituacaoParaDiagnostico(String status, boolean comAtendente, boolean leadComResponsavel) {}
 
     /**
+     * Fecha, na transacao corrente, o item ativo do atendimento na fila "aguardando humano" como
+     * {@code ATENDIMENTO_MUDOU}, valha o papel que for (funcao da V139). Sem item, nao faz nada.
+     *
+     * @param mesmoSeAindaAguarda {@code true} na devolucao para a IA, que nao muda o estado de quem ja esta nela
+     * @return desde quando o item fechado esperava
+     */
+    Optional<Instant> encerrarEsperaPorHumano(UUID atendimentoId, Instant quando, boolean mesmoSeAindaAguarda);
+
+    /**
      * Atendimentos em atendimento humano que o contexto RLS do usuario atual alcanca.
      *
      * <p>Nao inclui {@code EM_IA}: o lote de finalizacao nao pode encerrar a fila da IA, e o

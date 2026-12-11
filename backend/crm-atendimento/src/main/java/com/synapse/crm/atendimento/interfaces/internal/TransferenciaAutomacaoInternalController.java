@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,6 +42,9 @@ import com.synapse.crm.atendimento.application.RespostaAutomacaoInvalidaExceptio
 import com.synapse.crm.atendimento.application.ResultadoVendaJaRegistradoException;
 import com.synapse.crm.atendimento.application.ResultadoVendaObrigatorioException;
 import com.synapse.crm.atendimento.application.TransferenciaDaAutomacaoInvalidaException;
+import com.synapse.crm.atendimento.application.filahumano.AguardarAtendenteResposta;
+import com.synapse.crm.atendimento.application.filahumano.AtendimentoNaoAguardaException;
+import com.synapse.crm.atendimento.application.filahumano.FilaAguardandoAtendenteDesabilitadaException;
 import com.synapse.crm.atendimento.application.origem.OrigemDaMensagem;
 import com.synapse.crm.atendimento.domain.atendimento.AtendimentoJaFinalizadoException;
 import com.synapse.crm.atendimento.domain.atendimento.ResultadoVenda;
@@ -173,6 +177,30 @@ class TransferenciaAutomacaoInternalController {
     }
 
     @Operation(
+            summary = "Aguardar atendente",
+            description = "Chame só quando o `transferir-proximo-humano` devolveu 409 com `motivo = SEM_ATENDENTE_ONLINE`. Com a chave `ia.distribuicao.fila_aguardando_humano` ligada, o CRM guarda o atendimento numa fila (FIFO) e ele mesmo tenta a transferência de novo, com a mesma regra do `transferir-proximo-humano` (vinculado elegível, depois rodízio; quem está fora do rodízio nunca recebe pela fila). A Automação não faz retry. Antes de enfileirar tenta o rodízio uma vez: se alguém ficou online, transfere e responde 200 `TRANSFERIDO`. Sem ninguém, responde 202 `AGUARDANDO`; repetir a chamada (outra Idempotency-Key) devolve 202 com `primeiraVez: false` e o mesmo `aguardandoDesde`, sem duplicar. O corpo é opcional e aceita apenas `setorId`, com a mesma validação do `transferir-proximo-humano`. Mande o aviso ao paciente só quando `primeiraVez` for `true`. Cirurgia não passa por aqui: continua pelo `/transferir` com `atendenteId`.",
+            responses = {
+                @ApiResponse(responseCode = "200", description = "Alguém ficou online: atendimento transferido (`resultado = TRANSFERIDO`, com `atendimentoId`, `atendenteId` e `status`)."),
+                @ApiResponse(responseCode = "202", description = "Ninguém online: atendimento na fila (`resultado = AGUARDANDO`, com `atendimentoId`, `aguardandoDesde` e `primeiraVez`)."),
+                @ApiResponse(responseCode = "400", description = "Idempotency-Key ausente ou inválida."),
+                @ApiResponse(responseCode = "401", description = "X-Synapse-Token ausente ou inválido."),
+                @ApiResponse(responseCode = "404", description = "Atendimento inexistente."),
+                @ApiResponse(responseCode = "409", description = "Chave desligada (`motivo = FUNCIONALIDADE_DESABILITADA`, nada é gravado); atendimento que não está EM_IA ou já tem atendente (`motivo = ATENDIMENTO_NAO_AGUARDA`); ou Idempotency-Key reutilizada."),
+                @ApiResponse(responseCode = "422", description = "`setorId` informado não pode ser usado; o corpo traz `motivo` (SETORES_DESLIGADOS, SETOR_INEXISTENTE, SETOR_INATIVO ou SETOR_NAO_RECEBE_DA_TRIAGEM).")
+            })
+    @PostMapping("/{id}/aguardar-atendente")
+    ResponseEntity<AguardarAtendenteResposta> aguardarAtendente(
+            @Parameter(description = "Identificador do atendimento.", required = true) @PathVariable UUID id,
+            @Parameter(description = "Chave única da operação; repetições devolvem a mesma resposta.", required = true)
+                    @RequestHeader("Idempotency-Key") String chave,
+            @RequestBody(required = false) TransferirProximoHumanoRequisicao requisicao) {
+        UUID setorId = requisicao == null ? null : requisicao.setorId();
+        AguardarAtendenteResposta resposta = ContextoDeServico.buscarComo(
+                "aguardar-atendente", () -> comandos.aguardarAtendente(id, chave, setorId));
+        return ResponseEntity.status(resposta.ficouNaFila() ? HttpStatus.ACCEPTED : HttpStatus.OK).body(resposta);
+    }
+
+    @Operation(
             summary = "Finalizar atendimento pela Automação",
             description = "Encerra um atendimento visível ao serviço, marca o lead como FINALIZADO e publica os eventos pós-commit. A origem é registrada como AUTOMACAO, sem usuário técnico; não chama nenhum provedor neste request.",
             responses = {
@@ -264,6 +292,21 @@ class TransferenciaAutomacaoInternalController {
     ProblemDetail aoNaoHaverAtendente(NenhumAtendenteDisponivelException erro) {
         ProblemDetail problema = problema(HttpStatus.CONFLICT, "Operacao nao pode ser aplicada", erro.getMessage());
         problema.setProperty("motivo", erro.motivo().name());
+        return problema;
+    }
+
+    /** Mesmo 409 e mesmo titulo dos demais; so o `motivo` diz que a chave de funcionalidade esta desligada. */
+    @ExceptionHandler(FilaAguardandoAtendenteDesabilitadaException.class)
+    ProblemDetail aoEstarDesabilitada(FilaAguardandoAtendenteDesabilitadaException erro) {
+        ProblemDetail problema = problema(HttpStatus.CONFLICT, "Operacao nao pode ser aplicada", erro.getMessage());
+        problema.setProperty("motivo", "FUNCIONALIDADE_DESABILITADA");
+        return problema;
+    }
+
+    @ExceptionHandler(AtendimentoNaoAguardaException.class)
+    ProblemDetail aoNaoAguardar(AtendimentoNaoAguardaException erro) {
+        ProblemDetail problema = problema(HttpStatus.CONFLICT, "Operacao nao pode ser aplicada", erro.getMessage());
+        problema.setProperty("motivo", "ATENDIMENTO_NAO_AGUARDA");
         return problema;
     }
 

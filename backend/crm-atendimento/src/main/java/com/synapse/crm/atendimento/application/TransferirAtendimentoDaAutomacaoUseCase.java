@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.synapse.crm.atendimento.domain.atendimento.Atendimento;
@@ -65,11 +66,22 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
     public Atendimento executarNoSetor(UUID atendimentoId, UUID setorId) {
         atendimentos.bloquearDistribuicaoDaAutomacao();
 
-        AtendenteDisponivelParaIa destino = vinculadoElegivel(atendimentoId)
-                .or(() -> primeiroDoRodizio(setorId))
+        AtendenteDisponivelParaIa destino = escolherDestino(atendimentoId, setorId)
                 .orElseThrow(() -> semDestino(atendimentoId, setorId));
 
         return transferir.executarPelaAutomacao(atendimentoId, destino.usuarioId());
+    }
+
+    /**
+     * A escolha de quem recebe, sem transferir: vinculado elegivel, depois rodizio (estrategia, setor, presenca e
+     * pausa de gestao). E o unico caminho do rodizio, tambem para a nova tentativa da fila e para o
+     * {@code aguardar-atendente}: nenhum deles ve quem esta fora do rodizio (por exemplo, a cirurgia). Chame com o
+     * lock de distribuicao em maos.
+     */
+    @PreAuthorize("hasRole('SERVICO')")
+    @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER, propagation = Propagation.MANDATORY)
+    public Optional<AtendenteDisponivelParaIa> escolherDestino(UUID atendimentoId, UUID setorId) {
+        return vinculadoElegivel(atendimentoId).or(() -> primeiroDoRodizio(setorId));
     }
 
     private Optional<AtendenteDisponivelParaIa> vinculadoElegivel(UUID atendimentoId) {

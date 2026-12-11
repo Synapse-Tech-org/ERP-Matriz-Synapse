@@ -280,12 +280,14 @@ function ListaConversasBase({
   const filtroEtapa = operacional?.etapa ?? etapaLegada;
   const setFiltroEtapa = operacional?.setEtapa ?? setEtapaLegada;
   const [filtroAtendente, setFiltroAtendente] = useState<string | null>(null);
+  // Com o painel operacional este filtro é o sinal AGUARDANDO_HUMANO; aqui é o da lista comum.
+  const [somenteAguardandoHumano, setSomenteAguardandoHumano] = useState(false);
   const [agora, setAgora] = useState(() => new Date());
 
   const visaoPermiteFiltroAtendente =
     visao === "TODOS" || visao === "PENDENTES" || visao === "FINALIZADOS";
   const filtroAtendenteDaConsulta =
-    !visaoPermiteFiltroAtendente
+    somenteAguardandoHumano || !visaoPermiteFiltroAtendente
       ? null
       : visao === "FINALIZADOS"
       ? papelAmplo
@@ -306,7 +308,9 @@ function ListaConversasBase({
     isFetchingNextPage,
     fetchNextPage,
     atendentesConhecidos = [],
-  } = useAtendimentos(visao, filtroAtendenteDaConsulta, !painelOperacionalPermitido || Boolean(leadInicialId));
+    filaAguardandoHumano = false,
+  } = useAtendimentos(visao, filtroAtendenteDaConsulta, !painelOperacionalPermitido || Boolean(leadInicialId),
+    somenteAguardandoHumano);
   const snapshotOperacional = operacional?.snapshot;
   const totaisOperacionais = totalizarOperacional(snapshotOperacional?.data?.equipe ?? []);
   const contagensOperacionais: Record<VisaoAtendimento, number> = {
@@ -369,6 +373,7 @@ function ListaConversasBase({
 
   function escolherVisao(proxima: VisaoAtendimento) {
     if (mostrandoInternos) abaInterna?.selecionar(false);
+    setSomenteAguardandoHumano(false);
     if (painelOperacionalPermitido) {
       onFiltroOperacionalAlterado?.({ ...filtroOperacional, recorte: proxima === "TODOS" ? "EM_ABERTO" : proxima,
         ...(proxima === "FINALIZADOS" ? { sinal: "TODOS" as const } : {}) });
@@ -469,11 +474,32 @@ function ListaConversasBase({
     recorte: (recorte) => escolherVisao(recorte ?? (operacional ? "TODOS" : abas[0])),
     sinal: (sinal) => filtrarPelaJanela({ recorte: recorteBase === "FINALIZADOS" ? "EM_ABERTO" : recorteBase, sinal: sinal ?? "TODOS" }),
     atendente: (id, nome) => {
+      setSomenteAguardandoHumano(false);
       setFiltroAtendente(id);
       if (operacional) filtrarPelaJanela({ atendenteId: id ?? undefined, entrada: false }, id ? nome : undefined);
     },
     entrada: (ligar) => filtrarPelaJanela({ atendenteId: undefined, entrada: ligar }, ligar ? catalogo.painelOperacional.entrada : undefined),
   };
+  const aguardandoAtivo = operacional ? filtroOperacional?.sinal === "AGUARDANDO_HUMANO" : somenteAguardandoHumano;
+  const filaDeEsperaLigada = operacional
+    ? operacional.fila.data?.pages[0]?.filaAguardandoHumano === true
+    : filaAguardandoHumano;
+  function alternarAguardandoHumano() {
+    const ligar = !aguardandoAtivo;
+    if (!operacional) {
+      setFiltroAtendente(null);
+      setSomenteAguardandoHumano(ligar);
+      return;
+    }
+    // Quem espera está com a IA e sem dono: um recorte ou atendente escolhido antes esvaziaria a lista.
+    filtrarPelaJanela({ recorte: "EM_ABERTO", atendenteId: undefined, sinal: ligar ? "AGUARDANDO_HUMANO" : "TODOS" });
+  }
+  // Função, e não constante: os textos do painel só são lidos quando há um filtro de sinal para nomear.
+  const rotuloDoSinal = () => filtroOperacional?.sinal === "NOVAS"
+    ? catalogo.painelOperacional.novas
+    : filtroOperacional?.sinal === "AGUARDANDO_HUMANO"
+      ? textos.janelaFiltros.aguardandoHumano
+      : catalogo.painelOperacional.comAtraso;
   const cabecalhoV2 = layoutV2 && (
     <AcoesDaListaV2
       menu={{
@@ -497,6 +523,9 @@ function ListaConversasBase({
           atendentesLegados: temFiltroDeAtendente ? opcoesDeAtendente.map(([id, nome]) => [id, nome] as [string, string]) : [],
           atendenteLegadoAtivo: filtroAtendenteDaConsulta,
           acoes: acoesDaJanela,
+          aguardandoHumano: filaDeEsperaLigada || aguardandoAtivo
+            ? { ativo: aguardandoAtivo, aoAlternar: alternarAguardandoHumano }
+            : undefined,
         }),
         etapa: etapas.length > 0 ? {
           valor: filtroEtapa ?? "",
@@ -504,6 +533,7 @@ function ListaConversasBase({
           onChange: (valor) => setFiltroEtapa(valor || null),
         } : undefined,
         onLimpar: () => {
+          setSomenteAguardandoHumano(false);
           setFiltroEtapa(null);
           setFiltroAtendente(null);
           if (operacional) onFiltroOperacionalAlterado?.(null);
@@ -614,7 +644,7 @@ function ListaConversasBase({
         {!mostrandoInternos && filtroOperacional && <div className="mt-3 flex flex-wrap items-center gap-1 text-xs">
           {filtroOperacional.recorte && filtroOperacional.recorte !== "EM_ABERTO" && <button type="button" className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-primary" aria-label={catalogo.painelOperacional.remover.replace("{filtro}", ({ NOVAS: catalogo.painelOperacional.novas, ATIVOS: catalogo.painelOperacional.ativos, PENDENTES: catalogo.painelOperacional.pendentes, POTENCIAIS: catalogo.painelOperacional.potenciais, SEM_RESPOSTA: catalogo.painelOperacional.comAtraso, FINALIZADOS: catalogo.painelOperacional.finalizados })[filtroOperacional.recorte])} onClick={() => onFiltroOperacionalAlterado?.({ ...filtroOperacional, recorte: "EM_ABERTO" })}>{({ NOVAS: catalogo.painelOperacional.novas, ATIVOS: catalogo.painelOperacional.ativos, PENDENTES: catalogo.painelOperacional.pendentes, POTENCIAIS: catalogo.painelOperacional.potenciais, SEM_RESPOSTA: catalogo.painelOperacional.comAtraso, FINALIZADOS: catalogo.painelOperacional.finalizados })[filtroOperacional.recorte]}<X className="size-3" aria-hidden /></button>}
           {(filtroOperacional.atendenteId || filtroOperacional.entrada) && <button type="button" className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-primary" aria-label={catalogo.painelOperacional.remover.replace("{filtro}", nomeFiltroOperacional ?? catalogo.painelOperacional.entrada)} onClick={() => onFiltroOperacionalAlterado?.({ ...filtroOperacional, atendenteId: undefined, entrada: undefined })}>{nomeFiltroOperacional ?? catalogo.painelOperacional.entrada}<X className="size-3" aria-hidden /></button>}
-          {filtroOperacional.sinal && filtroOperacional.sinal !== "TODOS" && <button type="button" className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-primary" onClick={() => onFiltroOperacionalAlterado?.({ ...filtroOperacional, sinal: "TODOS" })} aria-label={catalogo.painelOperacional.remover.replace("{filtro}", filtroOperacional.sinal === "NOVAS" ? catalogo.painelOperacional.novas : catalogo.painelOperacional.comAtraso)}>{filtroOperacional.sinal === "NOVAS" ? catalogo.painelOperacional.novas : catalogo.painelOperacional.comAtraso}<X className="size-3" aria-hidden /></button>}
+          {filtroOperacional.sinal && filtroOperacional.sinal !== "TODOS" && <button type="button" className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-primary" onClick={() => onFiltroOperacionalAlterado?.({ ...filtroOperacional, sinal: "TODOS" })} aria-label={catalogo.painelOperacional.remover.replace("{filtro}", rotuloDoSinal())}>{rotuloDoSinal()}<X className="size-3" aria-hidden /></button>}
           {layoutV2 && (
             <button
               type="button"
@@ -630,6 +660,15 @@ function ListaConversasBase({
           )}
           <button type="button" className="px-2 py-1 underline underline-offset-2" onClick={() => onFiltroOperacionalAlterado?.(null)}>{catalogo.painelOperacional.limpar}</button>
         </div>}
+        {!mostrandoInternos && !operacional && somenteAguardandoHumano && (
+          <div className="mt-3 flex text-xs">
+            <button type="button" className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-primary"
+              aria-label={catalogo.painelOperacional.remover.replace("{filtro}", textos.janelaFiltros.aguardandoHumano)}
+              onClick={() => setSomenteAguardandoHumano(false)}>
+              {textos.janelaFiltros.aguardandoHumano}<X className="size-3" aria-hidden />
+            </button>
+          </div>
+        )}
       </div>
 
       <Tabs

@@ -107,6 +107,61 @@
         }
       }
     },
+    "/internal/v1/atendimentos/{id}/aguardar-atendente" : {
+      "post" : {
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TransferirProximoHumanoRequisicao"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AguardarAtendenteResposta"
+                }
+              }
+            }
+          },
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AguardarAtendenteResposta"
+                }
+              }
+            }
+          },
+          "400" : { },
+          "401" : { },
+          "403" : { },
+          "404" : { },
+          "409" : { },
+          "422" : { }
+        }
+      }
+    },
     "/internal/v1/atendimentos/{id}/avaliacao" : {
       "post" : {
         "parameters" : [ {
@@ -1626,6 +1681,32 @@
     }
   },
   "schemas" : {
+    "AguardarAtendenteResposta" : {
+      "properties" : {
+        "aguardandoDesde" : {
+          "format" : "date-time",
+          "type" : "string"
+        },
+        "atendenteId" : {
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "atendimentoId" : {
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "primeiraVez" : {
+          "type" : "boolean"
+        },
+        "resultado" : {
+          "type" : "string"
+        },
+        "status" : {
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
     "AniversariantesResposta" : {
       "properties" : {
         "habilitado" : {

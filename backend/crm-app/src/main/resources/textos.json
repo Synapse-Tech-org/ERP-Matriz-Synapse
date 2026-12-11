@@ -598,7 +598,8 @@
       "semPainel": "Disponível para quem acessa o painel de atendimentos.",
       "semPerfil": "Indisponível para o seu perfil.",
       "semRespostaGenerico": "Sem resposta acima do limite",
-      "vazio": "Nenhum atendente para filtrar."
+      "vazio": "Nenhum atendente para filtrar.",
+      "aguardandoHumano": "Aguardando atendente"
     },
     "abertura": {
       "erroAcesso": "Você não tem permissão para abrir este atendimento.",
@@ -627,7 +628,8 @@
       "naoLidas": "{quantidade} mensagens não lidas",
       "atendidoPelaIa": "Atendido pela IA",
       "codigo": "Código {codigo}",
-      "atrasoAtendente": "Sem resposta há mais de 20 minutos"
+      "atrasoAtendente": "Sem resposta há mais de 20 minutos",
+      "aguardandoHumano": "Aguardando atendente · há {minutos} min"
     },
     "cabecalho": {
       "atendidoPor": "Atendido por",
@@ -2626,6 +2628,11 @@
     }
   },
   "automacao": {
+    "filaAguardandoHumano": {
+      "quando": "Quando ninguém está online para receber",
+      "titulo": "Fila aguardando atendente",
+      "ajuda": "A automação coloca a conversa na fila e o CRM tenta de novo, entregando ao primeiro atendente elegível que ficar online."
+    },
     "emBreve": {
       "selo": "Em breve",
       "personalidade": "Personalidade da IA",

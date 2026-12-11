@@ -41,6 +41,8 @@ export type EntradaDaJanela = {
   atendentesLegados: readonly (readonly [string, string])[];
   atendenteLegadoAtivo: string | null;
   acoes: AcoesDaJanela;
+  /** Ausente com a fila "aguardando humano" desligada: a janela não ganha a linha. */
+  aguardandoHumano?: { ativo: boolean; aoAlternar: () => void };
 };
 
 export type OpcoesDaJanela = { situacoes: OpcaoDeFiltro[]; atendentes: OpcaoDeFiltro[] };
@@ -82,11 +84,16 @@ function situacoes(e: EntradaDaJanela): OpcaoDeFiltro[] {
   const semSuporte = (chave: string, rotulo: string, icone: NomeIconeFrontendV2): OpcaoDeFiltro => ({
     chave, rotulo, icone, ativo: false, indisponivel: t.semSuporte, aoEscolher: NADA,
   });
+  const filaDeEspera: OpcaoDeFiltro[] = e.aguardandoHumano
+    ? [{ chave: "aguardando-humano", rotulo: t.aguardandoHumano, icone: "time-line",
+        ativo: e.aguardandoHumano.ativo, aoEscolher: e.aguardandoHumano.aoAlternar }]
+    : [];
 
   return [
     porSinal("NOVAS", p.novas, "message-3-line", e.totais?.novasConversas),
     porSinal("SEM_RESPOSTA", rotuloSemResposta, "alarm-line", e.totais?.semResposta),
     porRecorte("POTENCIAIS", t.emIa, "robot-2-line"),
+    ...filaDeEspera,
     porRecorte("ATIVOS", t.humano, "user-voice-line"),
     semSuporte("esquecidos", t.esquecidos, "alarm-warning-line"),
     semSuporte("novos-hoje", t.novosHoje, "user-add-line"),

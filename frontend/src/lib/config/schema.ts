@@ -563,6 +563,7 @@ export const TextosSchema = z.object({
       semPerfil: z.string().default("Indisponível para o seu perfil."),
       semRespostaGenerico: z.string().default("Sem resposta acima do limite"),
       vazio: z.string().default("Nenhum atendente para filtrar."),
+      aguardandoHumano: z.string().default("Aguardando atendente"),
     }).prefault({}),
     abertura: z.object({
       erroAcesso: z.string(),
@@ -592,6 +593,7 @@ export const TextosSchema = z.object({
       atendidoPelaIa: z.string(),
       codigo: z.string(),
       atrasoAtendente: z.string().default("Sem resposta há mais de 20 minutos"),
+      aguardandoHumano: z.string().default("Aguardando atendente · há {minutos} min"),
     }),
     cabecalho: z.object({
       atendidoPor: z.string(),
@@ -1912,6 +1914,11 @@ export const TextosSchema = z.object({
     }),
   }),
   automacao: z.object({
+    filaAguardandoHumano: z.object({
+      quando: z.string().default("Quando ninguém está online para receber"),
+      titulo: z.string().default("Fila aguardando atendente"),
+      ajuda: z.string().default("A automação coloca a conversa na fila e o CRM tenta de novo, entregando ao primeiro atendente elegível que ficar online."),
+    }).prefault({}),
     emBreve: z.object({
       selo: z.string().default("Em breve"),
       personalidade: z.string().default("Personalidade da IA"),

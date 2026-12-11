@@ -18,6 +18,7 @@ import org.springframework.stereotype.Repository;
 
 import com.synapse.crm.atendimento.application.AtendimentoRepositorio;
 import com.synapse.crm.atendimento.application.RecursoDeAtendimentoIndisponivelException;
+import com.synapse.crm.atendimento.application.filahumano.LeituraDaFilaAguardandoHumano;
 import com.synapse.crm.atendimento.domain.atendimento.Atendimento;
 import com.synapse.crm.atendimento.domain.atendimento.AtendimentoJaFinalizadoException;
 import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
@@ -153,6 +154,8 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
 
     private static final String SQL_ELEVAR_SERVICO = "SELECT set_config('app.papel', 'SERVICO', TRUE)";
 
+    private static final String SQL_ENCERRAR_ESPERA = "SELECT app_encerrar_espera_por_humano(?, ?, ?)";
+
     private static final String SQL_AVANCAR_VERSAO_EVENTO =
             "SELECT app_avancar_versao_evento_atendimento(?)";
 
@@ -162,9 +165,29 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
     private static final RowMapper<Atendimento> MAPEADOR = AtendimentoRepositorioJdbc::paraDominio;
 
     private final JdbcTemplate chat;
+    private final LeituraDaFilaAguardandoHumano fila;
 
-    AtendimentoRepositorioJdbc(@Qualifier(Pools.CHAT_DATA_SOURCE) DataSource chatDataSource) {
+    AtendimentoRepositorioJdbc(
+            @Qualifier(Pools.CHAT_DATA_SOURCE) DataSource chatDataSource, LeituraDaFilaAguardandoHumano fila) {
         this.chat = new JdbcTemplate(chatDataSource);
+        this.fila = fila;
+    }
+
+    /**
+     * Com a chave da fila desligada nenhuma linha entra nela (o endpoint recusa), entao nao ha o que fechar e o banco
+     * nem e tocado: e o que garante que, desligada, nenhuma instancia muda de comportamento. Item que ficou de quando a
+     * chave estava ligada e fechado pela revalidacao da rodada, quando ela voltar.
+     */
+    @Override
+    public Optional<Instant> encerrarEsperaPorHumano(
+            UUID atendimentoId, Instant quando, boolean mesmoSeAindaAguarda) {
+        TransacaoObrigatoria.exigir("encerrarEsperaPorHumano");
+        if (!fila.habilitada()) {
+            return Optional.empty();
+        }
+        Timestamp entrouEm = chat.queryForObject(
+                SQL_ENCERRAR_ESPERA, Timestamp.class, atendimentoId, Timestamp.from(quando), mesmoSeAindaAguarda);
+        return Optional.ofNullable(entrouEm).map(Timestamp::toInstant);
     }
 
     @Override

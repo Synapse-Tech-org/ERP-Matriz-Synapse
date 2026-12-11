@@ -466,3 +466,125 @@ Checklist do n8n para esta etapa:
 - [ ] Converter `funil.classificacao.inatividade_minutos` de string para inteiro.
 - [ ] Ler `descricao` de `/internal/v1/etapas` tratando `null` como "sem orientação".
 - [ ] Mover o lead pela rota que já existe, `POST /internal/v1/leads/{leadId}/etapa`.
+
+## 11. E241 — fila de nova tentativa: `aguardar-atendente` (09/12/2026)
+
+Chave `ia.distribuicao.fila_aguardando_humano` (`BOOLEAN`, valor inicial `"false"`, V139), lida em
+`GET /internal/v1/automation-config` como as outras `ia.distribuicao.*`. **Com a chave desligada nada muda em
+nenhuma instância.**
+
+**`POST /internal/v1/atendimentos/{id}/transferir-proximo-humano` não muda**, com a chave desligada ou ligada:
+mesmos `200`, `409` e `422`, sem `202` e sem campo novo. Quem enfileira é um endpoint separado.
+
+### Quando chamar
+
+A automação chama `POST /internal/v1/atendimentos/{id}/aguardar-atendente` **só** quando a transferência devolveu
+`409` com `motivo = SEM_ATENDENTE_ONLINE`. Cabeçalhos como nos outros comandos: `X-Synapse-Token` e
+`Idempotency-Key` (obrigatória). Corpo opcional, com o **mesmo** `setorId` da transferência, validado como no
+`transferir-proximo-humano`:
+
+```json
+{ "setorId": "5b1d3c52-9d6e-4f6e-8a41-0c77f5a8e2d9" }
+```
+
+O CRM guarda o atendimento na fila (FIFO) e **ele mesmo** tenta a transferência de novo. A automação não faz retry.
+Antes de enfileirar, o CRM tenta o rodízio uma vez, dentro do lock de distribuição: se alguém ficou online entre o
+`409` e esta chamada, transfere na hora. Isso fecha a corrida.
+
+### Respostas
+
+| Situação | Resposta |
+|---|---|
+| Chave desligada | `409`, `motivo = FUNCIONALIDADE_DESABILITADA`; nada é gravado |
+| Alguém online agora | `200`, `resultado = TRANSFERIDO` |
+| Ninguém online | `202`, `resultado = AGUARDANDO`, `primeiraVez = true` |
+| Atendimento já na fila (outra `Idempotency-Key`) | `202`, `primeiraVez = false`, mesmo `aguardandoDesde` |
+| Atendimento com atendente ou fora de `EM_IA` | `409`, `motivo = ATENDIMENTO_NAO_AGUARDA` |
+| Atendimento inexistente | `404` |
+| `setorId` inválido | `422` com o mesmo `motivo` do `transferir-proximo-humano` |
+
+Desabilitado (`409`):
+
+```json
+{
+  "type": "about:blank",
+  "title": "Operacao nao pode ser aplicada",
+  "status": 409,
+  "detail": "a fila de espera por atendente nao esta habilitada nesta instancia",
+  "motivo": "FUNCIONALIDADE_DESABILITADA"
+}
+```
+
+Transferido (`200`):
+
+```json
+{
+  "resultado": "TRANSFERIDO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "atendenteId": "2c9a41e7-6d0b-4b52-8d0e-3f1a7c5b9e10",
+  "status": "EM_ATENDIMENTO"
+}
+```
+
+Aguardando (`202`):
+
+```json
+{
+  "resultado": "AGUARDANDO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "aguardandoDesde": "2026-12-09T14:02:11.512Z",
+  "primeiraVez": true
+}
+```
+
+Repetição (`202`, o mesmo `aguardandoDesde`):
+
+```json
+{
+  "resultado": "AGUARDANDO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "aguardandoDesde": "2026-12-09T14:02:11.512Z",
+  "primeiraVez": false
+}
+```
+
+- **Envie a mensagem ao cliente apenas com `primeiraVez=true`.** O CRM não envia mensagem nem lembrete.
+- Repetir a **mesma** `Idempotency-Key` devolve a resposta original, sem reavaliar nada. Por isso, para um
+  atendimento que já está na fila, use uma chave nova se quiser a resposta com `primeiraVez=false`.
+- Um `setorId` diferente numa nova chamada substitui o setor guardado no item; não duplica nem perde a posição.
+
+### Como o CRM tenta de novo
+
+- Em ordem de entrada, no setor pedido, pelo **mesmo caminho do `transferir-proximo-humano`**: atendente vinculado
+  elegível e depois o rodízio (estratégia ativa, setor, presença e pausa de gestão). A rodada roda quando a presença
+  de alguém muda e a cada `synapse.atendimento.fila-aguardando-humano.intervalo-ms` (**padrão 120000**, 2 minutos,
+  valor sugerido pela Fêmina e ainda pendente de decisão). Cada rodada processa no máximo
+  `synapse.atendimento.fila-aguardando-humano.limite-por-rodada` itens (padrão 50). Não há limite de espera por
+  enquanto; o código está pronto para receber um.
+- **Quem está fora do rodízio nunca recebe pela fila** (`disponivel_para_ia = false`), mesmo sendo o único online
+  e mesmo sendo o vinculado do lead. Foi desenhado assim para a cirurgia da Fêmina.
+- Com a chave ligada, o item sai da fila **na mesma transação** de quem muda o atendimento, com
+  `ATENDIMENTO_MUDOU`: transferir (manual, explícito ou pela automação), assumir, enviar mensagem, finalizar e
+  devolver para a IA. Com a chave desligada essa saída não toca no banco (nada entra na fila); o que sobrou de
+  quando ela estava ligada é fechado pela revalidação da rodada quando ela voltar. A rodada só fecha como
+  `DISTRIBUIDO` o que ela mesma entregou. Cada item é revalidado na rodada como segunda proteção.
+- Log no backend: `[FILA_AGUARDANDO_ATENDENTE]` em entrar, distribuir, sair e rodada sem destino, só com
+  identificadores e tempo de espera.
+- Desligar a chave não apaga a fila: quem ainda estiver esperando volta a ser distribuído se ela for religada.
+
+### Cirurgia: não muda nada
+
+Na Fêmina a atendente de cirurgia fica fora do rodízio por desenho. A automação transfere esses casos direto para
+ela por `POST /internal/v1/atendimentos/{id}/transferir` com `atendenteId`, que não exige presença. Por isso a
+cirurgia nunca recebe o `409 SEM_ATENDENTE_ONLINE`, nunca chama `aguardar-atendente` e nunca entra na fila.
+Esse endpoint segue com as mesmas validações, respostas e eventos; só passa a tirar da fila o item que estiver ativo.
+
+Checklist do n8n **antes** de ligar a chave:
+
+- [ ] Chamar `aguardar-atendente` só no `409` com `motivo = SEM_ATENDENTE_ONLINE`, com o mesmo `setorId`.
+- [ ] Tratar `200 TRANSFERIDO` como transferência feita e `202 AGUARDANDO` como sucesso.
+- [ ] Mandar a mensagem ao cliente só com `primeiraVez=true`.
+- [ ] Não fazer retry: o CRM tenta de novo.
+- [ ] Remover o lembrete provisório e o plantão criados para o `409` de ninguém online.
+- [ ] Rever o fluxo de `ia.distribuicao.fora_expediente`.
+- [ ] Manter a cirurgia pelo `/transferir` com `atendenteId`, sem mudança.

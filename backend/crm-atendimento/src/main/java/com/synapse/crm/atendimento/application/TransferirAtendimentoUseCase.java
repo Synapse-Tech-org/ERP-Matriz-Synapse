@@ -10,6 +10,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.synapse.crm.atendimento.application.filahumano.LogDaFila;
 import com.synapse.crm.atendimento.domain.atendimento.Atendimento;
 import com.synapse.crm.atendimento.domain.atendimento.AtendimentoJaFinalizadoException;
 import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
@@ -139,6 +140,9 @@ public class TransferirAtendimentoUseCase {
         }
 
         if (paraAtendenteId == null && antes.status() == StatusAtendimento.EM_IA) {
+            // Nada muda no atendimento e nenhum evento sai; quem pediu "deixe com a IA" tambem o tira da fila.
+            atendimentos.encerrarEsperaPorHumano(antes.id(), agora, true)
+                    .ifPresent(entrouEm -> LogDaFila.saiuPorMudanca(antes.id(), entrouEm, agora));
             return antes;
         }
 
