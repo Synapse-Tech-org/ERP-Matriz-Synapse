@@ -1771,6 +1771,9 @@
           "format" : "uuid",
           "type" : "string"
         },
+        "respostaDeAvaliacao" : {
+          "type" : "boolean"
+        },
         "status" : {
           "type" : "string"
         }

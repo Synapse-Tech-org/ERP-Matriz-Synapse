@@ -1949,6 +1949,11 @@ export const TextosSchema = z.object({
       titulo: z.string().default("Respeitar férias e substitutos"),
       ajuda: z.string().default("Quem está de férias sai da distribuição e o substituto cadastrado assume. As férias são agendadas em Gestão, Equipe, na ficha de cada pessoa."),
     }).prefault({}),
+    respostaDeAvaliacao: z.object({
+      quando: z.string().default("O cliente responde ao convite de avaliação"),
+      titulo: z.string().default("Manter a resposta na conversa encerrada"),
+      ajuda: z.string().default("A resposta por botão ao convite fica no atendimento avaliado, sem abrir outro, por até 24 horas. Só vale quando a automação registra o convite como avaliação, com os botões."),
+    }).prefault({}),
     emBreve: z.object({
       selo: z.string().default("Em breve"),
       personalidade: z.string().default("Personalidade da IA"),

@@ -24,5 +24,9 @@ public interface AtendimentoDaAutomacaoRepositorio {
 
     boolean leadExiste(UUID leadId);
 
-    record Vinculo(UUID atendimentoId, UUID leadId, StatusAtendimento status) {}
+    /**
+     * @param respostaDeAvaliacao a mensagem consultada e a resposta ao convite de avaliacao, gravada
+     *     no atendimento ja encerrado: nao e conversa nova (E245)
+     */
+    record Vinculo(UUID atendimentoId, UUID leadId, StatusAtendimento status, boolean respostaDeAvaliacao) {}
 }

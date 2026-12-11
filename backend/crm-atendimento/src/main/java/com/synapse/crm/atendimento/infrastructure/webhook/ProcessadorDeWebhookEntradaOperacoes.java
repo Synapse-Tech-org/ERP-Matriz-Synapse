@@ -35,6 +35,7 @@ import com.synapse.crm.atendimento.application.referencia.CorrelacionarMensagemD
 import com.synapse.crm.atendimento.application.referencia.MensagemIdExternoRepositorio;
 import com.synapse.crm.atendimento.application.referencia.MontadorDeReferenciaDeMensagem;
 import com.synapse.crm.atendimento.application.referencia.OrigemDeMensagemRepositorio;
+import com.synapse.crm.atendimento.application.respostaavaliacao.DetectorDeRespostaDeAvaliacao;
 import com.synapse.crm.atendimento.domain.canal.CanalGateway;
 import com.synapse.crm.atendimento.domain.canal.MidiaRecebidaInvalidaException;
 import com.synapse.crm.atendimento.domain.canal.MidiaRecebidaRemovidaNoProvedorException;
@@ -95,6 +96,7 @@ public class ProcessadorDeWebhookEntradaOperacoes {
     private final RegistrarReacaoDoClienteUseCase registrarReacao;
     private final MensagemIdExternoRepositorio idsExternos;
     private final OrigemDeMensagemRepositorio origens;
+    private final DetectorDeRespostaDeAvaliacao avaliacoes;
     private final AtendimentoRepositorio atendimentos;
     private final ConfiguracaoDoComandoResetRepositorio configuracaoDoReset;
     private final ConfiguracaoDoComandoResetGeralRepositorio configuracaoDoResetGeral;
@@ -127,6 +129,7 @@ public class ProcessadorDeWebhookEntradaOperacoes {
             RegistrarReacaoDoClienteUseCase registrarReacao,
             MensagemIdExternoRepositorio idsExternos,
             OrigemDeMensagemRepositorio origens,
+            DetectorDeRespostaDeAvaliacao avaliacoes,
             AtendimentoRepositorio atendimentos,
             ConfiguracaoDoComandoResetRepositorio configuracaoDoReset,
             ConfiguracaoDoComandoResetGeralRepositorio configuracaoDoResetGeral,
@@ -155,6 +158,7 @@ public class ProcessadorDeWebhookEntradaOperacoes {
         this.registrarReacao = registrarReacao;
         this.idsExternos = idsExternos;
         this.origens = origens;
+        this.avaliacoes = avaliacoes;
         this.atendimentos = atendimentos;
         this.configuracaoDoReset = configuracaoDoReset;
         this.configuracaoDoResetGeral = configuracaoDoResetGeral;
@@ -526,6 +530,7 @@ public class ProcessadorDeWebhookEntradaOperacoes {
         var encontrada = java.util.Set.of("z-api","evolution").contains(tradutor.provedor())
                 ? origens.buscarPorIdentidade(new com.synapse.crm.atendimento.domain.canal.IdentidadeDeMensagemDoCanal(
                         tradutor.provedor(), mensagem.identificadorDestino(), "WHATSAPP", contextoWamid), leadId)
+                        .or(() -> avaliacoes.conviteCitado(contextoWamid))
                 : origens.buscarPorWamid(contextoWamid);
         return encontrada
                 .filter(origem -> leadId.equals(origem.leadId()))

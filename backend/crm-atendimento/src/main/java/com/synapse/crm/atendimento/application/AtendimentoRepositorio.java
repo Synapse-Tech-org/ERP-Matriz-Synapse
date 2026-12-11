@@ -29,6 +29,9 @@ public interface AtendimentoRepositorio {
      */
     Optional<Atendimento> abertoDoLead(UUID leadId);
 
+    /** O atendimento iniciado por ultimo deste lead, aberto ou ja finalizado. */
+    Optional<Atendimento> maisRecenteDoLead(UUID leadId);
+
     /** Este atendimento, se quem pede o alcanca. */
     Optional<Atendimento> porId(UUID atendimentoId);
 

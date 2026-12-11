@@ -222,6 +222,7 @@ function normalizarAba(valor: string | null, visualV2: boolean): AbaAutomacaoV2 
 
 const CHAVE_FILA_AGUARDANDO_HUMANO = "ia.distribuicao.fila_aguardando_humano";
 const CHAVE_FERIAS = "ia.distribuicao.ferias_substituicao";
+const CHAVE_RESPOSTA_DE_AVALIACAO = "atendimento.resposta_avaliacao_no_finalizado";
 
 function RegrasDeComportamento({ parametros, podeEditar }: {
   parametros: ParametroAutomacao[];
@@ -236,12 +237,17 @@ function RegrasDeComportamento({ parametros, podeEditar }: {
     ? [{ chave: CHAVE_FERIAS, quando: textos.feriasNaDistribuicao.quando,
         acao: textos.feriasNaDistribuicao.titulo, ajuda: textos.feriasNaDistribuicao.ajuda }]
     : [];
+  const avaliacao = parametros.some((p) => p.chave === CHAVE_RESPOSTA_DE_AVALIACAO)
+    ? [{ chave: CHAVE_RESPOSTA_DE_AVALIACAO, quando: textos.respostaDeAvaliacao.quando,
+        acao: textos.respostaDeAvaliacao.titulo, ajuda: textos.respostaDeAvaliacao.ajuda }]
+    : [];
   const regras: { chave: string; quando: string; acao: string; ajuda?: string }[] = [
     { chave: "ia.transferir_apos_mensagens", quando: "A conversa atinge o limite de mensagens", acao: "Sugerir transferência para um atendente" },
     { chave: "ia.distribuicao.perguntar_preferencia", quando: "Antes de transferir", acao: "Perguntar por preferência de atendente" },
     { chave: "ia.distribuicao.atendente_vinculado", quando: "O contato já tem um atendente vinculado", acao: "Priorizar o atendente vinculado, se estiver disponível" },
     ...filaDeEspera,
     ...ferias,
+    ...avaliacao,
   ];
   const disponiveis = regras.flatMap((regra) => {
     const parametro = parametros.find((p) => p.chave === regra.chave);
@@ -291,7 +297,7 @@ function GeralAutomacao({ textos, visualV2 = false }: { textos: Textos; visualV2
   const parametrosAvancados = parametros.data?.filter((p) => !p.chave.startsWith("clinica.") && !pertenceAsConfiguracoesGerais(p.chave) && !CHAVES_CLASSIFICACAO_DO_FUNIL.includes(p.chave) && (!visualV2 || ![
     "automacao.habilitada", "automacao.saudacao", "ia.distribuicao.por_botoes", "ia.preenchimento_automatico",
     "ia.transferir_apos_mensagens", "ia.distribuicao.perguntar_preferencia", "ia.distribuicao.atendente_vinculado",
-    CHAVE_FILA_AGUARDANDO_HUMANO,
+    CHAVE_FILA_AGUARDANDO_HUMANO, CHAVE_RESPOSTA_DE_AVALIACAO,
   ].includes(p.chave)));
 
   return (
