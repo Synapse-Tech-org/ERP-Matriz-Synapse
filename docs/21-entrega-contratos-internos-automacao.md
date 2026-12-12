@@ -698,7 +698,8 @@ Todas as condições:
 2. o lead não tem atendimento aberto;
 3. a mensagem recebida cita uma mensagem registrada com `origemTipo = "AVALIACAO"`;
 4. o atendimento da mensagem citada está `FINALIZADO` e é o mais recente do lead;
-5. a mensagem citada foi enviada há no máximo 24 horas;
+5. a mensagem citada foi enviada há menos tempo que `atendimento.resposta_avaliacao_janela_minutos` (`INT`,
+   de 1 a 1440, valor inicial `180`, V143). No limite exato já venceu. Valor que não seja um número positivo desliga a regra;
 6. o texto recebido é uma das opções do convite, ignorando acento, caixa e espaços das pontas.
 
 Convite sem `opcoes` não entra na regra. Texto livre citando o convite abre atendimento, como antes.
@@ -747,6 +748,15 @@ Nada mudou no contrato de `mensagens-enviadas`: ele já aceita `opcoes`, `tipo` 
 - `chaveDeEnvio` continua opcional: envie só se o convite foi reservado antes do envio.
 - Na Z-API e na Evolution, o CRM resolve a citação do convite pelo `wamid` registrado; só para convite de
   avaliação com opções e com a chave ligada.
+
+### O prazo tem de ser o mesmo dos dois lados
+
+O EV-00 e o EV-08 (`avaliacao_pendente_ttl_segundos` = `10800`) e o serviço `automacao/`
+(`JANELA_AVALIACAO_MINUTOS` = `180`) esperam a avaliação por 3 horas. O CRM usa o mesmo prazo por padrão. Depois
+dele o toque é uma mensagem comum: abre atendimento e segue para a conversa.
+
+Para que um toque tardio não chegue à IA, aumente a chave do CRM (por exemplo `1440`, 24 horas). Nesse caso a
+automação precisa ignorar `respostaDeAvaliacao = true` também quando ela mesma já não tem avaliação pendente.
 
 ### O que o n8n precisa fazer antes de ligar a chave
 
