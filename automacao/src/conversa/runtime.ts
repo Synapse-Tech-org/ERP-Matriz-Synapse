@@ -42,7 +42,7 @@ export function codigoSeguro(e: unknown) {
 
 export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: ConfiguracaoBanco,
   prompts: { listarPrompts(): Promise<Parametro[]> }, avisar: (codigo: string) => void,
-  perfil: {diagnostico?:boolean; midiaPublica?:boolean; jornadaConsultiva?:boolean} = {}) {
+  perfil: {diagnostico?:boolean; midiaPublica?:boolean; handoffCrm?:boolean} = {}) {
   const { restricao: publico, numeros } = carregarPublicoConversa(env);
   if (env.AUTOMACAO_CONVERSA_MODO !== "AGENTE_IA") throw new Error("MODO_CONVERSA_NAO_IMPLEMENTADO");
   const token = textoObrigatorio(env.AUTOMACAO_WEBHOOK_REPASSE_TOKEN);
@@ -79,7 +79,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   const tokenAvaliacao = env.AUTOMACAO_AVALIACAO_TOKEN;
   const headerAvaliacao = env.AUTOMACAO_AVALIACAO_AUTH_HEADER?.trim().toLowerCase();
   const processar = criarTurnoWebhook(env, { agente, modelos, http, memoria: new MemoriaAgente(pool),
-    ...(perfil.jornadaConsultiva ? {jornadaConsultiva:true} : {}),
+    ...(perfil.handoffCrm ? {handoffCrm:true} : {}),
     pendencias:new PendenciasAtendentePostgres(pool),
     respostasFollowup:new RespostasFollowupPostgres(pool),
     avaliacao,buffer,suprimirAvaliacao:atendimento => pendenciasAvaliacao.suprimir(atendimento),

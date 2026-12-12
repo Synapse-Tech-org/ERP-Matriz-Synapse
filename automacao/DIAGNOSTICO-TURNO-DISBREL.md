@@ -41,14 +41,11 @@ por horario estar desligada. O contexto da triagem declara o expediente e
 o executor tambem o acrescenta, mas nenhum dos dois trechos manda repetir
 uma saudacao.
 
-## Jornada consultiva, fila e audio
+## Configuracao, fila e audio
 
-- Na Disbrel, o perfil de execucao omite nome proprio, orienta abertura
-  compra/suporte, pede o produto/necessidade e so depois o CPF. A ferramenta
-  nao e oferecida sem CPF valido e exige um trecho da fala do cliente que
-  identifique a necessidade. O CPF digitado nao sai para o modelo de conversa
-  nem para a memoria tecnica. A Automacao so guarda um sinal de recebimento e
-  nao preenche o cadastro do lead. A mensagem original continua no CRM.
+- As instrucoes comerciais da Disbrel sao editadas no painel de prompts:
+  abertura, compra ou suporte, coleta de dados e momento de transferir. O
+  executor nao injeta uma jornada de coleta especifica por cliente.
 - Fila: somente 409 `SEM_ATENDENTE_ONLINE` do rodizio, quando a fila esta
   habilitada no CRM, aciona `aguardar-atendente` com o mesmo setor. O aviso
   sai uma vez conforme o contrato e nao confirma transferencia enquanto o

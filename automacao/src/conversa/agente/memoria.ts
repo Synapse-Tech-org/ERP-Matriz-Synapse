@@ -11,12 +11,11 @@ export class MemoriaAgente {
     return r.rows.map(x => x.message);
   }
 
-  async registrarTurno(sessao: string, pergunta: string, resposta: string, cpfInformado = false) {
+  async registrarTurno(sessao: string, pergunta: string, resposta: string) {
     if (!sessao) throw new Error('SESSAO_AUSENTE');
     // As duas mensagens sao atomicas e mantem o formato do historico do agente.
     await this.banco.query('INSERT INTO public.n8n_chat_histories(session_id,message) VALUES ($1,$2::jsonb),($1,$3::jsonb)',
-      [sessao, JSON.stringify({ type: 'human', content: pergunta, ...(cpfInformado ? {cpfInformado:true} : {}) }),
-        JSON.stringify({ type: 'ai', content: resposta })]);
+      [sessao, JSON.stringify({ type: 'human', content: pergunta }), JSON.stringify({ type: 'ai', content: resposta })]);
   }
 
   async resetar(sessao: string) {

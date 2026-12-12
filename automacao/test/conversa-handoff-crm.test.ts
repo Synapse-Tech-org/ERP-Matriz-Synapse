@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ModeloDeAtendimento } from "../src/conversa/agente/modelo.js";
-import { prepararJornadaConsultiva } from "../src/conversa/agente/jornada-consultiva.js";
 import { chavesPrompt } from "../src/conversa/agente/prompts.js";
 import { criarTurnoWebhook } from "../src/conversa/agente/turno-webhook.js";
 import { FalhaIntegracao, type TransporteJson } from "../src/followup/http.js";
 import type { MensagemRecebida } from "../src/conversa/entrada.js";
-import { DiagnosticoTurno, lerDiagnosticoTurno } from "../src/conversa/diagnostico-turno.js";
 
-const cpf = "529.982.247-25";
 const cfg = {modeloRouter:"router",modeloTriagem:"triagem",modeloInstitucional:"faq",router:"Classifique",
   global:"Regra geral",triagem:"Oriente o cliente",institucional:"FAQ",contexto:"Contexto",contextoInstitucional:"FAQ"};
-function simularModelo(tipo: "texto"|"ferramenta", necessidade = "cervejeira") {
+function simularModelo(tipo: "texto"|"ferramenta") {
   const pedidos: Record<string,unknown>[] = [];
   const modelo = new ModeloDeAtendimento({async chamar(_url,_headers,corpo) {
     const p = corpo as Record<string,unknown>;
@@ -19,54 +16,31 @@ function simularModelo(tipo: "texto"|"ferramenta", necessidade = "cervejeira") {
     if (p.model==="router") return {choices:[{finish_reason:"stop",message:{content:"TRIAGEM_OU_TRANSFERENCIA"}}]};
     return tipo==="ferramenta"
       ? {choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",
-          function:{name:"transferir_atendimento",arguments:JSON.stringify({atendenteId:null,necessidade})}}]}}]}
+          function:{name:"transferir_atendimento",arguments:JSON.stringify({atendenteId:null})}}]}}]}
       : {choices:[{finish_reason:"stop",message:{content:"Qual equipamento voce procura?"}}]};
   }},"https://modelo.invalid","fixture");
   return {modelo,pedidos};
 }
 
-test("sem CPF a triagem apenas conversa e o router nao recebe os dados de historico", async () => {
+test("triagem usa o prompt e nome salvos sem acrescentar regras de coleta", async () => {
   const {modelo,pedidos} = simularModelo("texto");
-  const historico = [{type:"human",content:"Gostaria de comprar um produto"}];
-  const consultiva = prepararJornadaConsultiva("oi",historico);
-  await modelo.responder(cfg,consultiva.falaAtual,consultiva.memoria,{faq:[],equipe:[],consultiva},
-    async () => assert.fail("nao transfere sem CPF"));
-  assert.equal("tools" in pedidos[1]!,false);
-  assert.doesNotMatch(JSON.stringify(pedidos[0]),/Gostaria/);
-  assert.match(JSON.stringify(pedidos[1]),/Quando entender a necessidade, pergunte o CPF/);
+  const prompts = {async listarPrompts() {
+    return [...Object.values(chavesPrompt).map(chave=>({chave,valor:chave===chavesPrompt.triagem
+      ? "ORIENTACAO EDITAVEL DO PAINEL" : "fixture"})),{chave:"ia.perfil.nome",valor:"Nome escolhido no painel"}];
+  }};
+  await modelo.responderComBanco(prompts,cfg,"Quero falar com alguem",[],{faq:[],equipe:[]},
+    undefined,async () => assert.fail("o modelo de teste so responde texto"));
+  const corpo = JSON.stringify(pedidos[1]);
+  assert.match(corpo,/ORIENTACAO EDITAVEL DO PAINEL/);
+  assert.match(corpo,/Nome escolhido no painel/);
+  assert.doesNotMatch(corpo,/CPF|Fluxo obrigatorio|compra ou precisa de suporte|"necessidade"/);
+  assert.ok("tools" in pedidos[1]!);
 });
 
-test("CPF fica mascarado e transferencia exige necessidade literal especifica", async () => {
-  const s = simularModelo("ferramenta");
-  const historico = [{type:"human",content:"Procuro uma cervejeira"}];
-  const consultiva = prepararJornadaConsultiva("Meu CPF: "+cpf,historico);
-  assert.equal(consultiva.cpfNesteTurno,true);
-  assert.equal(prepararJornadaConsultiva("529.982.247-24",[]).cpfInformado,false);
-  const diagnostico = new DiagnosticoTurno();
-  let chamadas = 0;
-  await s.modelo.responder(cfg,consultiva.falaAtual,consultiva.memoria,{faq:[],equipe:[],consultiva},
-    async () => { chamadas++; },undefined,diagnostico);
-  assert.equal(chamadas,1);
-  assert.doesNotMatch(JSON.stringify(s.pedidos),/529|982|247-25/);
-  const publico = lerDiagnosticoTurno(diagnostico.eventos());
-  assert.ok(publico.find(e=>e.pedido)?.pedido?.mensagens.length);
-  assert.doesNotMatch(JSON.stringify(publico),/Regra geral|Procuro uma cervejeira/);
-  assert.match(JSON.stringify(lerDiagnosticoTurno(diagnostico.eventos(),true)),/Regra geral/);
-  assert.doesNotMatch(JSON.stringify(diagnostico.eventos()),/Procuro uma cervejeira|529\.982/);
-
-  const generica = simularModelo("ferramenta","entendi, preciso comprar um produto");
-  const j = prepararJornadaConsultiva("entendi, preciso comprar um produto",[{type:"human",content:"[documento omitido]",cpfInformado:true}]);
-  const r = await generica.modelo.responder(cfg,j.falaAtual,j.memoria,{faq:[],equipe:[],consultiva:j},
-    async () => assert.fail("necessidade generica nao autoriza transferencia"));
-  assert.ok("texto" in r);
-  assert.match(r.texto,/Qual produto/);
-});
-
-function turnoDeTeste(opcao: "conflito"|"fila"|"replay"|"outro409"|"texto") {
+function turnoDeTeste(opcao: "conflito"|"fila"|"replay"|"outro409") {
   const chamadas:string[] = [];
   const envios:string[] = [];
-  const memoria:unknown[][] = [];
-  const modelo = simularModelo(opcao==="texto" ? "texto" : "ferramenta").modelo;
+  const modelo = simularModelo("ferramenta").modelo;
   const http:TransporteJson = {async chamar(url,_headers,corpo,observar) {
     if (url.includes("/mensagens-recebidas/atendimento?")) return {ativo:true,atendimentoId:"at",status:"EM_IA"};
     if (url.endsWith("/automation-config")) return {parametros:[
@@ -92,25 +66,21 @@ function turnoDeTeste(opcao: "conflito"|"fila"|"replay"|"outro409"|"texto") {
     assert.fail("rota inesperada: "+url);
   }};
   const turno = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"fixture"},{
-    jornadaConsultiva:true,http,modelos:cfg,
+    handoffCrm:true,http,modelos:cfg,
     agente:{modelo,canal:{async enviar(_telefone,texto){envios.push(texto); return "wa";}},
       prompts:{async listarPrompts(){return Object.values(chavesPrompt).map(chave=>({chave,valor:"fixture"}));}}},
-    memoria:{async historico(){return [{type:"human",content:"Preciso de uma cervejeira"}];},
-      async registrarTurno(...args){memoria.push(args);},async resetar(){assert.fail("reset nao esperado");}},
+    memoria:{async historico(){return [];},async registrarTurno(){},async resetar(){assert.fail("reset nao esperado");}},
   });
   const m:MensagemRecebida = { provedor:"z-api",instancia:"z",telefone:"5511999990001",
-    mensagemId:"m1",mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:cpf} };
-  return {turno:()=>turno("execucao",m),chamadas,envios,memoria};
+    mensagemId:"m1",mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:"Quero falar com um atendente"} };
+  return {turno:()=>turno("execucao",m),chamadas,envios};
 }
 
-test("conflito de setor avisa sem atribuir e sem salvar CPF na memoria", async () => {
+test("conflito de setor avisa sem atribuir ou enfileirar", async () => {
   const t = turnoDeTeste("conflito");
   assert.equal(await t.turno(),"TRANSFERENCIA_FALHA_COM_AVISO");
   assert.deepEqual(t.chamadas,[]);
   assert.equal(t.envios.length,1);
-  assert.equal(t.memoria[0]?.[1],"[documento omitido]");
-  assert.equal(t.memoria[0]?.[3],true);
-  assert.doesNotMatch(JSON.stringify(t.memoria),/529\.982/);
 });
 
 test("apenas 409 sem online pede fila, e somente primeira entrada avisa", async () => {
