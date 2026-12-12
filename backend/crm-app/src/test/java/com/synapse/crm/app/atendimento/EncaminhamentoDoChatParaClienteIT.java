@@ -91,6 +91,16 @@ class EncaminhamentoDoChatParaClienteIT extends PostgresIT {
         ana = idDoUsuario(EMAIL_ANA);
         bruno = idDoUsuario(EMAIL_BRUNO);
         gestor = idDoUsuario(EMAIL_GESTOR);
+        descartarEnviosPendentesDeOutrasClasses();
+    }
+
+    /**
+     * O banco e compartilhado entre as ITs e o publicador reserva um lote por vez, do mais antigo para o mais novo. Com
+     * um lote inteiro de envios pendentes deixados por outra classe, a unica rodada chamada pelo teste nem alcanca a
+     * mensagem dele, que fica PENDENTE.
+     */
+    private void descartarEnviosPendentesDeOutrasClasses() {
+        jdbc.update("DELETE FROM outbox_evento WHERE tipo = 'canal.mensagem.enviar' AND publicado_em IS NULL AND esgotado_em IS NULL");
     }
 
     @AfterEach
