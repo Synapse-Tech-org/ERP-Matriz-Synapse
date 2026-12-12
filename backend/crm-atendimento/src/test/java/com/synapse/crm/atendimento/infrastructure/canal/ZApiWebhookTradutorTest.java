@@ -314,6 +314,73 @@ class ZApiWebhookTradutorTest {
         assertThat(citada.idExterno()).isEqualTo(tradutor.traduzir(recebido()).getFirst().idExterno());
     }
 
+    /** Os tres formatos de {@code buttonReply} que a Automacao aceita (f393c04); o CRM precisa ler os mesmos. */
+    @ParameterizedTest @ValueSource(strings = {
+            "{\"id\":\"avaliacao:otimo\",\"text\":\"Ótimo\"}",
+            "{\"buttonId\":\"avaliacao:otimo\",\"message\":\"Ótimo\"}",
+            "{\"selectedButtonId\":\"avaliacao:otimo\",\"selectedDisplayText\":\"Ótimo\"}",
+            "{\"id\":\"avaliacao:otimo\",\"buttonId\":\"avaliacao:otimo\",\"title\":\"Ótimo\",\"text\":\"Ótimo\"}"})
+    void buttonReplyViraRespostaDeBotaoComIdReferenciaERepasse(String botao) throws Exception {
+        var evento = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(recebido());
+        evento.remove("text");
+        evento.put("referenceMessageId", "convite-whatsapp");
+        evento.set("buttonReply", json.readTree(botao));
+        var habilitado = new ZApiWebhookTradutor(json, "SINTETICA-A", "WHATSAPP", true);
+
+        var resultado = habilitado.traduzirComDescartes(evento.toString());
+
+        assertThat(resultado.descartes()).isEmpty();
+        assertThat(resultado.mensagens()).singleElement().satisfies(mensagem -> {
+            assertThat(mensagem.tipo()).isEqualTo("TEXTO");
+            assertThat(mensagem.texto()).isEqualTo("Ótimo");
+            assertThat(mensagem.contextoWamid()).isEqualTo("convite-whatsapp");
+            try {
+                var interacao = json.readTree(mensagem.metadados()).path("respostaInterativa");
+                assertThat(interacao.path("tipo").asText()).isEqualTo("BOTAO");
+                assertThat(interacao.path("identificador").asText()).isEqualTo("avaliacao:otimo");
+            } catch (Exception erro) {
+                throw new AssertionError(erro);
+            }
+        });
+        assertThat(habilitado.repasseSemGrupos(evento.toString(), null)).isPresent();
+    }
+
+    /** Mesma regra estrita da Automacao: id e rotulo obrigatorios, sem conflito entre chaves, um so formato. */
+    @ParameterizedTest @ValueSource(strings = {
+            "{\"text\":\"Ótimo\"}",
+            "{\"id\":\"avaliacao:otimo\"}",
+            "{\"id\":\"avaliacao:otimo\",\"buttonId\":\"outro\",\"text\":\"Ótimo\"}",
+            "{\"id\":\"avaliacao:otimo\",\"text\":\"Ótimo\",\"message\":\"Bom\"}",
+            "{\"id\":1,\"text\":\"Ótimo\"}",
+            "{\"id\":\"avaliacao:otimo\",\"text\":false}",
+            "{}", "[]", "null"})
+    void buttonReplyMalformadoNaoInventaTextoNemDisparaRepasse(String botao) throws Exception {
+        var evento = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(recebido());
+        // O texto comum fica no evento de proposito: nao pode virar a resposta no lugar do clique invalido.
+        evento.set("buttonReply", json.readTree(botao));
+        var habilitado = new ZApiWebhookTradutor(json, "SINTETICA-A", "WHATSAPP", true);
+
+        var resultado = habilitado.traduzirComDescartes(evento.toString());
+
+        assertThat(resultado.mensagens()).isEmpty();
+        assertThat(resultado.descartes()).singleElement().extracting(TradutorDeCanal.ItemDescartado::motivo)
+                .isEqualTo(TradutorDeCanal.MotivoDeDescarte.ITEM_MALFORMADO);
+        assertThat(habilitado.repasseSemGrupos(evento.toString(), null)).isEmpty();
+    }
+
+    @Test void buttonReplyJuntoComOutraRespostaInterativaEAmbiguoEDescartado() throws Exception {
+        var evento = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(recebido());
+        evento.remove("text");
+        evento.putObject("buttonReply").put("id", "avaliacao:otimo").put("text", "Ótimo");
+        evento.putObject("buttonsResponseMessage").put("buttonId", "outro").put("message", "Bom");
+
+        var resultado = tradutor.traduzirComDescartes(evento.toString());
+
+        assertThat(resultado.mensagens()).isEmpty();
+        assertThat(resultado.descartes()).singleElement().extracting(TradutorDeCanal.ItemDescartado::motivo)
+                .isEqualTo(TradutorDeCanal.MotivoDeDescarte.ITEM_MALFORMADO);
+    }
+
     private String status(String estado) {
         return "{\"type\":\"MessageStatusCallback\",\"instanceId\":\"SINTETICA-A\",\"status\":\"" + estado + "\",\"ids\":[\"w-1\"],\"momment\":1791800002000,\"isGroup\":false}";
     }

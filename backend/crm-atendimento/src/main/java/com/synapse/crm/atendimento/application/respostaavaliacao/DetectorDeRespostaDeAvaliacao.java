@@ -10,8 +10,6 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 import com.synapse.crm.atendimento.application.AtendimentoRepositorio;
-import com.synapse.crm.atendimento.application.referencia.OrigemDeMensagem;
-import com.synapse.crm.atendimento.application.referencia.OrigemDeMensagemRepositorio;
 import com.synapse.crm.atendimento.domain.atendimento.Atendimento;
 import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
 import com.synapse.crm.atendimento.domain.mensagem.ReferenciaDeMensagem;
@@ -31,32 +29,10 @@ public class DetectorDeRespostaDeAvaliacao {
 
     private final AtendimentoRepositorio atendimentos;
     private final ConviteDeAvaliacaoRepositorio convites;
-    private final OrigemDeMensagemRepositorio origens;
 
-    public DetectorDeRespostaDeAvaliacao(
-            AtendimentoRepositorio atendimentos,
-            ConviteDeAvaliacaoRepositorio convites,
-            OrigemDeMensagemRepositorio origens) {
+    public DetectorDeRespostaDeAvaliacao(AtendimentoRepositorio atendimentos, ConviteDeAvaliacaoRepositorio convites) {
         this.atendimentos = atendimentos;
         this.convites = convites;
-        this.origens = origens;
-    }
-
-    /**
-     * O convite citado, achado pelo id externo.
-     *
-     * <p>Na Z-API e na Evolution a citacao se resolve pela correlacao de canal, que o registro de
-     * {@code mensagens-enviadas} nao grava: sem este caminho o toque no botao chegaria sem citacao. Vale so
-     * para convite de avaliacao com opcoes e com a chave ligada; para qualquer outra mensagem citada nada
-     * muda. Quem chama confere que o convite e do mesmo lead.
-     */
-    public Optional<OrigemDeMensagem> conviteCitado(String idExterno) {
-        if (!convites.habilitada()) {
-            return Optional.empty();
-        }
-        return origens.buscarPorWamid(idExterno).filter(origem -> !convites
-                .opcoesDoConvite(origem.mensagem().id(), origem.mensagem().enviadoEm())
-                .isEmpty());
     }
 
     /**

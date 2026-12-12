@@ -342,12 +342,86 @@ class ZApiEntradaLocalIT extends PostgresIT {
                     .isEqualTo(chaveLigada ? 1 : 2);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM mensagem WHERE atendimento_id=? AND remetente_tipo='LEAD' AND conteudo='Otimo'",
                     Integer.class, atendimento)).isEqualTo(chaveLigada ? 1 : 0);
-            // Desligada, nada muda: a citacao continua sem ser resolvida nesse caminho, como hoje.
+            // A citacao e resolvida com a chave ligada ou nao: a chave decide so onde a mensagem fica, nao se ela cita.
             assertThat(jdbc.queryForObject("SELECT count(*) FROM mensagem_referencia WHERE origem_atendimento_id=?", Integer.class,
-                    atendimento)).isEqualTo(chaveLigada ? 1 : 0);
+                    atendimento)).isEqualTo(1);
         } finally {
             ligarRespostaDeAvaliacao(false);
         }
+    }
+
+    /** O mesmo toque no botao, no formato {@code buttonReply}: o CRM nao pode descarta-lo como tipo nao suportado. */
+    @Test void toqueEmButtonReplyDoConviteFicaNoFinalizado() throws Exception {
+        String convite = PREFIXO + "convite-br-" + lead;
+        registrarDaAutomacao(atendimento, convite, Map.of("tipo", "BOTOES", "conteudo", "Como foi seu atendimento?",
+                "opcoes", "[{\"id\":\"avaliacao:otimo\",\"titulo\":\"Otimo\"}]", "origemTipo", "AVALIACAO"));
+        assertThat(http.postForEntity("/api/v1/atendimentos/" + atendimento + "/finalizar", new HttpEntity<>(headers), String.class)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        ligarRespostaDeAvaliacao(true);
+        try {
+            ObjectNode toque = fixture("received.json");
+            toque.remove("text");
+            toque.put("messageId", "toque-br-" + lead).put("referenceMessageId", convite);
+            toque.putObject("buttonReply").put("id", "avaliacao:otimo").put("text", "Otimo");
+            assertThat(injetar(toque.toString())).isTrue();
+
+            processador.processarPendentes();
+
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM atendimento WHERE lead_id=?", Integer.class, lead)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM mensagem WHERE atendimento_id=? AND remetente_tipo='LEAD' AND conteudo='Otimo'",
+                    Integer.class, atendimento)).isEqualTo(1);
+        } finally {
+            ligarRespostaDeAvaliacao(false);
+        }
+    }
+
+    /** Qualquer mensagem registrada pela Automacao e citavel na Z-API, nao so o convite de avaliacao. */
+    @Test void citacaoDeMensagemDaAutomacaoEResolvidaPeloWamid() throws Exception {
+        String wamid = PREFIXO + "followup-" + lead;
+        registrarDaAutomacao(atendimento, wamid, Map.of("tipo", "TEXTO", "conteudo", "Posso ajudar com mais alguma coisa?"));
+        ObjectNode resposta = fixture("received.json");
+        resposta.put("messageId", "resposta-" + lead).put("referenceMessageId", wamid);
+        assertThat(injetar(resposta.toString())).isTrue();
+
+        processador.processarPendentes();
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM atendimento WHERE lead_id=?", Integer.class, lead)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM mensagem_referencia r JOIN mensagem m ON m.id=r.mensagem_id AND m.enviado_em=r.mensagem_enviada_em
+                 WHERE m.atendimento_id=? AND m.remetente_tipo='LEAD' AND r.tipo='RESPOSTA' AND r.origem_atendimento_id=?
+                   AND r.citacao_previa LIKE 'Posso ajudar%'
+                """, Integer.class, atendimento, atendimento)).isEqualTo(1);
+    }
+
+    /** Negativo: o id externo e global, entao a citacao so vale quando a mensagem citada e do proprio lead. */
+    @Test void citacaoDeMensagemDaAutomacaoDeOutroLeadNaoEResolvida() throws Exception {
+        UUID outroLead = UUID.randomUUID(); UUID outroAtendimento = UUID.randomUUID();
+        UUID ana = jdbc.queryForObject("SELECT id FROM usuario WHERE email='ana@dev.local'", UUID.class);
+        // O telefone e unico no banco compartilhado entre as ITs: derivado do id do lead para nao colidir com resto de outra classe.
+        String telefone = "55619" + String.format("%08d", Math.floorMod(outroLead.hashCode(), 100_000_000));
+        jdbc.update("INSERT INTO lead(id,nome,telefone,atendente_responsavel_id,status_basico,ultima_interacao_em,ultima_mensagem_do_lead_em) VALUES (?,?,?,?,'EM_ATENDIMENTO',now(),now())", outroLead, PREFIXO + outroLead, telefone, ana);
+        jdbc.update("INSERT INTO atendimento(id,lead_id,canal_credencial_id,atendente_id,status) VALUES (?,?,?,?,'EM_ATENDIMENTO')", outroAtendimento, outroLead, credencial, ana);
+        String wamid = PREFIXO + "de-outro-lead-" + outroLead;
+        registrarDaAutomacao(outroAtendimento, wamid, Map.of("tipo", "TEXTO", "conteudo", "Mensagem de outro cliente"));
+        ObjectNode resposta = fixture("received.json");
+        resposta.put("messageId", "resposta-" + lead).put("referenceMessageId", wamid);
+        assertThat(injetar(resposta.toString())).isTrue();
+
+        processador.processarPendentes();
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM mensagem WHERE atendimento_id=? AND remetente_tipo='LEAD'", Integer.class, atendimento)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM mensagem_referencia WHERE origem_atendimento_id=?", Integer.class, outroAtendimento)).isZero();
+    }
+
+    private void registrarDaAutomacao(UUID noAtendimento, String wamid, Map<String, String> campos) {
+        HttpHeaders interno = new HttpHeaders();
+        interno.set("X-Synapse-Token", "token-zapi-local");
+        interno.setContentType(MediaType.APPLICATION_JSON);
+        var corpo = new java.util.HashMap<String, String>(campos);
+        corpo.put("wamid", wamid);
+        var registrado = http.postForEntity("/internal/v1/atendimentos/" + noAtendimento + "/mensagens-enviadas",
+                new HttpEntity<>(corpo, interno), String.class);
+        assertThat(registrado.getStatusCode()).as(registrado.getBody()).isEqualTo(HttpStatus.OK);
     }
 
     /** A chave fica em memoria por {@code synapse.permissoes.revalidacao}: espera a leitura nova. */
