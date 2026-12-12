@@ -1952,7 +1952,7 @@ export const TextosSchema = z.object({
     respostaDeAvaliacao: z.object({
       quando: z.string().default("O cliente responde ao convite de avaliação"),
       titulo: z.string().default("Manter a resposta na conversa encerrada"),
-      ajuda: z.string().default("A resposta por botão ao convite fica no atendimento avaliado, sem abrir outro, por até 24 horas. Só vale quando a automação registra o convite como avaliação, com os botões."),
+      ajuda: z.string().default("A resposta por botão ao convite fica no atendimento avaliado, sem abrir outro, dentro do prazo do convite (3 horas, se ninguém mudar o parâmetro). Só vale quando a automação registra o convite como avaliação, com os botões."),
     }).prefault({}),
     emBreve: z.object({
       selo: z.string().default("Em breve"),

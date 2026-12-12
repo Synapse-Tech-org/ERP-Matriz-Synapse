@@ -1,7 +1,6 @@
 package com.synapse.crm.atendimento.application.respostaavaliacao;
 
 import java.text.Normalizer;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -25,9 +24,6 @@ import com.synapse.crm.atendimento.domain.mensagem.TipoReferencia;
  */
 @Component
 public class DetectorDeRespostaDeAvaliacao {
-
-    /** Idade maxima do convite citado. Faz parte da regra de negocio, igual para todo filho. */
-    private static final Duration VALIDADE_DO_CONVITE = Duration.ofHours(24);
 
     private final AtendimentoRepositorio atendimentos;
     private final ConviteDeAvaliacaoRepositorio convites;
@@ -73,8 +69,8 @@ public class DetectorDeRespostaDeAvaliacao {
         }
         String resposta = normalizar(conteudo);
         if (resposta.isEmpty()
-                || referencia.origemEnviadaEm().isBefore(agora.minus(VALIDADE_DO_CONVITE))
-                || !convites.habilitada()) {
+                || !convites.habilitada()
+                || !dentroDaJanela(referencia.origemEnviadaEm(), agora)) {
             return Optional.empty();
         }
         return atendimentos.maisRecenteDoLead(leadId)
@@ -84,6 +80,13 @@ public class DetectorDeRespostaDeAvaliacao {
                         .opcoesDoConvite(referencia.origemMensagemId(), referencia.origemEnviadaEm())
                         .stream()
                         .anyMatch(opcao -> normalizar(opcao).equals(resposta)));
+    }
+
+    /** No limite exato o convite ja venceu, como na automacao. Sem janela valida, a regra nao se aplica. */
+    private boolean dentroDaJanela(Instant enviadoEm, Instant agora) {
+        return convites.janela()
+                .filter(janela -> enviadoEm.isAfter(agora.minus(janela)))
+                .isPresent();
     }
 
     private static String normalizar(String texto) {
