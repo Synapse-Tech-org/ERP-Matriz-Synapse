@@ -51,7 +51,8 @@ test("registra repeticao na resposta do modelo antes de um unico POST Z-API, sem
   assert.equal(retorno?.medidas.perguntas,2);
   assert.equal(eventos.find(e => e.fase==="ENVIO")?.medidas.igualAoModelo,1);
   assert.equal(eventos.find(e => e.fase==="ENVIO_HTTP")?.medidas.tentativas,1);
-  assert.doesNotMatch(JSON.stringify(eventos), /PRIVAD[OA]|5554999999999|id-nao-guardar|Marcos/);
+  assert.doesNotMatch(JSON.stringify(eventos), /ENTRADA PRIVADA|MEMORIA PRIVADA|CONTEXTO PRIVADO|TOKEN PRIVADO|5554999999999|id-nao-guardar|Marcos/);
+  assert.doesNotMatch(JSON.stringify(lerDiagnosticoTurno(eventos)), /PROMPT PRIVADO/);
 });
 
 test("429 nao dispara retry do POST; circuito aberto registra zero chamadas reais", async () => {

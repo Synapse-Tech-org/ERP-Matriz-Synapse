@@ -41,7 +41,8 @@ export function codigoSeguro(e: unknown) {
 }
 
 export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: ConfiguracaoBanco,
-  prompts: { listarPrompts(): Promise<Parametro[]> }, avisar: (codigo: string) => void, diagnosticoAtivo = false) {
+  prompts: { listarPrompts(): Promise<Parametro[]> }, avisar: (codigo: string) => void,
+  perfil: {diagnostico?:boolean; midiaPublica?:boolean; jornadaConsultiva?:boolean} = {}) {
   const { restricao: publico, numeros } = carregarPublicoConversa(env);
   if (env.AUTOMACAO_CONVERSA_MODO !== "AGENTE_IA") throw new Error("MODO_CONVERSA_NAO_IMPLEMENTADO");
   const token = textoObrigatorio(env.AUTOMACAO_WEBHOOK_REPASSE_TOKEN);
@@ -66,7 +67,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     JSON.stringify([env.SYNAPSE_TENANT_CODIGO,env.AUTOMACAO_CRM_URL,banco.database,banco.user]),janelaBuffer,
     () => avisar("BUFFER_REDIS_INDISPONIVEL")).catch(async e => { await pool.end(); throw e; });
   const hostsZApi = new Set((env.AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI ?? "").split(",").map(h=>h.trim().toLowerCase()).filter(Boolean));
-  const processarMidia = criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi),env);
+  const processarMidia = criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi,fetch,perfil.midiaPublica),env);
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
   const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);
   const avaliacao = new FluxoAvaliacao({
@@ -78,6 +79,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   const tokenAvaliacao = env.AUTOMACAO_AVALIACAO_TOKEN;
   const headerAvaliacao = env.AUTOMACAO_AVALIACAO_AUTH_HEADER?.trim().toLowerCase();
   const processar = criarTurnoWebhook(env, { agente, modelos, http, memoria: new MemoriaAgente(pool),
+    ...(perfil.jornadaConsultiva ? {jornadaConsultiva:true} : {}),
     pendencias:new PendenciasAtendentePostgres(pool),
     respostasFollowup:new RespostasFollowupPostgres(pool),
     avaliacao,buffer,suprimirAvaliacao:atendimento => pendenciasAvaliacao.suprimir(atendimento),
@@ -110,7 +112,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   }
   async function executar(id:string, trabalho:(registrar:(d:DecisaoConversa) => void, diagnostico?:DiagnosticoTurno) => Promise<string>,
     filaMeta?:{ retryCount:number; retryLimit:number }) {
-    const diagnostico = diagnosticoAtivo ? new DiagnosticoTurno() : undefined;
+    const diagnostico = perfil.diagnostico ? new DiagnosticoTurno() : undefined;
     if (filaMeta) diagnostico?.registrar("FILA", filaMeta);
     // A chave primaria do painel continua protegendo depois da limpeza dos jobs.
     const nova = await pool.query("INSERT INTO automacao_infra.followup_rodada(id,fluxo) VALUES($1,'conversa-agente') ON CONFLICT DO NOTHING RETURNING id", [id]);

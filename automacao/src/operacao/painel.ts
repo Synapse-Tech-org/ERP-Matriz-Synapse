@@ -51,7 +51,7 @@ export function registrarPainel(
   if (deps.token) {
     registrarConsultaExterna(app, deps.token, deps.repositorio);
     if (painel.tenant === "disbrel") registrarConsultaConfiguracaoDisbrel(app, deps.token,
-      { prompts:painel.prompts, funil:painel.funilDiagnostico });
+      { prompts:painel.prompts, funil:painel.funilDiagnostico, execucoes:deps.repositorio });
   }
   app.get("/", async (_req, reply) => reply.redirect("/painel/"));
   if (painel.raizArquivos && existsSync(painel.raizArquivos))

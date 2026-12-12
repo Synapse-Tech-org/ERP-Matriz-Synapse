@@ -515,6 +515,13 @@ tbody tr:hover {
   grid-template-columns: 110px minmax(0, 1fr);
   margin: 16px 0;
 }
+.modelo-pedido {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 10px 0 18px;
+}
 .steps {
   list-style: none;
   padding: 0;

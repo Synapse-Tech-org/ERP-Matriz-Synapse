@@ -24,15 +24,38 @@ as execucoes e o lote antes de atribuir isso ao modelo. O cliente HTTP nao
 repete POST em erro ou redirecionamento; o diagnostico nao observa retries
 internos de provedores.
 
-Nenhum desses eventos guarda prompt, conversa, CPF, telefone ou ID de mensagem
-do WhatsApp. Os IDs tecnicos da OpenAI passam por validacao de formato. A
-telemetria vai para o registro de execucao existente e nao muda a resposta.
+O painel, em **Diagnostico do turno > Requisicao ao modelo**, mostra o
+endpoint, o modelo, as ferramentas, os papeis, a ordem das mensagens e as
+instrucoes de sistema aplicadas (com mascaramento). A API de execucoes so
+retorna a estrutura. Para as instrucoes, use
+`GET /painel/diagnostico/v1/execucoes/{id}/pedido-modelo` com o token de
+configuracao da Disbrel. Nenhuma dessas rotas retorna o corpo da conversa,
+o contexto dinamico do CRM, CPF ou ID de mensagem do WhatsApp. Os IDs tecnicos
+da OpenAI passam por validacao de formato. Execucoes anteriores nao ganham
+esse detalhamento.
 
 No incidente de 12/12/2026, a triagem recebeu um unico "oi" depois de um reset.
 O prompt global salvo ja pedia uma pergunta por vez e o router apenas
 classificava. O perfil salvo ainda tinha o nome Marcos, apesar da saudacao
 por horario estar desligada. O contexto da triagem declara o expediente e
 o executor tambem o acrescenta, mas nenhum dos dois trechos manda repetir
-uma saudacao. O ajuste de prompt pode ser testado separadamente: nome vazio e
-uma unica pergunta de abertura sobre compra ou suporte, sem um segundo
-"Como posso ajudar?" na mesma resposta.
+uma saudacao.
+
+## Jornada consultiva, fila e audio
+
+- Na Disbrel, o perfil de execucao omite nome proprio, orienta abertura
+  compra/suporte, pede o produto/necessidade e so depois o CPF. A ferramenta
+  nao e oferecida sem CPF valido e exige um trecho da fala do cliente que
+  identifique a necessidade. O CPF digitado nao sai para o modelo de conversa
+  nem para a memoria tecnica. A Automacao so guarda um sinal de recebimento e
+  nao preenche o cadastro do lead. A mensagem original continua no CRM.
+- Fila: somente 409 `SEM_ATENDENTE_ONLINE` do rodizio, quando a fila esta
+  habilitada no CRM, aciona `aguardar-atendente` com o mesmo setor. O aviso
+  sai uma vez conforme o contrato e nao confirma transferencia enquanto o
+  atendimento estiver aguardando. Substituto de ferias so e aceito quando
+  confirmado pelo CRM. Como o CRM ainda pode priorizar alguem de outro setor,
+  a guarda de conflito permanece, mas a Automacao avisa o cliente.
+- Midia Z-API na Disbrel nao exige `AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI`.
+  O download usa HTTPS, confirma IPs publicos e conecta no IP validado,
+  sem seguir redirecionamentos, sem passar tokens do canal e com limites
+  de tempo e tamanho. O mesmo comportamento antigo fica nos outros filhos.

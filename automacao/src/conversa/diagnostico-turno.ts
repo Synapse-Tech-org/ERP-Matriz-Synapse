@@ -16,6 +16,17 @@ const caminhos = ["OPENAI_ROUTER", "OPENAI_TRIAGEM", "OPENAI_INSTITUCIONAL"] as 
 export type CaminhoModelo = typeof caminhos[number];
 type Fase = keyof typeof fases;
 type Medidas<F extends Fase> = Partial<Record<typeof fases[F][number], number>>;
+const origensMensagem = ["sistema","contexto_crm","historico","mensagem_atual"] as const;
+type OrigemMensagem = typeof origensMensagem[number];
+const nomeFerramentas = ["transferir_atendimento","transferir_para_setor"] as const;
+export interface PedidoModeloDiagnostico {
+  endpoint: "/v1/chat/completions";
+  modelo: string;
+  instrucoes?: string;
+  mensagens: { papel:"system"|"user"|"assistant"; origem:OrigemMensagem; caracteres:number }[];
+  ferramentas: string[];
+  raciocinio?: "none";
+}
 export interface EventoDiagnosticoTurno {
   fase: Fase;
   desdeInicioMs: number;
@@ -23,21 +34,52 @@ export interface EventoDiagnosticoTurno {
   caminho?: CaminhoModelo;
   requisicaoOpenAi?: string;
   conclusaoOpenAi?: string;
+  pedido?: PedidoModeloDiagnostico;
+}
+
+const inteiro = (n: unknown): n is number =>
+  typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= 1_048_576;
+
+function ocultarDados(s: string) {
+  return s.slice(0,16_000)
+    .replace(/https?:\/\/[^\s<>]+/gi,"[url omitida]")
+    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g,"[email omitido]")
+    .replace(/\b(?:Bearer\s+[^\s]+|(?:sk|sess|ghp|ghs)[_-][\w-]{12,})/gi,"[credencial omitida]")
+    .replace(/(?<!\d)(?:\+?\d[().\s-]*){10,18}(?!\d)/g,"[numero omitido]");
+}
+
+function lerPedido(bruto: unknown, incluirInstrucoes: boolean): PedidoModeloDiagnostico | undefined {
+  if (!bruto || typeof bruto!=="object" || !("modelo" in bruto) || typeof bruto.modelo!=="string" ||
+      !/^[a-z0-9][a-z0-9._-]{0,100}$/i.test(bruto.modelo)) return;
+  const p: PedidoModeloDiagnostico = {endpoint:"/v1/chat/completions",modelo:bruto.modelo,mensagens:[],ferramentas:[]};
+  if ("mensagens" in bruto && Array.isArray(bruto.mensagens)) {
+    for (const m of bruto.mensagens.slice(0,103)) {
+      if (m && (m.papel==="system" || m.papel==="user" || m.papel==="assistant") &&
+          origensMensagem.some(o => o===m.origem) && inteiro(m.caracteres))
+        p.mensagens.push({papel:m.papel,origem:m.origem,caracteres:m.caracteres});
+    }
+  }
+  if ("ferramentas" in bruto && Array.isArray(bruto.ferramentas))
+    p.ferramentas = nomeFerramentas.filter(n => (bruto.ferramentas as unknown[]).includes(n));
+  if ("raciocinio" in bruto && bruto.raciocinio==="none") p.raciocinio = "none";
+  if (incluirInstrucoes && "instrucoes" in bruto && typeof bruto.instrucoes==="string")
+    p.instrucoes = ocultarDados(bruto.instrucoes);
+  return p;
 }
 
 // A mesma lista fechada vale ao gravar e ao expor o JSON do banco.
-export function lerDiagnosticoTurno(valor: unknown): EventoDiagnosticoTurno[] {
+export function lerDiagnosticoTurno(valor: unknown, incluirInstrucoes = false): EventoDiagnosticoTurno[] {
   if (!Array.isArray(valor)) return [];
   return valor.slice(0, 32).flatMap(bruto => {
     if (!bruto || typeof bruto !== "object" || typeof bruto.fase !== "string" || !Object.hasOwn(fases, bruto.fase)) return [];
     const fase = bruto.fase as Fase;
-    const inteiro = (n: unknown): n is number =>
-      typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= 1_048_576;
     if (!inteiro(bruto.desdeInicioMs)) return [];
     const medidas = Object.fromEntries(fases[fase]
       .filter(chave => inteiro(bruto.medidas?.[chave])).map(chave => [chave, bruto.medidas[chave]]));
     const e: EventoDiagnosticoTurno = { fase, desdeInicioMs: bruto.desdeInicioMs, medidas };
     if (caminhos.some(c => c === bruto.caminho)) e.caminho = bruto.caminho;
+    const pedido = fase==="MODELO_PEDIDO" ? lerPedido(bruto.pedido,incluirInstrucoes) : undefined;
+    if (pedido) e.pedido = pedido;
     if (fase === "MODELO_HTTP" && typeof bruto.requisicaoOpenAi === "string" &&
         /^req_[a-f0-9]{16,64}$/i.test(bruto.requisicaoOpenAi)) e.requisicaoOpenAi = bruto.requisicaoOpenAi;
     if (fase === "MODELO_RETORNO" && typeof bruto.conclusaoOpenAi === "string" &&
@@ -67,10 +109,10 @@ export class DiagnosticoTurno {
   #envios = 0;
 
   registrar<F extends Fase>(fase: F, medidas: Medidas<F>,
-    origem?: Pick<EventoDiagnosticoTurno, "caminho" | "requisicaoOpenAi" | "conclusaoOpenAi">) {
+    origem?: Pick<EventoDiagnosticoTurno, "caminho" | "requisicaoOpenAi" | "conclusaoOpenAi" | "pedido">) {
     if (this.#eventos.length >= 32) return;
     const [e] = lerDiagnosticoTurno([{ fase, medidas, ...origem,
-      desdeInicioMs: Math.round(performance.now() - this.#inicio) }]);
+      desdeInicioMs: Math.round(performance.now() - this.#inicio) }],true);
     if (e) this.#eventos.push(e);
   }
 

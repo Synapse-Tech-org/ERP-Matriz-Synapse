@@ -511,6 +511,23 @@ function mostrarDetalhe(body: HTMLElement, data: DetalheExecucao): void {
         medidas.append(dt,dd);
       }
       detalhes.append(titulo,medidas);
+      if (evento.pedido) {
+        const pedido = document.createElement("details");
+        const resumoPedido = document.createElement("summary");
+        resumoPedido.textContent = "Requisição ao modelo";
+        const formato = document.createElement("pre");
+        formato.className = "modelo-pedido";
+        const {instrucoes,...estrutura} = evento.pedido;
+        formato.textContent = JSON.stringify(estrutura,null,2);
+        pedido.append(resumoPedido,formato);
+        if (instrucoes) {
+          const regras = document.createElement("pre");
+          regras.className = "modelo-pedido";
+          regras.textContent = instrucoes;
+          pedido.append(regras);
+        }
+        detalhes.append(pedido);
+      }
     }
     body.append(detalhes);
   }

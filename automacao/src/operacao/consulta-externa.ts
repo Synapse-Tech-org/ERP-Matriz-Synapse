@@ -69,6 +69,7 @@ export function registrarConsultaExterna(app: FastifyInstance, segredo: string, 
 interface FontesConfiguracaoDisbrel {
   prompts?: { listarPrompts(): Promise<Parametro[]> } | undefined;
   funil?: Pick<CrmFunil, "catalogo"> | undefined;
+  execucoes?: RepositorioExecucoes | undefined;
 }
 
 const chavesConfiguracao = [...Object.values(chavesPrompt), ...Object.keys(camposPerfil)];
@@ -94,6 +95,17 @@ export function registrarConsultaConfiguracaoDisbrel(app: FastifyInstance, segre
         const etapas = await fontes.funil.catalogo();
         return { itens:etapas.map(({nome,ordem,resultado,descricao}) => ({nome,ordem,resultado,descricao:descricao ?? null})) };
       } catch { return reply.code(503).send({codigo:"CATALOGO_ETAPAS_INDISPONIVEL"}); }
+    });
+    scope.get<{Params:{id:string}}>("/execucoes/:id/pedido-modelo", {
+      config:limite, schema:{params:{type:"object",required:["id"],properties:{id:{type:"string",pattern:"^ia_[a-f0-9-]{36}$"}}}},
+    }, async (req,reply) => {
+      try {
+        if (fontes.execucoes?.estado()!=="PRONTO") return reply.code(503).send({codigo:"BANCO_NAO_PRONTO"});
+        const execucao = await fontes.execucoes.detalhar(req.params.id);
+        if (execucao?.fluxoId!=="conversa-agente") return reply.code(404).send({codigo:"EXECUCAO_NAO_ENCONTRADA"});
+        return {itens:lerDiagnosticoTurno(execucao.diagnosticoTurno,true)
+          .flatMap(e => e.pedido ? [{caminho:e.caminho,...e.pedido}] : [])};
+      } catch { return reply.code(503).send({codigo:"BANCO_INDISPONIVEL"}); }
     });
   }, {prefix:prefixo});
 }

@@ -10,6 +10,34 @@ const segredo = "segredo-ficticio-com-mais-de-32-caracteres";
 const base = "/painel/diagnostico/v1";
 const headers = (token: string) => ({authorization:"Bearer " + token});
 
+test("estrutura e prompt aplicado da execucao exigem escopo de configuracao e saem expurgados", async t => {
+  const id = "ia_11111111-1111-1111-1111-111111111111";
+  const app = criarAplicacao(carregarConfiguracao({}), {token:segredo,repositorio:{
+    estado:()=> "PRONTO", async preparar(){},async fechar(){},
+    async resumo(){return {total:0,sucesso:0,falhas:0,emExecucao:0};},
+    async listar(){return {itens:[],total:0,pagina:0,tamanho:20};},
+    async detalhar(){return {id,fluxoId:"conversa-agente",fluxoNome:"Conversa IA",modo:"webhook",status:"success",
+      iniciadoEm:null,finalizadoEm:null,etapas:[],detalhesDisponiveis:true,
+      diagnosticoTurno:[{fase:"MODELO_PEDIDO",desdeInicioMs:1,caminho:"OPENAI_TRIAGEM",medidas:{},pedido:{
+        endpoint:"/v1/chat/completions",modelo:"gpt-6-luna",instrucoes:"Pergunta unica. CPF 529.982.247-25",
+        ferramentas:["transferir_atendimento"],mensagens:[{papel:"user",origem:"mensagem_atual",caracteres:40}],
+      }}]};},
+  }}, {tenant:"disbrel",cookieSeguro:true});
+  t.after(()=>app.close());
+  const rota = base+"/execucoes/"+id;
+  const leitura = emitirTokenConsulta(segredo);
+  const config = emitirTokenConsultaConfiguracaoDisbrel(segredo);
+  assert.equal((await app.inject({url:rota+"/pedido-modelo",headers:headers(leitura)})).statusCode,401);
+  const geral = await app.inject({url:rota,headers:headers(leitura)});
+  assert.equal(geral.statusCode,200);
+  assert.ok(!geral.body.includes("Pergunta unica"));
+  assert.match(geral.body,/mensagem_atual/);
+  const dado = await app.inject({url:rota+"/pedido-modelo",headers:headers(config)});
+  assert.equal(dado.statusCode,200);
+  assert.match(dado.json().itens[0].instrucoes,/Pergunta unica/);
+  assert.doesNotMatch(dado.body,/529\.982/);
+});
+
 test("Disbrel consulta a configuracao salva e o catalogo CRM com escopo proprio", async t => {
   const token = emitirTokenConsultaConfiguracaoDisbrel(segredo);
   let leiturasCrm = 0;
