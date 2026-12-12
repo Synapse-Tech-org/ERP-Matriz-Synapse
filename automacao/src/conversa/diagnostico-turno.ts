@@ -23,6 +23,7 @@ export interface PedidoModeloDiagnostico {
   endpoint: "/v1/chat/completions";
   modelo: string;
   instrucoes?: string;
+  contextoCrmEm?: "system"|"user";
   mensagens: { papel:"system"|"user"|"assistant"; origem:OrigemMensagem; caracteres:number }[];
   ferramentas: string[];
   raciocinio?: "none";
@@ -52,6 +53,8 @@ function lerPedido(bruto: unknown, incluirInstrucoes: boolean): PedidoModeloDiag
   if (!bruto || typeof bruto!=="object" || !("modelo" in bruto) || typeof bruto.modelo!=="string" ||
       !/^[a-z0-9][a-z0-9._-]{0,100}$/i.test(bruto.modelo)) return;
   const p: PedidoModeloDiagnostico = {endpoint:"/v1/chat/completions",modelo:bruto.modelo,mensagens:[],ferramentas:[]};
+  if ("contextoCrmEm" in bruto && (bruto.contextoCrmEm === "system" || bruto.contextoCrmEm === "user"))
+    p.contextoCrmEm = bruto.contextoCrmEm;
   if ("mensagens" in bruto && Array.isArray(bruto.mensagens)) {
     for (const m of bruto.mensagens.slice(0,103)) {
       if (m && (m.papel==="system" || m.papel==="user" || m.papel==="assistant") &&

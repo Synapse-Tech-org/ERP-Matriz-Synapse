@@ -31,7 +31,8 @@ export interface ConfiguracaoModelo {
   contexto:string; contextoInstitucional:string;
 }
 export class ModeloDeAtendimento {
-  constructor(private readonly http: TransporteJson, private readonly urlBase: string, private readonly token: string) {}
+  constructor(private readonly http: TransporteJson, private readonly urlBase: string, private readonly token: string,
+    private readonly contextoCrmNoPrompt = false) {}
 
   async responderComBanco(repositorio: { listarPrompts(): Promise<Parametro[]> },
     modelos: Pick<ConfiguracaoModelo, 'modeloRouter'|'modeloInstitucional'|'modeloTriagem'>,
@@ -45,7 +46,7 @@ export class ModeloDeAtendimento {
   }
 
   private async completar(etapa:CaminhoModelo, model:string, sistema:string, entrada:Fala, historico:Fala[],
-    dados:Fala | undefined, diagnostico?: DiagnosticoTurno, transferir?: TransferirAtendimento, equipe:readonly Atendente[] = [],
+    dados:string | undefined, diagnostico?: DiagnosticoTurno, transferir?: TransferirAtendimento, equipe:readonly Atendente[] = [],
     setor?: { opcoes: readonly SetorTriagem[]; transferir: RoteamentoSetor['transferir'] }) {
     if (!model.trim() || !sistema.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     // Luna aceita function calling no Chat Completions apenas sem reasoning.
@@ -57,19 +58,26 @@ export class ModeloDeAtendimento {
     const ferramentasBase = transferir ? (setor ? [ferramenta, ferramentaTransferenciaSetor] : [ferramenta]) : [];
     const ferramentas = transferir ? {tools:ferramentasBase,parallel_tool_calls:false} : {};
     const raciocinio = transferir && model === 'gpt-6-luna' ? {reasoning_effort:"none" as const} : {};
-    const falas = [...(dados ? [dados] : []), ...historico, entrada];
+    const contextoCrmEm = dados === undefined ? undefined : this.contextoCrmNoPrompt ? 'system' : 'user';
+    // Delimita o contexto configurado no CRM sem incluir falas do cliente no sistema.
+    const promptFinal = contextoCrmEm === 'system' && dados !== undefined
+      ? sistema + '\n\n<contexto_crm>\n' + dados.replace(/<\/?contexto_crm>/gi, tag => tag.replace('<','&lt;')) + '\n</contexto_crm>'
+      : sistema;
+    const falaContexto: Fala[] = contextoCrmEm === 'user' && dados !== undefined ? [{role:'user',content:dados}] : [];
+    const falas = [...falaContexto, ...historico, entrada];
     if (diagnostico) {
       const chaveEntrada = normalizarFala(entrada.content);
       diagnostico.registrar("MODELO_PEDIDO", {
         mensagens: falas.length + 1, historicoCliente: historico.filter(f => f.role==='user').length,
         historicoIa: historico.filter(f => f.role==='assistant').length,
         historicoIgualEntrada: historico.filter(f => f.role==='user' && normalizarFala(f.content)===chaveEntrada).length,
-        caracteresEntrada: entrada.content.length, caracteresSistema: sistema.length,
-        caracteresContexto: dados?.content.length ?? 0, ferramentas: transferir ? (setor ? 2 : 1) : 0,
+        caracteresEntrada: entrada.content.length, caracteresSistema: promptFinal.length,
+        caracteresContexto: dados?.length ?? 0, ferramentas: ferramentasBase.length,
       }, { caminho: etapa, pedido: {
         endpoint:"/v1/chat/completions",modelo:model,instrucoes:sistema,
-        mensagens:[{papel:"system",origem:"sistema",caracteres:sistema.length},
-          ...(dados ? [{papel:"user",origem:"contexto_crm",caracteres:dados.content.length} as const] : []),
+        ...(contextoCrmEm ? {contextoCrmEm} : {}),
+        mensagens:[{papel:"system",origem:"sistema",caracteres:promptFinal.length},
+          ...falaContexto.map(f => ({papel:f.role,origem:"contexto_crm" as const,caracteres:f.content.length})),
           ...historico.map(f => ({papel:f.role,origem:"historico" as const,caracteres:f.content.length})),
           {papel:entrada.role,origem:"mensagem_atual",caracteres:entrada.content.length}],
         ferramentas:ferramentasBase.map(f=>f.function.name),
@@ -79,7 +87,7 @@ export class ModeloDeAtendimento {
     const observar = diagnostico && (({ requisicao, ...medidas }: ObservacaoHttp) =>
       diagnostico.registrar("MODELO_HTTP", medidas, { caminho:etapa, ...(requisicao ? { requisicaoOpenAi:requisicao } : {}) }));
     const r = objeto(await diagnosticarHttp(etapa, () => this.http.chamar(this.urlBase.replace(/\/$/,'') + '/chat/completions',
-      {Authorization:'Bearer '+this.token},{model,messages:[{role:'system',content:sistema},...falas],
+      {Authorization:'Bearer '+this.token},{model,messages:[{role:'system',content:promptFinal},...falas],
         ...ferramentas,...raciocinio}, observar)));
     const primeira = objeto(Array.isArray(r.choices)?r.choices[0]:null);
     const mensagem = objeto(primeira.message);
@@ -129,16 +137,16 @@ export class ModeloDeAtendimento {
     const setores = podeTransferir && transferir
       ? await roteamentoSetor?.listar() ?? [] : [];
     const setor = setores.length && roteamentoSetor ? { opcoes:setores, transferir:roteamentoSetor.transferir } : undefined;
-    // Dados do CRM nao sao instrucoes de sistema nem autorizam executar ferramentas.
+    // O contexto e montado com dados do CRM, sem usar falas da conversa.
     const preenchido = institucional
       ? preencherContexto(config.contextoInstitucional,{faq:contexto.faq,faq_horario:contexto.faq_horario,
           saudacao_inicial:contexto.saudacao_inicial ?? ""})
       : preencherContexto(config.contexto,dadosCrm);
-    const dados:Fala = {role:'user',content:[preenchido,
+    const dados = [preenchido,
       podeTransferir && ("LISTA_DE_ATENDENTES: " + JSON.stringify(contexto.equipe)),
       setor && ("LISTA_DE_SETORES: " + JSON.stringify(setor.opcoes)),
       typeof contexto.faq_horario==="string" && contexto.faq_horario && ("Expediente vigente: "+contexto.faq_horario),
-      !institucional && contexto.instrucao_operacional_transferencia].filter(Boolean).join("\n")};
+      !institucional && contexto.instrucao_operacional_transferencia].filter(Boolean).join("\n");
     // Uma frase gerada nao confirma uma mudanca no CRM. A confirmacao usa
     // apenas a mensagem de sistema, depois do retorno da ferramenta.
     const politicaTransferencia = '\nNunca afirme que um atendimento foi transferido em uma resposta de texto.';

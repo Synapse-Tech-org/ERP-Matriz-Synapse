@@ -42,7 +42,7 @@ export function codigoSeguro(e: unknown) {
 
 export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: ConfiguracaoBanco,
   prompts: { listarPrompts(): Promise<Parametro[]> }, avisar: (codigo: string) => void,
-  perfil: {diagnostico?:boolean; midiaPublica?:boolean; handoffCrm?:boolean} = {}) {
+  perfil: {diagnostico?:boolean; midiaPublica?:boolean; handoffCrm?:boolean; contextoCrmNoPrompt?:boolean} = {}) {
   const { restricao: publico, numeros } = carregarPublicoConversa(env);
   if (env.AUTOMACAO_CONVERSA_MODO !== "AGENTE_IA") throw new Error("MODO_CONVERSA_NAO_IMPLEMENTADO");
   const token = textoObrigatorio(env.AUTOMACAO_WEBHOOK_REPASSE_TOKEN);
@@ -57,7 +57,8 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     throw new Error("BUFFER_JANELA_INVALIDA");
   const http = new HttpJson(10000);
   const catalogoEquipe = criarCatalogoEquipe(env,new HttpJson(10000));
-  const agente = { prompts, modelo: modeloOpenAI(env), canal: canalDeConversa(canal, http, publico) };
+  const agente = { prompts, modelo: modeloOpenAI(env,undefined,perfil.contextoCrmNoPrompt),
+    canal: canalDeConversa(canal, http, publico) };
   lerPrompts(await prompts.listarPrompts());
   const pool = new Pool({ ...banco, max: 2, connectionTimeoutMillis: 5000, statement_timeout: 15000 });
   pool.on("error", () => avisar("BANCO_CONVERSA_INDISPONIVEL"));

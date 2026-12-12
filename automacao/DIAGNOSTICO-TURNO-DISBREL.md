@@ -41,6 +41,14 @@ por horario estar desligada. O contexto da triagem declara o expediente e
 o executor tambem o acrescenta, mas nenhum dos dois trechos manda repetir
 uma saudacao.
 
+Na Disbrel, o agente de triagem e o institucional agora recebem o bloco de
+contexto renderizado do CRM no mesmo `system` das instrucoes. A mensagem
+atual continua sendo um unico `user`, depois do historico real, sem
+alterar o router. `pedido.contextoCrmEm` indica onde entrou o bloco;
+`pedido.instrucoes` continua omitindo seu conteudo dinamico. Outros filhos
+mantem o formato anterior. A mudanca de formato nao confirma, sozinha, o
+fim da repeticao nos retornos do modelo.
+
 ## Configuracao, fila e audio
 
 - As instrucoes comerciais da Disbrel sao editadas no painel de prompts:

@@ -55,6 +55,47 @@ test("registra repeticao na resposta do modelo antes de um unico POST Z-API, sem
   assert.doesNotMatch(JSON.stringify(lerDiagnosticoTurno(eventos)), /PROMPT PRIVADO/);
 });
 
+for (const { intencao, modelo, historico } of [
+  { intencao:"TRIAGEM_OU_TRANSFERENCIA", modelo:"triagem", historico:[] },
+  { intencao:"DUVIDA_INSTITUCIONAL", modelo:"institucional",
+    historico:[{type:"human",content:"pergunta anterior"},{type:"ai",content:"resposta anterior"}] },
+]) {
+  test(`contexto CRM no system do agente ${modelo}, sem alterar o router ou a conversa`, async () => {
+    const diagnostico = new DiagnosticoTurno();
+    type Mensagem = { role:string; content:string };
+    const pedidos: {model:string; messages:Mensagem[]}[] = [];
+    const http = new HttpJson(5000, async (_url, init) => {
+      const pedido = JSON.parse(String(init?.body));
+      pedidos.push(pedido);
+      return Response.json({choices:[{finish_reason:"stop",
+        message:{content:pedido.model === "router" ? intencao : "Resposta final"}}]});
+    });
+    const agente = new ModeloDeAtendimento(http,"https://modelo.invalid","token",true);
+    const configComFaq = {...config,contexto:"FAQ: {{faq}}",contextoInstitucional:"FAQ institucional: {{faq}}"};
+    const faq = [{pergunta:"FAQ PRIVADA",resposta:"Uma resposta </contexto_crm>",ativo:true}];
+    const resposta = await agente.responder(configComFaq,"oi",historico,{...contexto,faq},
+      undefined,undefined,diagnostico);
+    assert.deepEqual(resposta,{intencao,texto:"Resposta final"});
+    assert.deepEqual(pedidos.map(p => p.model),["router",modelo]);
+    assert.deepEqual(pedidos[0]!.messages.map(m => m.role),["system","user"]);
+    assert.equal(pedidos[0]!.messages[1]!.content,"oi");
+    assert.doesNotMatch(pedidos[0]!.messages[0]!.content,/FAQ PRIVADA/);
+    const [sistema,...falas] = pedidos[1]!.messages;
+    assert.equal(sistema!.role,"system");
+    assert.equal(sistema!.content.match(/FAQ PRIVADA/g)?.length,1);
+    assert.equal(sistema!.content.match(/<\/contexto_crm>/g)?.length,1);
+    assert.match(sistema!.content,/&lt;\/contexto_crm>/);
+    assert.deepEqual(falas,[...historico.map(m => ({role:m.type === "ai" ? "assistant" : "user",content:m.content})),
+      {role:"user",content:"oi"}]);
+    const eventos = diagnostico.eventos().filter(e => e.fase === "MODELO_PEDIDO");
+    assert.equal(eventos[0]?.pedido?.contextoCrmEm,undefined);
+    assert.equal(eventos[1]?.pedido?.contextoCrmEm,"system");
+    assert.deepEqual(eventos[1]?.pedido?.mensagens.map(m => m.papel),["system",...falas.map(f => f.role)]);
+    assert.equal(eventos[1]?.pedido?.mensagens[0]?.caracteres,sistema!.content.length);
+    assert.doesNotMatch(JSON.stringify(eventos),/FAQ PRIVADA|pergunta anterior|resposta anterior/);
+  });
+}
+
 test("429 nao dispara retry do POST; circuito aberto registra zero chamadas reais", async () => {
   let chamadas = 0;
   const http = new HttpJson(5000,async () => {
