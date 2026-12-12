@@ -12,6 +12,7 @@ import { aplicarMigracoes } from "./migracoes.js";
 import { lerEtapas } from "./etapas.js";
 import { motivoSeguro } from "./diagnostico-followup.js";
 import { lerDecisoesConversa } from "../conversa/decisoes.js";
+import { lerDiagnosticoTurno } from "../conversa/diagnostico-turno.js";
 import { ehCodigoMidia } from "../conversa/agrupar-mensagens.js";
 import { lerDescartes } from "../conversa/descartes.js";
 import { falhaFunil } from "../funil/ciclo.js";
@@ -184,8 +185,10 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
     if (/^ia_[a-f0-9-]{36}$/i.test(id)) {
       const {rows:[r]} = await this.pool.query("SELECT status,iniciado_em,finalizado_em,motivo,resultados FROM automacao_infra.followup_rodada WHERE fluxo='conversa-agente' AND id=$1", [id.slice(3)]);
       if (!r) return null;
+      const diagnosticoTurno = lerDiagnosticoTurno(r.resultados?.diagnosticoTurno);
       return { id, fluxoId:"conversa-agente", fluxoNome:"Conversa IA", status:r.status, modo:"webhook",
         iniciadoEm:r.iniciado_em.toISOString(), finalizadoEm:r.finalizado_em?.toISOString() ?? null, detalhesDisponiveis:true,
+        ...(diagnosticoTurno.length ? { diagnosticoTurno } : {}),
         etapas:[
           ...lerDescartes(r.resultados?.descartes).map(({motivo,quantidade}) => ({
             nome:motivo+" ("+quantidade+")", status:"sucesso" as const, tentativas:1, duracaoMs:0,

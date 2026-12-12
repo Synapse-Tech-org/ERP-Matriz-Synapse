@@ -9,11 +9,20 @@ export class FalhaIntegracao extends Error {
   }
 }
 
+export interface ObservacaoHttp {
+  tentativas: number;
+  http: number;
+  duracaoMs: number;
+  partesJson: number;
+  requisicao?: string;
+}
+
 export interface TransporteJson {
   chamar(
     url: string,
     headers: Record<string, string>,
     corpo?: unknown,
+    observar?: (evento: ObservacaoHttp) => void,
   ): Promise<unknown>;
 }
 
@@ -30,18 +39,33 @@ export class HttpJson implements TransporteJson {
     url: string,
     headers: Record<string, string>,
     corpo?: unknown,
+    observar?: (evento: ObservacaoHttp) => void,
   ): Promise<unknown> {
-    if (Date.now() < this.bloqueadoAte)
+    const inicio = observar ? performance.now() : 0;
+    let tentativas = 0, http = 0, partesJson = 0;
+    let requisicao: string | null = null;
+    const observarChamada = () => {
+      try { observar?.({ tentativas, http, partesJson, duracaoMs: Math.round(performance.now()-inicio),
+        ...(requisicao ? { requisicao } : {}) }); }
+      catch { /* A observacao nao pode mudar o resultado da integracao. */ }
+    };
+    if (Date.now() < this.bloqueadoAte) {
+      observarChamada();
       throw new FalhaIntegracao("CIRCUITO_ABERTO");
+    }
     try {
       // Sem retry de POST nem redirecionamento: um timeout pode ter ocorrido APOS o envio.
-      const response = await this.fetcher(url, {
+      const opcoes: RequestInit = {
         method: corpo === undefined ? "GET" : "POST",
         headers: { ...headers, "Content-Type": "application/json" },
         ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
         redirect: "error",
         signal: AbortSignal.timeout(this.timeoutMs),
-      });
+      };
+      tentativas++;
+      const response = await this.fetcher(url, opcoes);
+      http = response.status;
+      if (observar) requisicao = response.headers.get("x-request-id");
       if (!response.ok) {
         const causa = await lerCausaHttp(response,this.classificarErro);
         throw new FalhaIntegracao(
@@ -61,6 +85,7 @@ export class HttpJson implements TransporteJson {
         for (;;) {
           const parte = await reader.read();
           if (parte.done) break;
+          partesJson++;
           tamanho += parte.value.byteLength;
           if (tamanho > 1048576)
             throw new FalhaIntegracao("RESPOSTA_EXCEDE_LIMITE");
@@ -79,6 +104,8 @@ export class HttpJson implements TransporteJson {
       if (++this.falhas >= 5) this.bloqueadoAte = Date.now() + 30000;
       if (error instanceof FalhaIntegracao) throw error;
       throw new FalhaIntegracao("CONEXAO_OU_RESPOSTA_INVALIDA");
+    } finally {
+      observarChamada();
     }
   }
 }

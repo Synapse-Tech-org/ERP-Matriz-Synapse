@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { chavesPrompt, type Parametro } from "../conversa/agente/prompts.js";
 import { camposPerfil } from "../conversa/agente/perfil.js";
+import { lerDiagnosticoTurno } from "../conversa/diagnostico-turno.js";
 import type { CrmFunil } from "../funil/contratos.js";
 import type { ExecucaoResumo, FiltroExecucoes, RepositorioExecucoes } from "./contratos.js";
 import { autorizarTokenConsulta, autorizarTokenConsultaConfiguracaoDisbrel } from "./token-consulta.js";
@@ -54,8 +55,10 @@ export function registrarConsultaExterna(app: FastifyInstance, segredo: string, 
         const detalhe = await repositorio!.detalhar(req.params.id);
         const resumo = detalhe && resumoSeguro(detalhe);
         if (!detalhe || !resumo) return reply.code(404).send({ codigo:"EXECUCAO_NAO_ENCONTRADA" });
+        const diagnosticoTurno = resumo.fluxoId === "conversa-agente" ? lerDiagnosticoTurno(detalhe.diagnosticoTurno) : [];
         // O DTO completo do painel pode conter IDs e comprovantes de clientes.
-        return { ...resumo, etapas:detalhe.etapas.map(({ nome, status, duracaoMs }) => ({
+        return { ...resumo, ...(diagnosticoTurno.length ? { diagnosticoTurno } : {}),
+          etapas:detalhe.etapas.map(({ nome, status, duracaoMs }) => ({
           nome:codigoEtapa.test(nome) ? nome : "ETAPA_SEM_CODIGO_PUBLICO", status, duracaoMs,
         })) };
       } catch { return reply.code(503).send({ codigo:"BANCO_INDISPONIVEL" }); }

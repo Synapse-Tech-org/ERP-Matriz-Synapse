@@ -245,7 +245,9 @@ test("API externa usa token temporario separado e nao retorna dados de atendimen
         return {itens:[item],total:1,pagina,tamanho};
       },
       async detalhar() {
-        return {...item,detalhesDisponiveis:true,totalAtendimentos:7,etapas:[
+        return {...item,detalhesDisponiveis:true,totalAtendimentos:7,diagnosticoTurno:[
+          {fase:"MODELO_HTTP",desdeInicioMs:42,caminho:"OPENAI_TRIAGEM",medidas:{http:200, tentativas:1, cpf:123}},
+        ],etapas:[
           {nome:"PROVEDOR_LISTA_HTTP_400",status:"erro",duracaoMs:12,tentativas:1},
           {nome:"texto do provedor com dados privados",status:"erro",duracaoMs:0,tentativas:1},
         ]};
@@ -267,6 +269,9 @@ test("API externa usa token temporario separado e nao retorna dados de atendimen
   const detalhe = (await app.inject({url:url+"/"+id,headers})).json();
   assert.equal(detalhe.etapas[0].nome,"PROVEDOR_LISTA_HTTP_400");
   assert.equal(detalhe.etapas[1].nome,"ETAPA_SEM_CODIGO_PUBLICO");
+  assert.deepEqual(detalhe.diagnosticoTurno,[
+    {fase:"MODELO_HTTP",desdeInicioMs:42,caminho:"OPENAI_TRIAGEM",medidas:{http:200, tentativas:1}},
+  ]);
   assert.ok(!Object.hasOwn(detalhe,"totalAtendimentos"));
   const expirado = emitirTokenConsulta(segredo,60,100);
   assert.equal(autorizarTokenConsulta("Bearer "+expirado,segredo,160),false);

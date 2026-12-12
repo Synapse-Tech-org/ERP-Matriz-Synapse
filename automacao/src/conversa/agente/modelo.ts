@@ -1,4 +1,4 @@
-import type { TransporteJson } from '../../followup/http.js';
+import type { ObservacaoHttp, TransporteJson } from '../../followup/http.js';
 import { objeto, texto } from '../json.js';
 import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
 import { instrucoesPerfil } from './perfil.js';
@@ -7,6 +7,7 @@ import { destinoDaFerramenta, ferramentaTransferencia, ferramentaTransferenciaSe
 import { lerIntencao, promptComContratoDeIntencao } from './intencao.js';
 import { diagnosticarHttp } from '../diagnostico-http.js';
 import type { RegistrarDecisaoConversa } from '../decisoes.js';
+import { normalizarFala, type CaminhoModelo, type DiagnosticoTurno } from '../diagnostico-turno.js';
 import type { Atendente } from './opcoes-transferencia.js';
 import type { SetorTriagem } from '../crm/equipe.js';
 
@@ -35,16 +36,16 @@ export class ModeloDeAtendimento {
   async responderComBanco(repositorio: { listarPrompts(): Promise<Parametro[]> },
     modelos: Pick<ConfiguracaoModelo, 'modeloRouter'|'modeloInstitucional'|'modeloTriagem'>,
     mensagem:string, historico:unknown[], contexto:DadosAtendimento, instrucaoTurno = '',
-    transferir?: TransferirAtendimento, registrar?: RegistrarDecisaoConversa) {
+    transferir?: TransferirAtendimento, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno) {
     // Uma leitura por mensagem: as duas chamadas usam a mesma configuracao.
     const parametros = await repositorio.listarPrompts();
     const prompts = lerPrompts(parametros);
     prompts.global = [prompts.global, instrucoesPerfil(parametros),instrucaoTurno].filter(Boolean).join('\n');
-    return this.responder({...modelos,...prompts}, mensagem, historico, contexto, transferir, registrar);
+    return this.responder({...modelos,...prompts}, mensagem, historico, contexto, transferir, registrar, diagnostico);
   }
 
-  private async completar(etapa:'OPENAI_ROUTER'|'OPENAI_INSTITUCIONAL'|'OPENAI_TRIAGEM',
-    model:string, sistema:string, falas: Fala[], transferir?: TransferirAtendimento, equipe:readonly Atendente[] = [],
+  private async completar(etapa:CaminhoModelo, model:string, sistema:string, entrada:Fala, historico:Fala[],
+    dados:Fala | undefined, diagnostico?: DiagnosticoTurno, transferir?: TransferirAtendimento, equipe:readonly Atendente[] = [],
     setor?: { opcoes: readonly SetorTriagem[]; transferir: RoteamentoSetor['transferir'] }) {
     if (!model.trim() || !sistema.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     // Luna aceita function calling no Chat Completions apenas sem reasoning.
@@ -55,11 +56,27 @@ export class ModeloDeAtendimento {
         enum:[null,...ids]}}}}} : ferramentaTransferencia;
     const ferramentas = transferir ? {tools: setor ? [ferramenta, ferramentaTransferenciaSetor] : [ferramenta],parallel_tool_calls:false,
       ...(model === 'gpt-6-luna' ? {reasoning_effort:'none'} : {})} : {};
+    const falas = [...(dados ? [dados] : []), ...historico, entrada];
+    if (diagnostico) {
+      const chaveEntrada = normalizarFala(entrada.content);
+      diagnostico.registrar("MODELO_PEDIDO", {
+        mensagens: falas.length + 1, historicoCliente: historico.filter(f => f.role==='user').length,
+        historicoIa: historico.filter(f => f.role==='assistant').length,
+        historicoIgualEntrada: historico.filter(f => f.role==='user' && normalizarFala(f.content)===chaveEntrada).length,
+        caracteresEntrada: entrada.content.length, caracteresSistema: sistema.length,
+        caracteresContexto: dados?.content.length ?? 0, ferramentas: transferir ? (setor ? 2 : 1) : 0,
+      }, { caminho: etapa });
+    }
+    const observar = diagnostico && (({ requisicao, ...medidas }: ObservacaoHttp) =>
+      diagnostico.registrar("MODELO_HTTP", medidas, { caminho:etapa, ...(requisicao ? { requisicaoOpenAi:requisicao } : {}) }));
     const r = objeto(await diagnosticarHttp(etapa, () => this.http.chamar(this.urlBase.replace(/\/$/,'') + '/chat/completions',
       {Authorization:'Bearer '+this.token},{model,messages:[{role:'system',content:sistema},...falas],
-        ...ferramentas})));
+        ...ferramentas}, observar)));
     const primeira = objeto(Array.isArray(r.choices)?r.choices[0]:null);
     const mensagem = objeto(primeira.message);
+    const resposta = texto(mensagem.content);
+    diagnostico?.resultadoModelo(etapa, Array.isArray(r.choices) ? r.choices.length : 0,
+      primeira.finish_reason === 'tool_calls', resposta, r.id);
     if (primeira.finish_reason === 'tool_calls') {
       const chamadas = mensagem.tool_calls;
       if (!transferir || !Array.isArray(chamadas) || chamadas.length !== 1)
@@ -75,16 +92,16 @@ export class ModeloDeAtendimento {
       await transferir(destinoDaFerramenta(funcao.arguments));
       return null;
     }
-    const resposta = texto(mensagem.content);
     if (!resposta || primeira.finish_reason !== 'stop') throw new Error('AGENTE_RESPOSTA_INCOMPLETA');
     return resposta;
   }
 
   async responder(config: ConfiguracaoModelo, mensagem:string, historico:unknown[], contexto: DadosAtendimento,
-    transferir?: TransferirAtendimento, registrar?: RegistrarDecisaoConversa): Promise<RespostaModelo> {
+    transferir?: TransferirAtendimento, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno): Promise<RespostaModelo> {
     const entrada: Fala = {role:'user',content:mensagem};
     if (!config.router.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
-    const intencao = lerIntencao(await this.completar('OPENAI_ROUTER',config.modeloRouter, promptComContratoDeIntencao(config.router),[entrada]));
+    const intencao = lerIntencao(await this.completar('OPENAI_ROUTER',config.modeloRouter,
+      promptComContratoDeIntencao(config.router),entrada,[],undefined,diagnostico));
     registrar?.(`ROUTER_${intencao}`);
     const falas: Fala[] = [];
     for (const bruto of historico) {
@@ -127,8 +144,8 @@ export class ModeloDeAtendimento {
     // A saida Other segue para o texto da triagem, sem autorizar uma acao no CRM.
     const resposta = await this.completar(institucional?'OPENAI_INSTITUCIONAL':'OPENAI_TRIAGEM',
       institucional?config.modeloInstitucional:config.modeloTriagem,
-      config.global+'\n'+regras+politicaTransferencia+politicaNominal+politicaSetor+saudacao,[dados,...falas,entrada],
-      intencao==='TRIAGEM_OU_TRANSFERENCIA' ? transferir : undefined,contexto.equipe,setor);
+      config.global+'\n'+regras+politicaTransferencia+politicaNominal+politicaSetor+saudacao,entrada,falas,dados,
+      diagnostico,intencao==='TRIAGEM_OU_TRANSFERENCIA' ? transferir : undefined,contexto.equipe,setor);
     return resposta === null ? {intencao,transferencia:true} : {intencao,texto:resposta};
   }
 }

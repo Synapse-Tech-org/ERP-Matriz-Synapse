@@ -7,6 +7,7 @@ import { instrucoesDoTurno } from "./politicas.js";
 import { setTimeout as esperar } from "node:timers/promises";
 import type { TransferirAtendimento } from "./transferencia.js";
 import type { RegistrarDecisaoConversa } from "../decisoes.js";
+import type { DiagnosticoTurno } from "../diagnostico-turno.js";
 import type { Atendente } from "./opcoes-transferencia.js";
 
 interface DependenciasResposta {
@@ -29,7 +30,7 @@ export async function responderAoCliente(deps:DependenciasResposta,
     listarDestinosNominais?: () => Promise<readonly Atendente[] | undefined>;
     roteamentoSetor?: { listar: NonNullable<DadosAtendimento["roteamentoSetor"]>["listar"];
       transferir: (id: string | undefined, equipe: readonly Atendente[]) => Promise<void> };
-    registrar?: RegistrarDecisaoConversa }) {
+    registrar?: RegistrarDecisaoConversa; diagnostico?: DiagnosticoTurno }) {
   const [distribuicao,faq] = await Promise.all([deps.distribuicao.consultar(),deps.faq.listarAtivas()]);
   const p = distribuicao.politicas;
   // A contagem deve vir do atendimento, nao de uma janela truncada de memoria.
@@ -57,7 +58,7 @@ export async function responderAoCliente(deps:DependenciasResposta,
   const resposta = await deps.modelo.responderComBanco(deps.prompts,modelos,turno.mensagem,historico,{
     ...turno.contexto,...contexto,
     faq,equipe:destinos,triagem:{porLista:distribuicao.porLista},...(roteamentoSetor ? {roteamentoSetor} : {})
-  },instrucoesDoTurno(p,turno.primeiraMensagem),transferir,turno.registrar);
+  },instrucoesDoTurno(p,turno.primeiraMensagem),transferir,turno.registrar,turno.diagnostico);
   if ("transferencia" in resposta) return resposta;
   if (p.atraso) await esperar(p.atraso*1000);
   const comprovante = await deps.canal.enviar(turno.telefone,resposta.texto);

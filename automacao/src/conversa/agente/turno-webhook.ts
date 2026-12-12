@@ -18,6 +18,7 @@ import { lerDistribuicaoForaExpediente, type DistribuicaoForaExpediente } from "
 import { saudacaoInicial } from "./saudacao.js";
 import { diagnosticarHttp, diagnosticoEnvioConversa } from "../diagnostico-http.js";
 import type { RegistrarDecisaoConversa } from "../decisoes.js";
+import type { DiagnosticoTurno } from "../diagnostico-turno.js";
 import type { PendenciasAtendente } from "./pendencia-atendente.js";
 import { listaAtendentes, prepararListaSaida, PREFIXO_ESCOLHA_SAIDA } from "./lista-saida.js";
 import { identificarComando } from "./comandos.js";
@@ -58,7 +59,8 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
   const transferencias = new TransferenciaCrm(base, headers["X-Synapse-Token"], http);
   const distribuicao = new DistribuicaoCrm(http,base,headers["X-Synapse-Token"]);
   return async (id: string, m: MensagemRecebida, registrar?: RegistrarDecisaoConversa,
-    lote?:{vigente(atendimento:string):Promise<boolean>; prepararTexto():Promise<string>}) => {
+    lote?:{vigente(atendimento:string):Promise<boolean>; prepararTexto():Promise<string>},
+    diagnostico?: DiagnosticoTurno) => {
     let entrada = m.conteudo;
     if (entrada.tipo === "midia" && (!recursos.buffer || entrada.formato==="video")) return "CONTEUDO_NAO_SUPORTADO";
     const parametros = entrada.tipo==="texto" || lote ? await distribuicao.listarParametros() : undefined;
@@ -81,6 +83,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       try { vinculo = await resolver(); break; }
       catch (e) {
         if (!(e instanceof FalhaIntegracao && e.status === 404 && tentativa < 3)) throw e;
+        diagnostico?.registrar("CRM_BUSCA_RETRY", { tentativa, http:404 });
         await esperar(2000);
       }
     }
@@ -149,8 +152,10 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       try {
         if (lista && !recursos.listas) throw new Error("CANAL_LISTA_INDISPONIVEL");
         if (botoes && !recursos.enviarBotoes) throw new Error("CANAL_BOTOES_INDISPONIVEL");
+        diagnostico?.envio(texto);
         wamid = lista ? await recursos.listas!.enviar(telefone,lista)
-          : botoes ? await recursos.enviarBotoes!({telefone,texto,botoes}) : await agente.canal.enviar(telefone,texto);
+          : botoes ? await recursos.enviarBotoes!({telefone,texto,botoes}) : await agente.canal.enviar(telefone,texto,
+            diagnostico && (({ tentativas, http, duracaoMs }) => diagnostico.registrar("ENVIO_HTTP", { tentativas, http, duracaoMs })));
       }
       catch (erro) { throw diagnosticoEnvioConversa(lista ? "LISTA" : botoes ? "BOTOES" : "TEXTO", erro); }
       registrar?.("ENVIO_ACEITO_PELO_PROVEDOR");
@@ -173,10 +178,11 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       await enviar(m.telefone,comando.confirmacao);
       return "RESET_CONFIRMADO";
     }
-    const canal: CanalTexto = { enviar };
+    const canal: CanalTexto = { enviar:(telefone,texto) => enviar(telefone,texto) };
     const executor = criarAtendimentoCrm(env, http, { ...agente, canal });
     const variaveisContato = {nome:m.nomeContato ?? ""};
     const historico = entrada.tipo==="texto" && !sair ? await memoria.historico(atendimento,100) : [];
+    if (entrada.tipo==="texto" && !sair) diagnostico?.registrar("MEMORIA_LIDA", { mensagens:historico.length });
     const agora = (recursos.agora ?? (()=>new Date()))();
     const opcoesSetor = opcoesTriagemSetor(headers["X-Synapse-Token"],[m.provedor,m.instancia,m.telefone,atendimento],agora.getTime());
     const fuso = env.TZ || "America/Sao_Paulo";
@@ -434,6 +440,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         transferir: (setor, equipe) => transferir(null, equipe, false, "modelo", undefined, setor),
       },
       ...(registrar ? { registrar } : {}),
+      ...(diagnostico ? { diagnostico } : {}),
       // Esta entrada e uma nova fala do cliente, interrompendo a sequencia da IA.
       primeiraMensagem: historico.length === 0, respostasSeguidas: 0,
       contexto: { data_hora_atual: agora.toISOString(), atendente_escolhido: null,
@@ -459,6 +466,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     if (!("texto" in resposta)) throw new Error("RESPOSTA_AUSENTE");
     try { await memoria.registrarTurno(atendimento, entrada.texto, resposta.texto); }
     catch { throw new Error("ENVIADO_MEMORIA_PENDENTE"); }
+    diagnostico?.registrar("MEMORIA_GRAVADA", { mensagens:2 });
     return "ENVIADO_E_REGISTRADO";
   };
 }

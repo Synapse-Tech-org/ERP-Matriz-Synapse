@@ -109,7 +109,8 @@ async function prepararBanco(): Promise<void> {
     }
     if (ativarConversa && banco && !conversa && !encerrando) {
       try {
-        const candidato = await iniciarConversa(process.env, banco, repositorio, codigo => app.log.warn({ codigo }));
+        const candidato = await iniciarConversa(process.env, banco, repositorio, codigo => app.log.warn({ codigo }),
+          tenant === "disbrel");
         if (encerrando) await candidato.fechar();
         else conversa = candidato;
       } catch (e) {

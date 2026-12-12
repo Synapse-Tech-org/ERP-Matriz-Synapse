@@ -491,6 +491,29 @@ function mostrarDetalhe(body: HTMLElement, data: DetalheExecucao): void {
     list.append(li);
   }
   body.append(list);
+  if (data.diagnosticoTurno?.length) {
+    const detalhes = document.createElement("details");
+    detalhes.className = "diagnostico-atendimento";
+    const resumo = document.createElement("summary");
+    resumo.textContent = "Diagnóstico do turno";
+    detalhes.append(resumo);
+    for (const evento of data.diagnosticoTurno) {
+      const titulo = document.createElement("p");
+      titulo.textContent = [evento.desdeInicioMs + " ms", evento.fase, evento.caminho].filter(Boolean).join(" · ");
+      const medidas = document.createElement("dl");
+      for (const [chave, valor] of Object.entries({ ...evento.medidas,
+        requisicaoOpenAi: evento.requisicaoOpenAi, conclusaoOpenAi: evento.conclusaoOpenAi })) {
+        if (valor === undefined) continue;
+        const dt = document.createElement("dt");
+        dt.textContent = chave.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+        const dd = document.createElement("dd");
+        dd.textContent = String(valor);
+        medidas.append(dt,dd);
+      }
+      detalhes.append(titulo,medidas);
+    }
+    body.append(detalhes);
+  }
 }
 window.addEventListener("sessao-expirada", () => login());
 async function abrirSessao() {
