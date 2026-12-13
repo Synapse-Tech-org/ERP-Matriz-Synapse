@@ -16,6 +16,8 @@ import { autorizarTokenConsulta, emitirTokenConsulta } from "../src/operacao/tok
 import type { Pool } from "pg";
 import type { RepositorioExecucoes } from "../src/operacao/contratos.js";
 import { chaveResumoTransferencia } from "../src/conversa/agente/configuracao-resumo-transferencia.js";
+import { chavesRegrasPrompt } from "../src/conversa/agente/regras-prompt.js";
+import { chavesPrompt } from "../src/conversa/agente/prompts.js";
 
 const usuario = { id: "gestor-teste", nome: "Gestor", papel: "GESTOR" };
 const permissoes = () => ({
@@ -71,6 +73,17 @@ test("resumo na transferencia nasce desligado, apenas admin muda e a preferencia
       assert.equal(r.statusCode,200);
       return (r.json() as {chave:string;valor:string}[]).find(p=>p.chave===chaveResumoTransferencia)?.valor;
     };
+    const regra = chavesRegrasPrompt.foraComEncaminhamento;
+    assert.equal((await escreverRegra(regra,"Nova instrucao",gestor)).statusCode,403);
+    assert.equal((await escreverRegra(regra,"Nova instrucao",admin)).statusCode,204);
+    assert.equal(opcoes.get(regra),"Nova instrucao");
+    assert.equal((await escreverRegra(regra,"",admin)).statusCode,204);
+    assert.equal(opcoes.get(regra),"");
+    assert.equal((await escreverRegra(chavesPrompt.global,"",admin)).statusCode,400);
+    opcoes.clear();
+    function escreverRegra(chave: string, valor: string, headers: typeof admin) {
+      return a.inject({method:"PUT",url:url+"/"+chave,headers,payload:{valor}});
+    }
     if (tenant !== "disbrel") {
       assert.equal(await ler(),undefined);
       assert.equal((await escrever("true")).statusCode,404);
@@ -117,8 +130,8 @@ test("migracoes registram checksum, nao reaplicam e recusam historico alterado",
   } as unknown as Pool;
   await aplicarMigracoes(pool);
   await aplicarMigracoes(pool);
-  assert.equal(aplicacoes, 19);
-  assert.deepEqual([...checksums.keys()], Array.from({ length: 19 }, (_, i) => i + 1));
+  assert.equal(aplicacoes, 20);
+  assert.deepEqual([...checksums.keys()], Array.from({ length: 20 }, (_, i) => i + 1));
   checksums.set(1, "checksum-adulterado");
   await assert.rejects(
     aplicarMigracoes(pool),

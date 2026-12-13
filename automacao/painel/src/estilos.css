@@ -746,6 +746,20 @@ tbody tr:hover {
   display: grid;
   gap: 4px;
 }
+.prompt-condition {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 0 10px 12px;
+  border-inline-start: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.prompt-condition dt {
+  font-weight: 600;
+}
+.prompt-condition dd {
+  margin: 0;
+}
 .prompt-editor .config-form {
   grid-template-columns: minmax(0, 1fr);
 }

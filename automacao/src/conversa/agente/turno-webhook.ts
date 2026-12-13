@@ -558,7 +558,8 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           ? lerPoliticaFora(parametros ?? [])
           : null;
         return {faq_horario:horario.texto || null,expediente_aberto:horario.aberto,
-          encaminhamento_fora_expediente_ativo:politicaFora !== null,atendentes_disponiveis:disponiveis};
+          encaminhamento_fora_expediente_ativo:politicaFora !== null,atendentes_disponiveis:disponiveis,
+          menu_setores_habilitado:escolherPorSetor,tem_historico:historico.length > 0};
       },
     }, parametros);
     if ("transferencia" in resposta && resposta.transferencia) return finalizarTransferencia();

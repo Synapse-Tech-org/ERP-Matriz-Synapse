@@ -16,6 +16,7 @@ import { lerDiagnosticoTurno } from "../conversa/diagnostico-turno.js";
 import { ehCodigoMidia } from "../conversa/agrupar-mensagens.js";
 import { lerDescartes } from "../conversa/descartes.js";
 import { falhaFunil } from "../funil/ciclo.js";
+import { conjuntoChavesRegraPrompt } from "../conversa/agente/regras-prompt.js";
 
 export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
   private readonly pool: Pool;
@@ -45,14 +46,15 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
     return r.rows;
   }
   async salvarPrompt(chave:string, valor:string, usuario:string) {
-    // Remover um override opcional restaura o comportamento do prompt da instancia.
-    if (!valor.trim()) {
+    const emBranco = !valor.trim();
+    // Para regras provisionadas, NULL registra que o usuario optou por nao injetar o texto.
+    if (emBranco && !conjuntoChavesRegraPrompt.has(chave)) {
       await this.pool.query("DELETE FROM automacao_infra.prompt_conversa WHERE chave=$1",[chave]);
       return;
     }
     await this.pool.query(`INSERT INTO automacao_infra.prompt_conversa(chave,valor,atualizado_por)
       VALUES ($1,$2,$3) ON CONFLICT(chave) DO UPDATE SET valor=EXCLUDED.valor,
-      atualizado_por=EXCLUDED.atualizado_por, atualizado_em=now()`,[chave,valor,usuario]);
+      atualizado_por=EXCLUDED.atualizado_por, atualizado_em=now()`,[chave,emBranco ? null : valor,usuario]);
   }
   async preparar(): Promise<void> {
     try {

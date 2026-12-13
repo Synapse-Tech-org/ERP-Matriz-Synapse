@@ -11,6 +11,7 @@ import {
   Inbox,
   Activity,
   MessageSquare,
+  SlidersHorizontal,
   ListOrdered,
 } from "lucide";
 import { podeGerenciarEtapas } from "../../src/operacao/funil-contrato";
@@ -143,6 +144,8 @@ function montarNavegacao(workspace: HTMLElement, usuario: Usuario) {
     { titulo: t.execucoes, icone: Activity, montar: () => execucoes },
     { titulo: t.prompts.titulo, icone: MessageSquare,
       montar: () => editorPrompts(usuario.papel === "ADMINISTRADOR") },
+    { titulo: t.regrasPrompt.titulo, icone: SlidersHorizontal,
+      montar: () => editorPrompts(usuario.papel === "ADMINISTRADOR","regras") },
     { titulo: t.funil.titulo, icone: ListOrdered,
       montar: () => editorFunil(podeGerenciarEtapas(usuario.papel)) },
   ].map(aba => ({ ...aba, botao: comando(aba.titulo, aba.icone), view: undefined as HTMLElement | undefined }));

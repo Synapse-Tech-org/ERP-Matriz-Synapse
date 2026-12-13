@@ -642,6 +642,8 @@ services:
         target: /opt/automacao/migrations/V18__informacoes_chatbot_pendentes.sql
       - source: automacao-migracao-v19
         target: /opt/automacao/migrations/V19__prompt_editavel_de_imagem.sql
+      - source: automacao-migracao-v20
+        target: /opt/automacao/migrations/V20__regras_editaveis_de_prompt.sql
     networks:
       - synapse-internal
     deploy:
@@ -861,3 +863,5 @@ configs:
     file: ../automacao/banco/migrations/V18__informacoes_chatbot_pendentes.sql
   automacao-migracao-v19:
     file: ../automacao/banco/migrations/V19__prompt_editavel_de_imagem.sql
+  automacao-migracao-v20:
+    file: ../automacao/banco/migrations/V20__regras_editaveis_de_prompt.sql

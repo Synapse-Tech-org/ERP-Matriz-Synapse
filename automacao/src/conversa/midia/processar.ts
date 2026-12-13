@@ -48,15 +48,14 @@ export function criarProcessadorMidia(download:DownloadMidia, env:NodeJS.Process
       form.set("file",new Blob([Uint8Array.from(bytes)],{type:mime}),"audio."+ext);
       resultado = texto((await openai("audio/transcriptions",form,"MIDIA_TRANSCRICAO")).text);
     } else if (formato==="imagem") {
-      const prompt = await lerPromptImagem?.();
-      if (!prompt?.trim()) throw new Error("MIDIA_PROMPT_IMAGEM_NAO_CONFIGURADO");
+      const prompt = (await lerPromptImagem?.())?.trim();
       const tipo = formatoDeImagem(bytes);
       const corpo = {model:imagemModel,max_completion_tokens:1000,
-        messages:[{role:"system",content:prompt},{role:"user",content:[
+        messages:[...(prompt ? [{role:"system",content:prompt}] : []),{role:"user",content:[
           {type:"image_url",image_url:{url:"data:"+tipo+";base64,"+bytes.toString("base64")}}]}]};
-      diagnostico?.registrar("MODELO_PEDIDO",{mensagens:2,caracteresSistema:prompt.length,ferramentas:0},
-        {caminho:"OPENAI_IMAGEM",pedido:{endpoint:"/v1/chat/completions",modelo:imagemModel,instrucoes:prompt,corpo,
-          ferramentas:[],mensagens:[{papel:"system",origem:"sistema",caracteres:prompt.length},
+      diagnostico?.registrar("MODELO_PEDIDO",{mensagens:corpo.messages.length,caracteresSistema:prompt?.length ?? 0,ferramentas:0},
+        {caminho:"OPENAI_IMAGEM",pedido:{endpoint:"/v1/chat/completions",modelo:imagemModel,...(prompt ? {instrucoes:prompt} : {}),corpo,
+          ferramentas:[],mensagens:[...(prompt ? [{papel:"system",origem:"sistema",caracteres:prompt.length} as const] : []),
             {papel:"user",origem:"mensagem_atual",caracteres:0}]}});
       const r = await openai("chat/completions",JSON.stringify(corpo),"MIDIA_DESCRICAO",true);
       resultado = texto(objeto(objeto(Array.isArray(r.choices) ? r.choices[0] : null).message).content);

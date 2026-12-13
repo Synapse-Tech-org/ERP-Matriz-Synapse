@@ -108,6 +108,17 @@ test("processa imagem, audio e PDF pelo contrato de cada etapa e sem expor URL a
   assert.equal(await midia({...base,conteudo:{tipo:"midia",formato:"documento"}}),"Texto extraido do PDF: Texto do contrato");
 });
 
+test("campo de imagem vazio omite a instrucao sem cancelar o processamento", async () => {
+  const midia = criarProcessadorMidia({baixar:async()=>jpeg},{OPENAI_API_KEY:"fixture"},
+    async (_url,init) => {
+      const {messages} = JSON.parse(String(init?.body));
+      assert.deepEqual(messages.map((m:{role:string})=>m.role),["user"]);
+      assert.equal(messages[0].content[0].type,"image_url");
+      return Response.json({choices:[{message:{content:"Uma janela"}}]});
+    },undefined,async()=>"  ");
+  assert.match(await midia(imagem),/Uma janela/);
+});
+
 test("buffer preserva ordem e ID final e nao passa erro bruto ou arquivo para a IA",async () => {
   const etapas:string[] = [];
   const ultima:MensagemRecebida = {...base,mensagemId:"m3",conteudo:{tipo:"texto",texto:"Qual o preco?"}};

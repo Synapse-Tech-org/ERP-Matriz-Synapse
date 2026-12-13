@@ -47,8 +47,9 @@ provisionar
 [ "$(consulta automacao_fixture 'SELECT count(*) FROM credentials_entity')" = 0 ]
 [ "$(consulta automacao_fixture 'SELECT count(*) FROM execution_entity')" = 0 ]
 [ "$(consulta automacao_fixture 'SELECT count(*) FROM public.faq')" = 0 ]
-[ "$(consulta automacao_fixture 'SELECT count(*) FROM automacao_infra.migracao')" = 19 ]
+[ "$(consulta automacao_fixture 'SELECT count(*) FROM automacao_infra.migracao')" = 20 ]
 [ "$(consulta automacao_fixture "SELECT count(*) FROM automacao_infra.prompt_conversa WHERE chave='conversa.ia.prompt.imagem' AND valor IS NOT NULL")" = 1 ]
+[ "$(consulta automacao_fixture "SELECT count(*) FROM automacao_infra.prompt_conversa WHERE chave LIKE 'conversa.ia.regra.%' AND valor IS NOT NULL")" = 12 ]
 [ "$(consulta automacao_fixture "SELECT to_regclass('automacao_infra.informacoes_chatbot_pendentes') IS NOT NULL")" = t ]
 [ "$(consulta n8n_fixture 'SELECT count(*) FROM credentials_entity')" = 1 ]
 [ "$(consulta automacao_fixture "SELECT count(*) FROM pg_type WHERE typname='fixture_enum'")" = 1 ]
@@ -120,7 +121,7 @@ INSERT INTO public.faq (nome,pergunta,resposta) VALUES ('legado','Preservar?','S
 provisionar legado_fixture
 [ "$(consulta legado_fixture 'SELECT count(*) FROM public.faq')" = 1 ]
 [ "$(consulta legado_fixture 'SELECT count(*) FROM public.n8n_chat_histories')" = 0 ]
-[ "$(consulta legado_fixture 'SELECT count(*) FROM automacao_infra.migracao')" = 19 ]
+[ "$(consulta legado_fixture 'SELECT count(*) FROM automacao_infra.migracao')" = 20 ]
 [ "$(consulta legado_fixture "SELECT to_regclass('automacao_infra.informacoes_chatbot_pendentes') IS NOT NULL")" = t ]
 [ "$(consulta legado_fixture 'SELECT count(*) FROM preservar')" = 1 ]
 consulta legado_fixture "UPDATE automacao_infra.migracao SET checksum='adulterado' WHERE versao=1" >/dev/null

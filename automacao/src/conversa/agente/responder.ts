@@ -8,6 +8,7 @@ import type { SolicitarTransferencia, TransferirAtendimento } from "./transferen
 import type { RegistrarDecisaoConversa } from "../decisoes.js";
 import type { DiagnosticoTurno } from "../diagnostico-turno.js";
 import type { Atendente } from "./opcoes-transferencia.js";
+import type { EstadoOperacionalPrompt } from "./regras-prompt.js";
 
 interface DependenciasResposta {
   distribuicao: Pick<DistribuicaoCrm,"consultar">;
@@ -25,9 +26,8 @@ export async function responderAoCliente(deps:DependenciasResposta,
   turno:{telefone:string;mensagem:string;historico:unknown[];primeiraMensagem:boolean;respostasSeguidas:number;
     contexto:Omit<DadosAtendimento,"faq"|"equipe"|"triagem"|"roteamentoSetor">; transferir?: TransferirAtendimento;
     prepararContexto?: (faq:Awaited<ReturnType<CatalogoFaq["listarAtivas"]>>, disponiveis:number) =>
-      Pick<DadosAtendimento,"faq_horario"> & {
-        expediente_aberto:boolean|null; encaminhamento_fora_expediente_ativo:boolean; atendentes_disponiveis:number;
-      };
+      Pick<DadosAtendimento,"faq_horario"> & Pick<EstadoOperacionalPrompt,
+        "expediente_aberto"|"encaminhamento_fora_expediente_ativo"|"atendentes_disponiveis"|"menu_setores_habilitado"|"tem_historico">;
     listarDestinosNominais?: () => Promise<readonly Atendente[] | undefined>;
     roteamentoSetor?: { listar: NonNullable<DadosAtendimento["roteamentoSetor"]>["listar"];
       transferir: (id: string | undefined, equipe: readonly Atendente[], informacoes?:string) => Promise<void> };
@@ -64,7 +64,8 @@ export async function responderAoCliente(deps:DependenciasResposta,
       informar_precos_da_base:p.precoDaBase,
       ...(contexto ? {expediente_aberto:contexto.expediente_aberto,
         encaminhamento_fora_expediente_ativo:contexto.encaminhamento_fora_expediente_ativo,
-        atendentes_disponiveis:contexto.atendentes_disponiveis} : {}),
+        atendentes_disponiveis:contexto.atendentes_disponiveis,
+        menu_setores_habilitado:contexto.menu_setores_habilitado,tem_historico:contexto.tem_historico} : {}),
     },
     faq,equipe:destinos,triagem:{porLista:distribuicao.porLista},...(roteamentoSetor ? {roteamentoSetor} : {})
   },transferir,turno.registrar,turno.diagnostico);

@@ -52,17 +52,23 @@ fim da repeticao nos retornos do modelo.
 
 ## Configuracao, fila e audio
 
-- As instrucoes comerciais da Disbrel sao editadas no painel de prompts:
-  abertura, compra ou suporte, coleta de dados e momento de transferir. O
-  executor nao injeta instrucoes de transferencia, expediente ou saudacao.
-  `ESTADO_ATENDIMENTO` e `SAUDACAO_INICIAL` informam o estado e o valor da
-  saudacao, sem dizer ao modelo como responder. O placeholder legado
-  `{{instrucao_operacional_transferencia}}` passa a ficar vazio. A revisao
-  do prompt nao muda o encaminhamento automatico configurado no CRM.
-- O router usa o texto salvo e recebe o formato da resposta no schema da
-  API. A leitura de imagem usa o campo **Leitura de imagens** do editor,
-  populado pela V19; o valor anterior por variavel de ambiente deixa de
-  ser lido. Quando vazio, o fluxo usa o aviso de imagem nao lida.
+- As instrucoes comerciais da Disbrel sao editadas em **Prompts da IA**:
+  abertura, compra ou suporte, coleta de dados e momento de transferir.
+  A aba **Regras do prompt** separa as instrucoes condicionais em oito
+  grupos e mostra quando cada texto entra. A V20 grava os textos antigos
+  na tabela `automacao_infra.prompt_conversa` sem substituir valores.
+  Salvar vazio omite aquela instrucao, sem renascer o padrao. So
+  administradores podem editar e as alteracoes valem na proxima chamada.
+- `ESTADO_ATENDIMENTO` e `SAUDACAO_INICIAL` continuam sendo dados. A regra
+  de saudacao aceita `{{saudacao_inicial}}`. O placeholder legado
+  `{{instrucao_operacional_transferencia}}` continua vazio: os textos
+  aplicaveis sao anexados uma unica vez pela aba de regras. A escolha dos
+  textos nao altera as validacoes de transferencia nem o encaminhamento
+  configurado no CRM.
+- O router usa o texto de **Roteamento** e a regra complementar da aba
+  de regras; o formato da resposta continua no schema da API. O campo
+  **Descricao de imagem**, populado pela V19, agora aparece na aba de
+  regras com a mesma chave. Vazio, envia so a imagem e nao injeta texto.
 - Fila: somente 409 `SEM_ATENDENTE_ONLINE` do rodizio, quando a fila esta
   habilitada no CRM, aciona `aguardar-atendente` com o mesmo setor. O aviso
   sai uma vez conforme o contrato e nao confirma transferencia enquanto o

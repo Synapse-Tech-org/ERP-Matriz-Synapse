@@ -12,6 +12,7 @@ import type { Atendente } from './opcoes-transferencia.js';
 import type { SetorTriagem } from '../crm/equipe.js';
 import { ferramentaComInformacoes, separarInformacoes } from './informacoes-chatbot.js';
 import { resumoTransferenciaHabilitado } from './configuracao-resumo-transferencia.js';
+import { instrucoesDaResposta, lerRegrasPrompt, type EstadoOperacionalPrompt } from './regras-prompt.js';
 
 interface RoteamentoSetor {
   listar(): Promise<readonly SetorTriagem[]>;
@@ -22,10 +23,7 @@ export interface DadosAtendimento {
   faq:unknown; equipe:readonly Atendente[]; triagem?:unknown;
   data_hora_atual?:string; faq_horario?:unknown; atendente_escolhido?:unknown;
   saudacao_inicial?:string;
-  estado_atendimento?: {
-    primeira_mensagem:boolean; apresentar_assistente_virtual:boolean; informar_precos_da_base:boolean;
-    expediente_aberto?:boolean|null; encaminhamento_fora_expediente_ativo?:boolean; atendentes_disponiveis?:number;
-  };
+  estado_atendimento?: EstadoOperacionalPrompt;
   roteamentoSetor?: RoteamentoSetor;
 }
 
@@ -35,6 +33,7 @@ export interface ConfiguracaoModelo {
   modeloRouter:string; modeloInstitucional:string; modeloTriagem:string;
   global:string; router:string; institucional:string; triagem:string;
   contexto:string; contextoInstitucional:string;
+  regras?: ReturnType<typeof lerRegrasPrompt>;
 }
 export class ModeloDeAtendimento {
   constructor(private readonly http: TransporteJson, private readonly urlBase: string, private readonly token: string,
@@ -48,7 +47,7 @@ export class ModeloDeAtendimento {
     const parametros = await repositorio.listarPrompts();
     const prompts = lerPrompts(parametros);
     prompts.global = [prompts.global, instrucoesPerfil(parametros)].filter(Boolean).join('\n');
-    return this.responder({...modelos,...prompts}, mensagem, historico, contexto, transferir, registrar, diagnostico,
+    return this.responder({...modelos,...prompts,regras:lerRegrasPrompt(parametros)}, mensagem, historico, contexto, transferir, registrar, diagnostico,
       this.cardChatbot && resumoTransferenciaHabilitado(parametros));
   }
 
@@ -135,7 +134,7 @@ export class ModeloDeAtendimento {
     const entrada: Fala = {role:'user',content:mensagem};
     if (!config.router.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     const intencao = lerIntencao(await this.completar('OPENAI_ROUTER',config.modeloRouter,
-      config.router,entrada,[],undefined,diagnostico));
+      [config.router,config.regras?.router].filter(Boolean).join('\n\n'),entrada,[],undefined,diagnostico));
     registrar?.(`ROUTER_${intencao}`);
     const falas: Fala[] = [];
     for (const bruto of historico) {
@@ -154,6 +153,10 @@ export class ModeloDeAtendimento {
     const setores = podeTransferir && transferir
       ? await roteamentoSetor?.listar() ?? [] : [];
     const setor = setores.length && roteamentoSetor ? { opcoes:setores, transferir:roteamentoSetor.transferir } : undefined;
+    const instrucoes = instrucoesDaResposta(config.regras ?? {},{
+      estado:contexto.estado_atendimento,saudacao:contexto.saudacao_inicial,institucional,
+      transferencia:podeTransferir && !!transferir,setor:!!setor,resumo:resumoAtivo,
+    });
     // O contexto e montado com dados do CRM, sem usar falas da conversa.
     const preenchido = institucional
       ? preencherContexto(config.contextoInstitucional,{faq:contexto.faq,faq_horario:contexto.faq_horario,
@@ -168,7 +171,7 @@ export class ModeloDeAtendimento {
     // A saida Other segue para o texto da triagem, sem autorizar uma acao no CRM.
     const resposta = await this.completar(institucional?'OPENAI_INSTITUCIONAL':'OPENAI_TRIAGEM',
       institucional?config.modeloInstitucional:config.modeloTriagem,
-      config.global+'\n'+regras,entrada,falas,dados,
+      [config.global,regras,...instrucoes].join('\n'),entrada,falas,dados,
       diagnostico,podeTransferir ? transferir : undefined,contexto.equipe,setor,resumoAtivo);
     return resposta === null ? {intencao,transferencia:true} : {intencao,texto:resposta};
   }
