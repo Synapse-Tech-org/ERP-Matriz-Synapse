@@ -24,10 +24,14 @@ import { listaAtendentes, prepararListaSaida, PREFIXO_ESCOLHA_SAIDA } from "./li
 import { identificarComando } from "./comandos.js";
 import type { RespostasFollowupPostgres } from "./resposta-followup.js";
 import type { FluxoAvaliacao } from "./fluxo-avaliacao.js";
+import type { CardChatbotCrm } from "../crm/informacoes-chatbot.js";
+import type { InformacoesChatbotPendentes } from "./informacoes-chatbot-pendentes.js";
 
 type DepsAgente = Parameters<typeof criarAtendimentoCrm>[2];
 interface Recursos {
   handoffCrm?: boolean;
+  cardChatbot?: { crm: Pick<CardChatbotCrm,"registrar">;
+    pendentes: Pick<InformacoesChatbotPendentes,"guardar"|"retirar"|"limpar"> };
   http: TransporteJson;
   agente: DepsAgente;
   memoria: Pick<MemoriaAgente, "historico" | "registrarTurno" | "resetar">;
@@ -133,6 +137,16 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     const opcoesForaExpediente = opcoesTransferencia(headers["X-Synapse-Token"],
       [m.provedor,m.instancia,m.telefone,atendimento,"fora-expediente"]);
     let transferidoPara: { nome: string } | undefined;
+    let dadosChatbot: string | undefined;
+    let chaveTransferenciaConfirmada: string | undefined;
+    const cardChatbot = recursos.cardChatbot;
+    const limparInformacoesPendentes = () =>
+      cardChatbot?.pendentes.limpar(atendimento).catch(() => registrar?.("CARD_CHATBOT_FALHA"));
+    const guardarParaEscolha = async (opcoes: readonly {id: string}[]) => {
+      if (!cardChatbot || !dadosChatbot) return;
+      try { await cardChatbot.pendentes.guardar(atendimento,opcoes,dadosChatbot); }
+      catch { registrar?.("CARD_CHATBOT_FALHA"); }
+    };
     const enviar = async (telefone:string, texto:string, interativo?:ListaConversa | { botoes:PedidoMensagem["botoes"] },
       aposAceite?: () => Promise<void>) => {
       const lista = interativo && "opcoes" in interativo ? interativo : undefined;
@@ -175,6 +189,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       // A guarda acima exige que o CRM ja tenha devolvido este atendimento a IA.
       try { await memoria.resetar(atendimento); }
       catch { throw new Error("RESET_MEMORIA_NAO_LIMPA"); }
+      await limparInformacoesPendentes();
       registrar?.("RESET_MEMORIA_LIMPA");
       await enviar(m.telefone,comando.confirmacao);
       return "RESET_CONFIRMADO";
@@ -239,10 +254,13 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       const cabeEmBotoes = (menu.opcoes.length === 2 || menu.opcoes.length === 3) &&
         menu.opcoes.every(opcao => opcao.titulo.length <= 20);
       await enviar(m.telefone,menu.texto,cabeEmBotoes && recursos.enviarBotoes ? {botoes:[...menu.opcoes]} : menu);
+      await guardarParaEscolha(menu.opcoes);
       return "TRIAGEM_SETORES_ENVIADOS";
     };
     const transferir = async (destino:string|null, equipe:ReadonlyArray<Atendente> = [], porLista = false,
-      origem: "modelo" | "clique" | "nome" = "modelo", nomeConfirmado?: string, setorEscolhido?: string) => {
+      origem: "modelo" | "clique" | "nome" = "modelo", nomeConfirmado?: string, setorEscolhido?: string,
+      informacoes?: string) => {
+        dadosChatbot = informacoes;
         await garantirLote();
         // Nunca use o ID de atendimento sugerido pelo modelo. Ele vem do CRM.
         const confirmarAtendimentoComIa = async () => {
@@ -264,6 +282,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           }
           const lista = {...listaAtendentes(itens),texto:politica.avisoFallback};
           await enviar(m.telefone,lista.texto,lista);
+          await guardarParaEscolha(lista.opcoes);
           registrar?.("TRANSFERENCIA_FORA_EXPEDIENTE_LISTA_FALLBACK");
           return "LISTA_ATENDENTES_ENVIADA";
         };
@@ -303,17 +322,20 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           if (!recursos.listas) throw new Error("CANAL_LISTA_INDISPONIVEL");
           const lista = listaAtendentes(itens);
           await enviar(m.telefone,lista.texto,lista);
+          await guardarParaEscolha(lista.opcoes);
           resultadoTransferencia = "LISTA_ATENDENTES_ENVIADA";
           return;
         }
         try {
           if (setorId) exigirRodizioRestritoAoSetor(parametros ?? await distribuicao.listarParametros());
           await garantirLote();
-          const confirmado = await transferencias.transferir(atendimento, destino, chave + ":transferencia",setorId,
+          const chaveTransferencia = chave + ":transferencia";
+          const confirmado = await transferencias.transferir(atendimento, destino, chaveTransferencia,setorId,
             recursos.handoffCrm);
           // Em rodizio, o CRM decide. Nunca use o nome sugerido pelo modelo.
           transferidoPara = { nome: confirmado.nome ?? nomeConfirmado ??
             equipe.find(a => a.usuarioId === confirmado.id)?.nome ?? "" };
+          chaveTransferenciaConfirmada = chaveTransferencia;
           registrar?.("TRANSFERENCIA_CONFIRMADA_NO_CRM");
         } catch (e) {
           if (recursos.handoffCrm && conflitoSetor(e)) {
@@ -324,13 +346,15 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           if (filaAtiva && destino===null && e instanceof FalhaIntegracao && e.status===409 &&
               e.codigo==="HTTP_409_SEM_ATENDENTE_ONLINE") {
             let fila;
-            try { fila = await transferencias.aguardar(atendimento,chave+":fila",setorId); }
+            const chaveFila = chave + ":fila";
+            try { fila = await transferencias.aguardar(atendimento,chaveFila,setorId); }
             catch {
               resultadoTransferencia = await avisoFalha();
               return;
             }
             if (fila.resultado==="TRANSFERIDO") {
               transferidoPara = {nome:fila.nome ?? equipe.find(a=>a.usuarioId===fila.id)?.nome ?? ""};
+              chaveTransferenciaConfirmada = chaveFila;
               registrar?.("TRANSFERENCIA_CONFIRMADA_NO_CRM");
               return;
             }
@@ -369,7 +393,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       if (aviso) await canal.enviar(m.telefone,aviso.texto);
       return aviso ? "FORA_EXPEDIENTE_COM_AVISO" : "FORA_EXPEDIENTE_SEM_AVISO_CONFIGURADO";
     };
-    const finalizarTransferencia = async () => {
+    const confirmarAoCliente = async () => {
       if (resultadoTransferencia) return resultadoTransferencia;
       let falhaLembrete:"TRANSFERIDO_SEM_TEXTO_LEMBRETE"|"TRANSFERIDO_LEMBRETE_NAO_CONFIRMADO"|undefined;
       if (retorno) {
@@ -397,6 +421,24 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       if (falhaLembrete) throw new Error(falhaLembrete);
       return lembreteCriado ? "TRANSFERIDO_COM_LEMBRETE_E_AVISO" : "TRANSFERIDO_COM_AVISO_REGISTRADO";
     };
+    const finalizarTransferencia = async () => {
+      try { return await confirmarAoCliente(); }
+      finally {
+        if (cardChatbot && chaveTransferenciaConfirmada) {
+          try {
+            const opcao = entrada.tipo === "clique" && !entrada.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA)
+              ? entrada.opcaoId : undefined;
+            const conteudo = dadosChatbot ?? (opcao
+              ? await cardChatbot.pendentes.retirar(atendimento,opcao) : undefined);
+            if (conteudo) {
+              const {resultado,http,tentativas} = await cardChatbot.crm.registrar(atendimento,chaveTransferenciaConfirmada,conteudo);
+              diagnostico?.registrar("CRM_INFORMACOES_CHATBOT",{http,tentativas});
+              registrar?.(resultado);
+            }
+          } catch { registrar?.("CARD_CHATBOT_FALHA"); }
+        }
+      }
+    };
     const pendencias = recursos.pendencias;
     const contato = () => ({leadId:textoObrigatorio(vinculo.leadId),provedor:m.provedor,instancia:m.instancia});
     if (sair) {
@@ -423,6 +465,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       registrar?.("SAIR_ATENDIMENTO_FINALIZADO");
       try { await pendencias.limparCiclo(atendimento); }
       catch { throw new Error("SAIR_LIMPEZA_PENDENTE"); }
+      await limparInformacoesPendentes();
       if (registroPendente) throw new Error("ENVIADO_REGISTRO_CRM_PENDENTE");
       return "SAIR_AGUARDANDO_ESCOLHA_ATENDENTE";
     }
@@ -477,9 +520,9 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     }
     const resposta = await executor.responder(modelos, {
       telefone: m.telefone, mensagem: entrada.texto, historico,
-      transferir: async (destino,equipe,porLista,escolhido) => {
+      transferir: async (destino,equipe,porLista,escolhido,informacoes) => {
         if (escolhido) registrar?.("TRANSFERENCIA_DESTINO_EXPLICITO_VALIDADO_NO_CRM");
-        await transferir(destino,equipe,porLista,escolhido ? "nome" : "modelo",escolhido?.nome);
+        await transferir(destino,equipe,porLista,escolhido ? "nome" : "modelo",escolhido?.nome,undefined,informacoes);
       },
       listarDestinosNominais: async () => expediente?.aberto===false
         ? recursos.catalogoEquipe?.listarDestinosNominais() : undefined,
@@ -497,7 +540,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           registrar?.("TRANSFERENCIA_FORA_EXPEDIENTE_CATALOGO_INDISPONIVEL");
           return [];
         },
-        transferir: (setor, equipe) => transferir(null, equipe, false, "modelo", undefined, setor),
+        transferir: (setor, equipe, informacoes) => transferir(null,equipe,false,"modelo",undefined,setor,informacoes),
       },
       ...(registrar ? { registrar } : {}),
       ...(diagnostico ? { diagnostico } : {}),

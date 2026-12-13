@@ -1,8 +1,11 @@
 import type { Atendente } from "./opcoes-transferencia.js";
 
 export interface TransferirAtendimento {
-  (atendenteId: string | null, equipe?: ReadonlyArray<Atendente>, porLista?:boolean, escolhido?:Atendente): Promise<void>;
+  (atendenteId: string | null, equipe?: ReadonlyArray<Atendente>, porLista?:boolean, escolhido?:Atendente,
+    informacoes?:string): Promise<void>;
 }
+
+export type SolicitarTransferencia = (atendenteId: string | null, informacoes?: string) => Promise<void>;
 
 export const ferramentaTransferencia = {
   type: "function",

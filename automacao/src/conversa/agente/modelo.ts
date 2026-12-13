@@ -3,17 +3,18 @@ import { objeto, texto } from '../json.js';
 import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
 import { instrucoesPerfil } from './perfil.js';
 import { destinoDaFerramenta, ferramentaTransferencia, ferramentaTransferenciaSetor, setorDaFerramenta,
-  type TransferirAtendimento } from './transferencia.js';
+  type SolicitarTransferencia } from './transferencia.js';
 import { lerIntencao, promptComContratoDeIntencao } from './intencao.js';
 import { diagnosticarHttp } from '../diagnostico-http.js';
 import type { RegistrarDecisaoConversa } from '../decisoes.js';
 import { normalizarFala, type CaminhoModelo, type DiagnosticoTurno } from '../diagnostico-turno.js';
 import type { Atendente } from './opcoes-transferencia.js';
 import type { SetorTriagem } from '../crm/equipe.js';
+import { ferramentaComInformacoes, separarInformacoes } from './informacoes-chatbot.js';
 
 interface RoteamentoSetor {
   listar(): Promise<readonly SetorTriagem[]>;
-  transferir(id: string | undefined): Promise<void>;
+  transferir(id: string | undefined, informacoes?: string): Promise<void>;
 }
 
 export interface DadosAtendimento {
@@ -32,12 +33,12 @@ export interface ConfiguracaoModelo {
 }
 export class ModeloDeAtendimento {
   constructor(private readonly http: TransporteJson, private readonly urlBase: string, private readonly token: string,
-    private readonly contextoCrmNoPrompt = false) {}
+    private readonly contextoCrmNoPrompt = false, private readonly cardChatbot = false) {}
 
   async responderComBanco(repositorio: { listarPrompts(): Promise<Parametro[]> },
     modelos: Pick<ConfiguracaoModelo, 'modeloRouter'|'modeloInstitucional'|'modeloTriagem'>,
     mensagem:string, historico:unknown[], contexto:DadosAtendimento, instrucaoTurno = '',
-    transferir?: TransferirAtendimento, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno) {
+    transferir?: SolicitarTransferencia, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno) {
     // Uma leitura por mensagem: as duas chamadas usam a mesma configuracao.
     const parametros = await repositorio.listarPrompts();
     const prompts = lerPrompts(parametros);
@@ -46,7 +47,7 @@ export class ModeloDeAtendimento {
   }
 
   private async completar(etapa:CaminhoModelo, model:string, sistema:string, entrada:Fala, historico:Fala[],
-    dados:string | undefined, diagnostico?: DiagnosticoTurno, transferir?: TransferirAtendimento, equipe:readonly Atendente[] = [],
+    dados:string | undefined, diagnostico?: DiagnosticoTurno, transferir?: SolicitarTransferencia, equipe:readonly Atendente[] = [],
     setor?: { opcoes: readonly SetorTriagem[]; transferir: RoteamentoSetor['transferir'] }) {
     if (!model.trim() || !sistema.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     // Luna aceita function calling no Chat Completions apenas sem reasoning.
@@ -55,7 +56,8 @@ export class ModeloDeAtendimento {
     const ferramenta = ids.length <= 100 ? {...ferramentaTransferencia,function:{...funcao,
       parameters:{...funcao.parameters,properties:{atendenteId:{...funcao.parameters.properties.atendenteId,
         enum:[null,...ids]}}}}} : ferramentaTransferencia;
-    const ferramentasBase = transferir ? (setor ? [ferramenta, ferramentaTransferenciaSetor] : [ferramenta]) : [];
+    const ferramentasDeTransferencia = transferir ? (setor ? [ferramenta, ferramentaTransferenciaSetor] : [ferramenta]) : [];
+    const ferramentasBase = this.cardChatbot ? ferramentasDeTransferencia.map(ferramentaComInformacoes) : ferramentasDeTransferencia;
     const ferramentas = transferir ? {tools:ferramentasBase,parallel_tool_calls:false} : {};
     const raciocinio = transferir && model === 'gpt-6-luna' ? {reasoning_effort:"none" as const} : {};
     const contextoCrmEm = dados === undefined ? undefined : this.contextoCrmNoPrompt ? 'system' : 'user';
@@ -101,12 +103,18 @@ export class ModeloDeAtendimento {
       const chamada = objeto(chamadas[0]);
       const funcao = objeto(chamada.function);
       if (chamada.type !== 'function') throw new Error('FERRAMENTA_NAO_PERMITIDA');
+      const {argumentos,conteudo} = separarInformacoes(funcao.arguments,this.cardChatbot,
+        [...historico,entrada].filter(f => f.role === 'user').map(f => f.content));
       if (setor && funcao.name === ferramentaTransferenciaSetor.function.name) {
-        await setor.transferir(setorDaFerramenta(funcao.arguments, setor.opcoes));
+        const destino = setorDaFerramenta(argumentos, setor.opcoes);
+        if (conteudo) await setor.transferir(destino,conteudo);
+        else await setor.transferir(destino);
         return null;
       }
       if (funcao.name !== ferramentaTransferencia.function.name) throw new Error('FERRAMENTA_NAO_PERMITIDA');
-      await transferir(destinoDaFerramenta(funcao.arguments));
+      const destino = destinoDaFerramenta(argumentos);
+      if (conteudo) await transferir(destino,conteudo);
+      else await transferir(destino);
       return null;
     }
     if (!resposta || primeira.finish_reason !== 'stop') throw new Error('AGENTE_RESPOSTA_INCOMPLETA');
@@ -114,7 +122,7 @@ export class ModeloDeAtendimento {
   }
 
   async responder(config: ConfiguracaoModelo, mensagem:string, historico:unknown[], contexto: DadosAtendimento,
-    transferir?: TransferirAtendimento, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno): Promise<RespostaModelo> {
+    transferir?: SolicitarTransferencia, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno): Promise<RespostaModelo> {
     const entrada: Fala = {role:'user',content:mensagem};
     if (!config.router.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     const intencao = lerIntencao(await this.completar('OPENAI_ROUTER',config.modeloRouter,

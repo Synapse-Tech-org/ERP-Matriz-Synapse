@@ -28,6 +28,8 @@ import { criarDownloadMidia } from "./midia/download.js";
 import { criarProcessadorMidia } from "./midia/processar.js";
 import { criarCatalogoEquipe } from "./crm/equipe.js";
 import { carregarPublicoConversa, numeroNoPublico } from "./publico.js";
+import { CardChatbotCrm, causaInformacoesChatbot } from "./crm/informacoes-chatbot.js";
+import { InformacoesChatbotPendentes } from "./agente/informacoes-chatbot-pendentes.js";
 
 const fila = "conversa-agente-texto";
 const filaAvaliacao = "conversa-avaliacao-finalizada";
@@ -42,7 +44,8 @@ export function codigoSeguro(e: unknown) {
 
 export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: ConfiguracaoBanco,
   prompts: { listarPrompts(): Promise<Parametro[]> }, avisar: (codigo: string) => void,
-  perfil: {diagnostico?:boolean; midiaPublica?:boolean; handoffCrm?:boolean; contextoCrmNoPrompt?:boolean} = {}) {
+  perfil: {diagnostico?:boolean; midiaPublica?:boolean; handoffCrm?:boolean; contextoCrmNoPrompt?:boolean;
+    cardChatbot?:boolean} = {}) {
   const { restricao: publico, numeros } = carregarPublicoConversa(env);
   if (env.AUTOMACAO_CONVERSA_MODO !== "AGENTE_IA") throw new Error("MODO_CONVERSA_NAO_IMPLEMENTADO");
   const token = textoObrigatorio(env.AUTOMACAO_WEBHOOK_REPASSE_TOKEN);
@@ -57,7 +60,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     throw new Error("BUFFER_JANELA_INVALIDA");
   const http = new HttpJson(10000);
   const catalogoEquipe = criarCatalogoEquipe(env,new HttpJson(10000));
-  const agente = { prompts, modelo: modeloOpenAI(env,undefined,perfil.contextoCrmNoPrompt),
+  const agente = { prompts, modelo: modeloOpenAI(env,undefined,perfil.contextoCrmNoPrompt,perfil.cardChatbot),
     canal: canalDeConversa(canal, http, publico) };
   lerPrompts(await prompts.listarPrompts());
   const pool = new Pool({ ...banco, max: 2, connectionTimeoutMillis: 5000, statement_timeout: 15000 });
@@ -71,6 +74,11 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   const processarMidia = criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi,fetch,perfil.midiaPublica),env);
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
   const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);
+  const cardChatbot = perfil.cardChatbot ? {
+    crm:new CardChatbotCrm((env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/,""),
+      textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO),new HttpJson(1500,fetch,causaInformacoesChatbot)),
+    pendentes:new InformacoesChatbotPendentes(pool),
+  } : undefined;
   const avaliacao = new FluxoAvaliacao({
     base:(env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/,""),
     token:textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO),http,pendencias:pendenciasAvaliacao,
@@ -81,6 +89,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   const headerAvaliacao = env.AUTOMACAO_AVALIACAO_AUTH_HEADER?.trim().toLowerCase();
   const processar = criarTurnoWebhook(env, { agente, modelos, http, memoria: new MemoriaAgente(pool),
     ...(perfil.handoffCrm ? {handoffCrm:true} : {}),
+    ...(cardChatbot ? {cardChatbot} : {}),
     pendencias:new PendenciasAtendentePostgres(pool),
     respostasFollowup:new RespostasFollowupPostgres(pool),
     avaliacao,buffer,suprimirAvaliacao:atendimento => pendenciasAvaliacao.suprimir(atendimento),
@@ -177,6 +186,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     }
     limpeza = setInterval(() => {
       void pendenciasAvaliacao.expirar().catch(() => avisar("AVALIACAO_LIMPEZA_PENDENTE"));
+      void cardChatbot?.pendentes.expirar().catch(() => avisar("CARD_CHATBOT_LIMPEZA_PENDENTE"));
     },60_000);
     limpeza.unref();
     relogioBuffer = setInterval(() => {

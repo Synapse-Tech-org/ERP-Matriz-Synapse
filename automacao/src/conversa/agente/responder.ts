@@ -5,7 +5,7 @@ import type { Parametro } from "./prompts.js";
 import type { CatalogoFaq } from "./faq.js";
 import { instrucoesDoTurno } from "./politicas.js";
 import { setTimeout as esperar } from "node:timers/promises";
-import type { TransferirAtendimento } from "./transferencia.js";
+import type { SolicitarTransferencia, TransferirAtendimento } from "./transferencia.js";
 import type { RegistrarDecisaoConversa } from "../decisoes.js";
 import type { DiagnosticoTurno } from "../diagnostico-turno.js";
 import type { Atendente } from "./opcoes-transferencia.js";
@@ -29,7 +29,7 @@ export async function responderAoCliente(deps:DependenciasResposta,
       Pick<DadosAtendimento,"faq_horario"|"instrucao_operacional_transferencia">;
     listarDestinosNominais?: () => Promise<readonly Atendente[] | undefined>;
     roteamentoSetor?: { listar: NonNullable<DadosAtendimento["roteamentoSetor"]>["listar"];
-      transferir: (id: string | undefined, equipe: readonly Atendente[]) => Promise<void> };
+      transferir: (id: string | undefined, equipe: readonly Atendente[], informacoes?:string) => Promise<void> };
     registrar?: RegistrarDecisaoConversa; diagnostico?: DiagnosticoTurno }) {
   const [distribuicao,faq] = await Promise.all([deps.distribuicao.consultar(),deps.faq.listarAtivas()]);
   const p = distribuicao.politicas;
@@ -41,18 +41,18 @@ export async function responderAoCliente(deps:DependenciasResposta,
   const historico = turno.historico.slice(-(p.contexto ?? MENSAGENS_CONTEXTO_PADRAO));
   const contexto = turno.prepararContexto?.(faq,distribuicao.equipe.length);
   const destinos = await turno.listarDestinosNominais?.() ?? distribuicao.equipe;
-  const transferir: TransferirAtendimento | undefined = turno.transferir && (async destino => {
+  const transferir: SolicitarTransferencia | undefined = turno.transferir && (async (destino,informacoes) => {
     turno.registrar?.("FERRAMENTA_TRANSFERENCIA_ACIONADA");
     const escolhido = destino === null ? undefined : destinos.find(a => a.usuarioId === destino);
     if (destino !== null && !escolhido) throw new Error("DESTINO_TRANSFERENCIA_NAO_PERMITIDO");
-    await turno.transferir!(destino, distribuicao.equipe, distribuicao.porLista, escolhido);
+    await turno.transferir!(destino, distribuicao.equipe, distribuicao.porLista, escolhido, informacoes);
   });
   const roteamento = turno.roteamentoSetor;
   const roteamentoSetor = roteamento && {
     listar: roteamento.listar,
-    transferir: async (id: string | undefined) => {
+    transferir: async (id: string | undefined, informacoes?: string) => {
       turno.registrar?.("FERRAMENTA_TRANSFERENCIA_ACIONADA");
-      await roteamento.transferir(id, distribuicao.equipe);
+      await roteamento.transferir(id, distribuicao.equipe, informacoes);
     },
   };
   const resposta = await deps.modelo.responderComBanco(deps.prompts,modelos,turno.mensagem,historico,{

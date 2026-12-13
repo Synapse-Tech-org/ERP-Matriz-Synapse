@@ -9,6 +9,7 @@ const fases = {
     "caracteresEntrada", "caracteresSistema", "caracteresContexto", "ferramentas"],
   MODELO_HTTP: ["tentativas", "http", "duracaoMs", "partesJson"],
   MODELO_RETORNO: ["alternativas", "caracteres", "linhas", "perguntas", "frasesRepetidas", "iniciosRepetidos", "ferramenta"],
+  CRM_INFORMACOES_CHATBOT: ["http","tentativas"],
   ENVIO: ["tentativa", "caracteres", "igualAoModelo"],
   ENVIO_HTTP: ["tentativas", "http", "duracaoMs"],
 } as const;

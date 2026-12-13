@@ -64,3 +64,31 @@ fim da repeticao nos retornos do modelo.
   O download usa HTTPS, confirma IPs publicos e conecta no IP validado,
   sem seguir redirecionamentos, sem passar tokens do canal e com limites
   de tempo e tamanho. O mesmo comportamento antigo fica nos outros filhos.
+
+## Card interno depois da transferencia
+
+Na Disbrel, as duas ferramentas de transferencia podem devolver
+`informacoes.solicitacao` e `informacoes.cpfInformado`. O prompt editavel
+continua decidindo quais perguntas fazer e quando transferir. O TypeScript
+so inclui o CPF se ele apareceu em uma fala do cliente; nao altera o
+cadastro do lead nem envia o card ao WhatsApp.
+
+A confirmacao do CRM (`EM_ATENDIMENTO`) libera o POST para
+`/internal/v1/atendimentos/{id}/informacoes-do-chatbot` no mesmo
+atendimento, com a chave da transferencia mais `:informacoes`. A
+confirmacao ao cliente nao depende do card. Um timeout de rede ou 5xx
+permite uma nova tentativa, com a mesma chave e corpo. O painel registra
+apenas resultado, status HTTP e tentativas.
+
+Se a triagem mostrar um menu, os dados ficam no Postgres tecnico com
+validade de 30 minutos e limpeza periodica. So valem para uma opcao
+daquele menu no mesmo atendimento. O clique so consome os dados depois da atribuicao confirmada;
+`#reset` e `#sair` limpam a pendencia. Uma resposta `202 AGUARDANDO` nao
+gera card. A atribuicao posterior da fila, sem callback para a Automacao,
+nao faz parte desta entrega.
+
+O CRM precisa disponibilizar a flag `informacoes_chatbot_historico` na
+instancia, conforme o
+[contrato do CRM](../docs/69-informacoes-do-chatbot-no-historico.md).
+Com a flag desligada, o CRM devolve `409 FUNCIONALIDADE_DESABILITADA`;
+a transferencia segue sem card e sem retry.
