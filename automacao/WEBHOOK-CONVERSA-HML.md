@@ -196,6 +196,31 @@ ate expirar: nao ha revogacao individual neste piloto. Rotacionar
 `AUTOMACAO_TOKEN` invalida todos os tokens de leitura emitidos com ele e exige
 coordenacao com os consumidores internos. Emita credenciais so quando precisar.
 
+### Diagnostico de configuracao da Disbrel
+
+As rotas abaixo, somente leitura, so existem com `SYNAPSE_TENANT_CODIGO=disbrel`.
+As rotas anteriores de execucoes mantem o token e o contrato atuais.
+
+- `GET /painel/diagnostico/v1/prompts`: seis prompts salvos e campos de perfil
+  exibidos no painel. Retorna o texto configurado, sem renderizar contexto de
+  clientes nem incluir dados de conversas. Nao gravar segredos ou dados de
+  clientes nos proprios prompts.
+- `GET /painel/diagnostico/v1/etapas`: catalogo de etapas do funil do CRM (nome,
+  ordem, resultado e descricao). Nao retorna etapas atribuidas a clientes.
+  Para os codigos das etapas de uma execucao, continua valendo `/execucoes/{id}`.
+
+Depois de implantar a imagem mediante autorizacao, emitir um token de
+configuracao no container `automacao` da Disbrel (uma hora por padrao):
+
+```sh
+node --input-type=module -e 'const {emitirTokenConsultaConfiguracaoDisbrel}=await import("/app/dist/src/operacao/token-consulta.js"); console.log(emitirTokenConsultaConfiguracaoDisbrel(process.env.AUTOMACAO_TOKEN || ""))'
+```
+
+Usar com `Authorization: Bearer <token-temporario>` no HTTPS do painel da
+Disbrel. Guardar fora do Git, separado de `token-diagnostico.txt`, e nao
+enviar pelo chat. O token de execucoes nao abre `/prompts` ou `/etapas`; o
+token de configuracao nao abre `/execucoes`. A consulta nao edita nada.
+
 O painel usa o Redis configurado em `AUTOMACAO_REDIS_URL` para manter a sessao
 entre reinicios. O cookie guarda apenas o identificador opaco; o painel renova
 o token no CRM antes do vencimento, quando ha uma requisicao do painel, e

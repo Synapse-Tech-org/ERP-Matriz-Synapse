@@ -12,7 +12,8 @@ import {
   type UsuarioPainel,
 } from "./identidade.js";
 import { SessoesPainel, type ArmazemSessoes } from "./sessoes.js";
-import { registrarConsultaExterna } from "./consulta-externa.js";
+import { registrarConsultaConfiguracaoDisbrel, registrarConsultaExterna } from "./consulta-externa.js";
+import type { CrmFunil } from "../funil/contratos.js";
 import type { CatalogoFunil } from "./funil-crm.js";
 import { registrarRotasFunil } from "./funil-rotas.js";
 import {
@@ -26,6 +27,8 @@ declare module "fastify" {
   }
 }
 export interface ConfiguracaoPainel {
+  tenant?: string | undefined;
+  funilDiagnostico?: Pick<CrmFunil, "catalogo"> | undefined;
   funil?: CatalogoFunil | undefined;
   prompts?: {listarPrompts(): Promise<Parametro[]>; salvarPrompt(chave:string,valor:string,usuario:string):Promise<void>} | undefined;
   identidade?: ProvedorIdentidade | undefined;
@@ -45,7 +48,11 @@ export function registrarPainel(
     : undefined;
   app.register(cookie);
   app.register(rateLimit, { global: false });
-  if (deps.token) registrarConsultaExterna(app, deps.token, deps.repositorio);
+  if (deps.token) {
+    registrarConsultaExterna(app, deps.token, deps.repositorio);
+    if (painel.tenant === "disbrel") registrarConsultaConfiguracaoDisbrel(app, deps.token,
+      { prompts:painel.prompts, funil:painel.funilDiagnostico });
+  }
   app.get("/", async (_req, reply) => reply.redirect("/painel/"));
   if (painel.raizArquivos && existsSync(painel.raizArquivos))
     app.register(arquivos, {

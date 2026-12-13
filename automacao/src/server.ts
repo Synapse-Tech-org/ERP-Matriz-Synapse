@@ -11,6 +11,8 @@ import { carregarFollowup } from "./followup/configuracao.js";
 import { RuntimeFollowup } from "./followup/runtime.js";
 import { RuntimeSistematicas } from "./sistematicas/runtime.js";
 import { RuntimeFunil } from "./funil/runtime.js";
+import { ClienteCrmFunil } from "./funil/crm.js";
+import { HttpJson } from "./followup/http.js";
 import { codigoSeguro, iniciarConversa } from "./conversa/runtime.js";
 
 const arquivoEnv = resolve(process.cwd(), ".env");
@@ -38,6 +40,12 @@ const crmUrl =
   (process.env.SYNAPSE_DOMINIO
     ? "https://" + process.env.SYNAPSE_DOMINIO
     : undefined);
+const tenant = process.env.SYNAPSE_TENANT_CODIGO;
+const tokenCrm = process.env.SYNAPSE_TOKEN_INTERNO?.trim();
+const funilDiagnostico = tenant === "disbrel" && tokenCrm
+  ? new ClienteCrmFunil((process.env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/, ""),
+      tokenCrm, new HttpJson(5000))
+  : undefined;
 if (
   process.env.NODE_ENV === "production" &&
   process.env.AUTOMACAO_PAINEL_COOKIE_SECURE === "false"
@@ -58,6 +66,8 @@ const app = criarAplicacao(
     sistematicasDisponiveis: () => sistematicas !== undefined,
   },
   {
+    tenant,
+    funilDiagnostico,
     identidade: crmUrl ? new IdentidadeCrm(crmUrl) : undefined,
     funil: crmUrl ? new CatalogoFunilCrm(crmUrl) : undefined,
     armazemSessoes: sessoesRedis?.armazem,

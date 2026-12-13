@@ -1,5 +1,20 @@
 # Contexto atual da homologacao
 
+### Disbrel: agente consultivo em 12/12/2026
+
+Base de teste so para a Disbrel: pergunta consultiva (compra ou suporte),
+cadastro do CPF antes de encaminhar e transferencia conforme a preferencia.
+Tom equilibrado, sem nome proprio, sem transferencia por saudacao ou afirmacao
+vaga. Vendas e Suporte recebem triagem; Diretoria so recebe transferencia
+manual. Rodizio prioriza o vinculo elegivel, com a precedencia entre vinculo e
+setor ainda a validar. O roteiro pode mudar com o teste do cliente.
+
+Para revisar a configuracao antes de editar, foram preparados endpoints
+somente leitura de prompts e etapas do funil, exclusivos da Disbrel e com
+token separado. Ver [diagnostico de configuracao](WEBHOOK-CONVERSA-HML.md#diagnostico-de-configuracao-da-disbrel).
+O cadastro do CPF em `EM_IA` e a combinacao setor/vinculo ainda precisam de
+contrato validado. As rotas nao alteram o prompt nem ativam a jornada.
+
 ### Conversa: decisao de 25/11/2026
 
 O CRM e a unica entrada de eventos para o TypeScript. Em homologacao o corpo

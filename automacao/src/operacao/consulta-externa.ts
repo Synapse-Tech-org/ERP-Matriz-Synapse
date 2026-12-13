@@ -1,6 +1,9 @@
 import type { FastifyInstance } from "fastify";
+import { chavesPrompt, type Parametro } from "../conversa/agente/prompts.js";
+import { camposPerfil } from "../conversa/agente/perfil.js";
+import type { CrmFunil } from "../funil/contratos.js";
 import type { ExecucaoResumo, FiltroExecucoes, RepositorioExecucoes } from "./contratos.js";
-import { autorizarTokenConsulta } from "./token-consulta.js";
+import { autorizarTokenConsulta, autorizarTokenConsultaConfiguracaoDisbrel } from "./token-consulta.js";
 
 const fluxos = ["conversa-agente", "followup-typescript", "mensagens-sistematicas", "classificacao-funil"] as const;
 const prefixos: Record<string, string> = {
@@ -11,6 +14,7 @@ const formatoId = "^(ia|fu|ms|fn)_[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$";
 const idValido = new RegExp(formatoId);
 const codigoEtapa = /^(?:[A-Z_][A-Z0-9_]{1,110}(?: \([0-9]+\))?|PADRAO_UTILIZADO: [a-z0-9_.]{1,96})$/;
 const limite = { rateLimit: { max: 60, timeWindow: "1 minute" } };
+const prefixo = "/painel/diagnostico/v1";
 
 function resumoSeguro(item: ExecucaoResumo) {
   const { id, fluxoId, status, iniciadoEm, finalizadoEm } = item;
@@ -56,5 +60,37 @@ export function registrarConsultaExterna(app: FastifyInstance, segredo: string, 
         })) };
       } catch { return reply.code(503).send({ codigo:"BANCO_INDISPONIVEL" }); }
     });
-  }, {prefix:"/painel/diagnostico/v1"});
+  }, {prefix:prefixo});
+}
+
+interface FontesConfiguracaoDisbrel {
+  prompts?: { listarPrompts(): Promise<Parametro[]> } | undefined;
+  funil?: Pick<CrmFunil, "catalogo"> | undefined;
+}
+
+const chavesConfiguracao = [...Object.values(chavesPrompt), ...Object.keys(camposPerfil)];
+
+export function registrarConsultaConfiguracaoDisbrel(app: FastifyInstance, segredo: string, fontes: FontesConfiguracaoDisbrel) {
+  app.register(async scope => {
+    scope.addHook("onRequest", async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      if (!autorizarTokenConsultaConfiguracaoDisbrel(req.headers.authorization, segredo))
+        return reply.header("WWW-Authenticate", 'Bearer realm="automacao-configuracao-disbrel"')
+          .code(401).send({ codigo:"NAO_AUTORIZADO" });
+    });
+    scope.get("/prompts", {config:limite}, async (_req, reply) => {
+      try {
+        if (!fontes.prompts) return reply.code(503).send({codigo:"PROMPTS_INDISPONIVEIS"});
+        const salvos = new Map((await fontes.prompts.listarPrompts()).map(({chave,valor}) => [chave,valor]));
+        return { itens:chavesConfiguracao.map(chave => ({chave,valor:salvos.get(chave) ?? ""})) };
+      } catch { return reply.code(503).send({codigo:"PROMPTS_INDISPONIVEIS"}); }
+    });
+    scope.get("/etapas", {config:limite}, async (_req, reply) => {
+      try {
+        if (!fontes.funil) return reply.code(503).send({codigo:"CATALOGO_ETAPAS_INDISPONIVEL"});
+        const etapas = await fontes.funil.catalogo();
+        return { itens:etapas.map(({nome,ordem,resultado,descricao}) => ({nome,ordem,resultado,descricao:descricao ?? null})) };
+      } catch { return reply.code(503).send({codigo:"CATALOGO_ETAPAS_INDISPONIVEL"}); }
+    });
+  }, {prefix:prefixo});
 }
