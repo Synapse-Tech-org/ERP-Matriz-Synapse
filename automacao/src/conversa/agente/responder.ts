@@ -3,7 +3,6 @@ import type { DistribuicaoCrm } from "../crm/distribuicao.js";
 import type { ConfiguracaoModelo, DadosAtendimento, ModeloDeAtendimento } from "./modelo.js";
 import type { Parametro } from "./prompts.js";
 import type { CatalogoFaq } from "./faq.js";
-import { instrucoesDoTurno } from "./politicas.js";
 import { setTimeout as esperar } from "node:timers/promises";
 import type { SolicitarTransferencia, TransferirAtendimento } from "./transferencia.js";
 import type { RegistrarDecisaoConversa } from "../decisoes.js";
@@ -26,7 +25,9 @@ export async function responderAoCliente(deps:DependenciasResposta,
   turno:{telefone:string;mensagem:string;historico:unknown[];primeiraMensagem:boolean;respostasSeguidas:number;
     contexto:Omit<DadosAtendimento,"faq"|"equipe"|"triagem"|"roteamentoSetor">; transferir?: TransferirAtendimento;
     prepararContexto?: (faq:Awaited<ReturnType<CatalogoFaq["listarAtivas"]>>, disponiveis:number) =>
-      Pick<DadosAtendimento,"faq_horario"|"instrucao_operacional_transferencia">;
+      Pick<DadosAtendimento,"faq_horario"> & {
+        expediente_aberto:boolean|null; encaminhamento_fora_expediente_ativo:boolean; atendentes_disponiveis:number;
+      };
     listarDestinosNominais?: () => Promise<readonly Atendente[] | undefined>;
     roteamentoSetor?: { listar: NonNullable<DadosAtendimento["roteamentoSetor"]>["listar"];
       transferir: (id: string | undefined, equipe: readonly Atendente[], informacoes?:string) => Promise<void> };
@@ -56,9 +57,17 @@ export async function responderAoCliente(deps:DependenciasResposta,
     },
   };
   const resposta = await deps.modelo.responderComBanco(deps.prompts,modelos,turno.mensagem,historico,{
-    ...turno.contexto,...contexto,
+    ...turno.contexto,
+    ...(contexto ? {faq_horario:contexto.faq_horario} : {}),
+    estado_atendimento:{
+      primeira_mensagem:turno.primeiraMensagem, apresentar_assistente_virtual:p.apresentar,
+      informar_precos_da_base:p.precoDaBase,
+      ...(contexto ? {expediente_aberto:contexto.expediente_aberto,
+        encaminhamento_fora_expediente_ativo:contexto.encaminhamento_fora_expediente_ativo,
+        atendentes_disponiveis:contexto.atendentes_disponiveis} : {}),
+    },
     faq,equipe:destinos,triagem:{porLista:distribuicao.porLista},...(roteamentoSetor ? {roteamentoSetor} : {})
-  },instrucoesDoTurno(p,turno.primeiraMensagem),transferir,turno.registrar,turno.diagnostico);
+  },transferir,turno.registrar,turno.diagnostico);
   if ("transferencia" in resposta) return resposta;
   if (p.atraso) await esperar(p.atraso*1000);
   const comprovante = await deps.canal.enviar(turno.telefone,resposta.texto);

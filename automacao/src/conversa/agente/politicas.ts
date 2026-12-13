@@ -27,10 +27,3 @@ export function politicasConversa(parametros:readonly Parametro[]) {
   };
 }
 export type PoliticasConversa = ReturnType<typeof politicasConversa>;
-
-export function instrucoesDoTurno(p:PoliticasConversa, primeiraMensagem:boolean) {
-  return [
-    p.apresentar && primeiraMensagem && "Apresente-se como assistente virtual nesta primeira resposta.",
-    p.precoDaBase && "Quando perguntarem preço, pode informar somente faixas explícitas na FAQ ativa. Não faça orçamento nem estime valores."
-  ].filter(Boolean).join("\n");
-}

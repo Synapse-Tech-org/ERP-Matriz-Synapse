@@ -461,11 +461,10 @@ function mostrarDetalhe(body: HTMLElement, data: DetalheExecucao): void {
     p.className = "muted";
     p.textContent = t.semDetalhes;
     body.append(p);
-    return;
   }
   const list = document.createElement("ol");
   list.className = "steps";
-  for (const etapa of data.etapas) {
+  for (const etapa of data.detalhesDisponiveis ? data.etapas : []) {
     const li = document.createElement("li");
     const mark = document.createElement("span");
     mark.className = etapa.status === "erro" ? "step-error" : "step-success";
@@ -490,7 +489,7 @@ function mostrarDetalhe(body: HTMLElement, data: DetalheExecucao): void {
     li.append(mark, name, duration);
     list.append(li);
   }
-  body.append(list);
+  if (list.childElementCount) body.append(list);
   if (data.diagnosticoTurno?.length) {
     const detalhes = document.createElement("details");
     detalhes.className = "diagnostico-atendimento";
@@ -517,10 +516,19 @@ function mostrarDetalhe(body: HTMLElement, data: DetalheExecucao): void {
         resumoPedido.textContent = "Requisição ao modelo";
         const formato = document.createElement("pre");
         formato.className = "modelo-pedido";
-        const {instrucoes,...estrutura} = evento.pedido;
+        const {instrucoes,corpo,...estrutura} = evento.pedido;
         formato.textContent = JSON.stringify(estrutura,null,2);
         pedido.append(resumoPedido,formato);
-        if (instrucoes) {
+        if (corpo) {
+          const bloco = document.createElement("details");
+          const nome = document.createElement("summary");
+          nome.textContent = "Body enviado à OpenAI (mascarado)";
+          const json = document.createElement("pre");
+          json.className = "modelo-pedido";
+          json.textContent = JSON.stringify(corpo,null,2);
+          bloco.append(nome,json);
+          pedido.append(bloco);
+        } else if (instrucoes) {
           const regras = document.createElement("pre");
           regras.className = "modelo-pedido";
           regras.textContent = instrucoes;

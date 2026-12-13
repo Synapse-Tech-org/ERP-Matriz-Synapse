@@ -557,15 +557,8 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         politicaFora = horario.aberto===false
           ? lerPoliticaFora(parametros ?? [])
           : null;
-        const instrucao = escolherPorSetor && horario.aberto!==false
-          ? "Para atendimento humano sem nome especifico, chame a ferramenta com atendenteId null. O sistema mostrara as opcoes de setor."
-          : politicaFora
-          ? "Expediente fechado. Para atendimento humano, use as ferramentas de transferencia. Quando nao houver um destino claro, use atendenteId null para oferecer alternativas."
-          : horario.aberto===false && historico.length
-          ? "Expediente fechado e conversa com historico. Nao prometa transferencia generica. Se o cliente pedir um atendente por nome, acione a ferramenta; o sistema valida a escolha."
-          : disponiveis===0 ? "Nao ha atendentes disponiveis. Nao prometa transferencia imediata."
-          : "";
-        return {faq_horario:horario.texto || null,instrucao_operacional_transferencia:instrucao};
+        return {faq_horario:horario.texto || null,expediente_aberto:horario.aberto,
+          encaminhamento_fora_expediente_ativo:politicaFora !== null,atendentes_disponiveis:disponiveis};
       },
     }, parametros);
     if ("transferencia" in resposta && resposta.transferencia) return finalizarTransferencia();

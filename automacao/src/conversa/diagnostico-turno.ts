@@ -1,3 +1,5 @@
+import { corpoModeloMascarado, ocultarDados } from "./corpo-modelo.js";
+
 const fases = {
   FILA: ["retryCount", "retryLimit"],
   REEXECUCAO_BLOQUEADA: [],
@@ -13,7 +15,7 @@ const fases = {
   ENVIO: ["tentativa", "caracteres", "igualAoModelo"],
   ENVIO_HTTP: ["tentativas", "http", "duracaoMs"],
 } as const;
-const caminhos = ["OPENAI_ROUTER", "OPENAI_TRIAGEM", "OPENAI_INSTITUCIONAL"] as const;
+const caminhos = ["OPENAI_ROUTER", "OPENAI_TRIAGEM", "OPENAI_INSTITUCIONAL", "OPENAI_IMAGEM"] as const;
 export type CaminhoModelo = typeof caminhos[number];
 type Fase = keyof typeof fases;
 type Medidas<F extends Fase> = Partial<Record<typeof fases[F][number], number>>;
@@ -24,6 +26,7 @@ export interface PedidoModeloDiagnostico {
   endpoint: "/v1/chat/completions";
   modelo: string;
   instrucoes?: string;
+  corpo?: Record<string,unknown>;
   contextoCrmEm?: "system"|"user";
   mensagens: { papel:"system"|"user"|"assistant"; origem:OrigemMensagem; caracteres:number }[];
   ferramentas: string[];
@@ -42,15 +45,7 @@ export interface EventoDiagnosticoTurno {
 const inteiro = (n: unknown): n is number =>
   typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= 1_048_576;
 
-function ocultarDados(s: string) {
-  return s.slice(0,16_000)
-    .replace(/https?:\/\/[^\s<>]+/gi,"[url omitida]")
-    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g,"[email omitido]")
-    .replace(/\b(?:Bearer\s+[^\s]+|(?:sk|sess|ghp|ghs)[_-][\w-]{12,})/gi,"[credencial omitida]")
-    .replace(/(?<!\d)(?:\+?\d[().\s-]*){10,18}(?!\d)/g,"[numero omitido]");
-}
-
-function lerPedido(bruto: unknown, incluirInstrucoes: boolean): PedidoModeloDiagnostico | undefined {
+function lerPedido(bruto: unknown, incluirInstrucoes: boolean, incluirCorpo: boolean): PedidoModeloDiagnostico | undefined {
   if (!bruto || typeof bruto!=="object" || !("modelo" in bruto) || typeof bruto.modelo!=="string" ||
       !/^[a-z0-9][a-z0-9._-]{0,100}$/i.test(bruto.modelo)) return;
   const p: PedidoModeloDiagnostico = {endpoint:"/v1/chat/completions",modelo:bruto.modelo,mensagens:[],ferramentas:[]};
@@ -68,11 +63,15 @@ function lerPedido(bruto: unknown, incluirInstrucoes: boolean): PedidoModeloDiag
   if ("raciocinio" in bruto && bruto.raciocinio==="none") p.raciocinio = "none";
   if (incluirInstrucoes && "instrucoes" in bruto && typeof bruto.instrucoes==="string")
     p.instrucoes = ocultarDados(bruto.instrucoes);
+  if (incluirCorpo && "corpo" in bruto) {
+    const corpo = corpoModeloMascarado(bruto.corpo,p.mensagens);
+    if (corpo) p.corpo = corpo;
+  }
   return p;
 }
 
 // A mesma lista fechada vale ao gravar e ao expor o JSON do banco.
-export function lerDiagnosticoTurno(valor: unknown, incluirInstrucoes = false): EventoDiagnosticoTurno[] {
+export function lerDiagnosticoTurno(valor: unknown, incluirInstrucoes = false, incluirCorpo = false): EventoDiagnosticoTurno[] {
   if (!Array.isArray(valor)) return [];
   return valor.slice(0, 32).flatMap(bruto => {
     if (!bruto || typeof bruto !== "object" || typeof bruto.fase !== "string" || !Object.hasOwn(fases, bruto.fase)) return [];
@@ -82,7 +81,7 @@ export function lerDiagnosticoTurno(valor: unknown, incluirInstrucoes = false): 
       .filter(chave => inteiro(bruto.medidas?.[chave])).map(chave => [chave, bruto.medidas[chave]]));
     const e: EventoDiagnosticoTurno = { fase, desdeInicioMs: bruto.desdeInicioMs, medidas };
     if (caminhos.some(c => c === bruto.caminho)) e.caminho = bruto.caminho;
-    const pedido = fase==="MODELO_PEDIDO" ? lerPedido(bruto.pedido,incluirInstrucoes) : undefined;
+    const pedido = fase==="MODELO_PEDIDO" ? lerPedido(bruto.pedido,incluirInstrucoes,incluirCorpo) : undefined;
     if (pedido) e.pedido = pedido;
     if (fase === "MODELO_HTTP" && typeof bruto.requisicaoOpenAi === "string" &&
         /^req_[a-f0-9]{16,64}$/i.test(bruto.requisicaoOpenAi)) e.requisicaoOpenAi = bruto.requisicaoOpenAi;
@@ -116,7 +115,7 @@ export class DiagnosticoTurno {
     origem?: Pick<EventoDiagnosticoTurno, "caminho" | "requisicaoOpenAi" | "conclusaoOpenAi" | "pedido">) {
     if (this.#eventos.length >= 32) return;
     const [e] = lerDiagnosticoTurno([{ fase, medidas, ...origem,
-      desdeInicioMs: Math.round(performance.now() - this.#inicio) }],true);
+      desdeInicioMs: Math.round(performance.now() - this.#inicio) }],true,true);
     if (e) this.#eventos.push(e);
   }
 

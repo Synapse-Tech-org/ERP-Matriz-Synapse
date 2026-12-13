@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lerIntencao, promptComContratoDeIntencao } from "../src/conversa/agente/intencao.js";
+import { formatoIntencao, lerIntencao } from "../src/conversa/agente/intencao.js";
 
-test("preserva os criterios do painel e explicita os dois rotulos do n8n publicado", () => {
-  const prompt = promptComContratoDeIntencao("Criterios do cliente");
-  assert.ok(prompt.startsWith("Criterios do cliente\n"));
-  assert.match(prompt, /DUVIDA_INSTITUCIONAL ou TRIAGEM_OU_TRANSFERENCIA/);
+test("router declara rotulos no schema de saida, nao nas instrucoes", () => {
+  assert.equal(formatoIntencao.type,"json_schema");
+  assert.equal(formatoIntencao.json_schema.strict,true);
+  assert.deepEqual(formatoIntencao.json_schema.schema.properties.intencao.enum,
+    ["DUVIDA_INSTITUCIONAL","TRIAGEM_OU_TRANSFERENCIA","OUTRO"]);
 });
 
 test("aceita rotulo isolado ou classificacao JSON inequivoca", () => {

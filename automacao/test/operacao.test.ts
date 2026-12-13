@@ -117,8 +117,8 @@ test("migracoes registram checksum, nao reaplicam e recusam historico alterado",
   } as unknown as Pool;
   await aplicarMigracoes(pool);
   await aplicarMigracoes(pool);
-  assert.equal(aplicacoes, 18);
-  assert.deepEqual([...checksums.keys()], Array.from({ length: 18 }, (_, i) => i + 1));
+  assert.equal(aplicacoes, 19);
+  assert.deepEqual([...checksums.keys()], Array.from({ length: 19 }, (_, i) => i + 1));
   checksums.set(1, "checksum-adulterado");
   await assert.rejects(
     aplicarMigracoes(pool),
@@ -330,6 +330,53 @@ test("API externa usa token temporario separado e nao retorna dados de atendimen
   const expirado = emitirTokenConsulta(segredo,60,100);
   assert.equal(autorizarTokenConsulta("Bearer "+expirado,segredo,160),false);
   assert.equal(autorizarTokenConsulta("Bearer "+expirado,segredo+"diferente",159),false);
+});
+
+test("somente a sessao de administrador do painel ve o body mascarado", async t => {
+  const id = "ia_11111111-1111-1111-1111-111111111111";
+  const segredo = "uma-chave-ficticia-de-teste-com-32-caracteres";
+  const conta = (email: string) => ({
+    id:email,nome:"Teste",papel:email.startsWith("admin") ? "ADMINISTRADOR" : "GESTOR",
+  });
+  const app = criarAplicacao(carregarConfiguracao({}), {
+    token:segredo,repositorio:{
+      ...repositorio(),
+      async detalhar() {
+        return {id,fluxoId:"conversa-agente",fluxoNome:"Conversa IA",status:"success",modo:"webhook",
+          iniciadoEm:null,finalizadoEm:null,detalhesDisponiveis:true,etapas:[],diagnosticoTurno:[{
+            fase:"MODELO_PEDIDO",desdeInicioMs:2,caminho:"OPENAI_TRIAGEM",medidas:{},
+            pedido:{endpoint:"/v1/chat/completions",modelo:"triagem",ferramentas:[],mensagens:[
+              {papel:"system",origem:"sistema",caracteres:16},
+              {papel:"user",origem:"mensagem_atual",caracteres:17},
+            ],corpo:{model:"triagem",messages:[
+              {role:"system",content:"Contexto efetivo"},
+              {role:"user",content:"CPF 529.982.247-25"},
+            ]}},
+          }]};
+      },
+    },
+  }, {cookieSeguro:true,identidade:{
+    async autenticar(email){ return {token:email,validadeSegundos:120,usuario:conta(email)}; },
+    async validar(token){ return conta(token); },
+  }});
+  t.after(()=>app.close());
+  async function lerPainel(email: string) {
+    const login = await app.inject({method:"POST",url:"/painel/api/sessao",payload:{email,senha:"fixture"}});
+    assert.equal(login.statusCode,200);
+    return app.inject({url:"/painel/api/execucoes/"+id,headers:{cookie:String(login.headers["set-cookie"]).split(";")[0]!}});
+  }
+  const admin = await lerPainel("admin@example.test");
+  assert.equal(admin.statusCode,200);
+  assert.equal(admin.headers["cache-control"],"no-store");
+  assert.match(admin.body,/Contexto efetivo/);
+  assert.doesNotMatch(admin.body,/529\.982/);
+  const gestor = await lerPainel("gestor@example.test");
+  assert.equal(gestor.statusCode,200);
+  assert.doesNotMatch(gestor.body,/"corpo"|Contexto efetivo/);
+  const api = await app.inject({url:"/painel/diagnostico/v1/execucoes/"+id,
+    headers:{authorization:"Bearer "+emitirTokenConsulta(segredo,60)}});
+  assert.equal(api.statusCode,200);
+  assert.doesNotMatch(api.body,/"corpo"|Contexto efetivo/);
 });
 
 test("API privada exige token, valida filtros e nao inventa execucoes", async () => {

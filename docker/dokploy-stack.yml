@@ -449,7 +449,6 @@ services:
       AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS: ${AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS:-10}
       AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO: ${AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO:-gpt-transcribe}
       AUTOMACAO_CONVERSA_MODELO_IMAGEM: ${AUTOMACAO_CONVERSA_MODELO_IMAGEM:-gpt-4o-mini}
-      AUTOMACAO_CONVERSA_PROMPT_IMAGEM: ${AUTOMACAO_CONVERSA_PROMPT_IMAGEM:-}
       AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI: ${AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI:-}
       AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO: ${AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO:-}
       AUTOMACAO_CRM_EQUIPE_EMAIL: ${AUTOMACAO_CRM_EQUIPE_EMAIL:-}
@@ -641,6 +640,8 @@ services:
         target: /opt/automacao/migrations/V17__classificacao_funil.sql
       - source: automacao-migracao-v18
         target: /opt/automacao/migrations/V18__informacoes_chatbot_pendentes.sql
+      - source: automacao-migracao-v19
+        target: /opt/automacao/migrations/V19__prompt_editavel_de_imagem.sql
     networks:
       - synapse-internal
     deploy:
@@ -858,3 +859,5 @@ configs:
     file: ../automacao/banco/migrations/V17__classificacao_funil.sql
   automacao-migracao-v18:
     file: ../automacao/banco/migrations/V18__informacoes_chatbot_pendentes.sql
+  automacao-migracao-v19:
+    file: ../automacao/banco/migrations/V19__prompt_editavel_de_imagem.sql

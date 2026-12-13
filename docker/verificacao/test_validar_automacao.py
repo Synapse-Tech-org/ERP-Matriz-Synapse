@@ -64,6 +64,7 @@ def compose_base():
                     ("migracao-v16", "migrations/V16__buffer_conversa.sql"),
                     ("migracao-v17", "migrations/V17__classificacao_funil.sql"),
                     ("migracao-v18", "migrations/V18__informacoes_chatbot_pendentes.sql"),
+                    ("migracao-v19", "migrations/V19__prompt_editavel_de_imagem.sql"),
                 )],
                 "deploy": {"replicas": 0, "restart_policy": {"condition": "none"}, "labels": {"traefik.enable": "false"}},
             },

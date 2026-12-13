@@ -5,6 +5,7 @@ import { criarProcessadorMidia } from "../src/conversa/midia/processar.js";
 import { baixarLimitado } from "../src/conversa/midia/transporte.js";
 import { resolverMidiaPublica } from "../src/conversa/midia/https-publico.js";
 import { agruparMensagens } from "../src/conversa/agrupar-mensagens.js";
+import { DiagnosticoTurno } from "../src/conversa/diagnostico-turno.js";
 import type { MensagemRecebida } from "../src/conversa/entrada.js";
 
 const telefone = "5511999990001";
@@ -93,9 +94,16 @@ test("processa imagem, audio e PDF pelo contrato de cada etapa e sem expor URL a
       return Response.json({text:"Ola"});
     }
     assert.match(String(init?.body),/data:image\/jpeg;base64,/);
+    assert.deepEqual(JSON.parse(String(init?.body)).messages[0],{role:"system",content:"Prompt de imagem do painel"});
     return Response.json({choices:[{message:{content:"Vidro transparente"}}]});
-  },async()=> "Texto do contrato");
-  assert.equal(await midia(imagem),"Legenda: Janela\nDescricao da imagem: Vidro transparente");
+  },async()=> "Texto do contrato",async()=> "Prompt de imagem do painel");
+  const diagnostico = new DiagnosticoTurno();
+  assert.equal(await midia(imagem,diagnostico),"Legenda: Janela\nDescricao da imagem: Vidro transparente");
+  const corpo = diagnostico.eventos().find(e=>e.caminho==="OPENAI_IMAGEM")?.pedido?.corpo;
+  assert.deepEqual(corpo?.messages,[
+    {role:"system",content:"Prompt de imagem do painel"},
+    {role:"user",content:[{type:"image_url",image_url:{url:"[midia omitida]"}}]},
+  ]);
   assert.equal(await midia({...base,conteudo:{tipo:"midia",formato:"audio"}}),"Audio transcrito: Ola");
   assert.equal(await midia({...base,conteudo:{tipo:"midia",formato:"documento"}}),"Texto extraido do PDF: Texto do contrato");
 });

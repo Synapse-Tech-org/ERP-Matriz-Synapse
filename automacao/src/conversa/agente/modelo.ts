@@ -4,7 +4,7 @@ import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
 import { instrucoesPerfil } from './perfil.js';
 import { destinoDaFerramenta, ferramentaTransferencia, ferramentaTransferenciaSetor, setorDaFerramenta,
   type SolicitarTransferencia } from './transferencia.js';
-import { lerIntencao, promptComContratoDeIntencao } from './intencao.js';
+import { formatoIntencao, lerIntencao } from './intencao.js';
 import { diagnosticarHttp } from '../diagnostico-http.js';
 import type { RegistrarDecisaoConversa } from '../decisoes.js';
 import { normalizarFala, type CaminhoModelo, type DiagnosticoTurno } from '../diagnostico-turno.js';
@@ -19,9 +19,13 @@ interface RoteamentoSetor {
 }
 
 export interface DadosAtendimento {
-  faq:unknown; equipe:readonly Atendente[]; triagem?:unknown; instrucao_operacional_transferencia?:string;
+  faq:unknown; equipe:readonly Atendente[]; triagem?:unknown;
   data_hora_atual?:string; faq_horario?:unknown; atendente_escolhido?:unknown;
   saudacao_inicial?:string;
+  estado_atendimento?: {
+    primeira_mensagem:boolean; apresentar_assistente_virtual:boolean; informar_precos_da_base:boolean;
+    expediente_aberto?:boolean|null; encaminhamento_fora_expediente_ativo?:boolean; atendentes_disponiveis?:number;
+  };
   roteamentoSetor?: RoteamentoSetor;
 }
 
@@ -38,17 +42,17 @@ export class ModeloDeAtendimento {
 
   async responderComBanco(repositorio: { listarPrompts(): Promise<Parametro[]> },
     modelos: Pick<ConfiguracaoModelo, 'modeloRouter'|'modeloInstitucional'|'modeloTriagem'>,
-    mensagem:string, historico:unknown[], contexto:DadosAtendimento, instrucaoTurno = '',
+    mensagem:string, historico:unknown[], contexto:DadosAtendimento,
     transferir?: SolicitarTransferencia, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno) {
     // Uma leitura por mensagem: as duas chamadas usam a mesma configuracao.
     const parametros = await repositorio.listarPrompts();
     const prompts = lerPrompts(parametros);
-    prompts.global = [prompts.global, instrucoesPerfil(parametros),instrucaoTurno].filter(Boolean).join('\n');
+    prompts.global = [prompts.global, instrucoesPerfil(parametros)].filter(Boolean).join('\n');
     return this.responder({...modelos,...prompts}, mensagem, historico, contexto, transferir, registrar, diagnostico,
       this.cardChatbot && resumoTransferenciaHabilitado(parametros));
   }
 
-  private async completar(etapa:CaminhoModelo, model:string, sistema:string, entrada:Fala, historico:Fala[],
+  private async completar(etapa:Exclude<CaminhoModelo,'OPENAI_IMAGEM'>, model:string, sistema:string, entrada:Fala, historico:Fala[],
     dados:string | undefined, diagnostico?: DiagnosticoTurno, transferir?: SolicitarTransferencia, equipe:readonly Atendente[] = [],
     setor?: { opcoes: readonly SetorTriagem[]; transferir: RoteamentoSetor['transferir'] }, resumoAtivo = false) {
     if (!model.trim() || !sistema.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
@@ -69,6 +73,8 @@ export class ModeloDeAtendimento {
       : sistema;
     const falaContexto: Fala[] = contextoCrmEm === 'user' && dados !== undefined ? [{role:'user',content:dados}] : [];
     const falas = [...falaContexto, ...historico, entrada];
+    const corpo = {model,messages:[{role:'system',content:promptFinal},...falas],
+      ...ferramentas,...raciocinio,...(etapa === 'OPENAI_ROUTER' ? {response_format:formatoIntencao} : {})};
     if (diagnostico) {
       const chaveEntrada = normalizarFala(entrada.content);
       diagnostico.registrar("MODELO_PEDIDO", {
@@ -85,14 +91,14 @@ export class ModeloDeAtendimento {
           ...historico.map(f => ({papel:f.role,origem:"historico" as const,caracteres:f.content.length})),
           {papel:entrada.role,origem:"mensagem_atual",caracteres:entrada.content.length}],
         ferramentas:ferramentasBase.map(f=>f.function.name),
+        corpo,
         ...(raciocinio.reasoning_effort ? {raciocinio:raciocinio.reasoning_effort} : {}),
       } });
     }
     const observar = diagnostico && (({ requisicao, ...medidas }: ObservacaoHttp) =>
       diagnostico.registrar("MODELO_HTTP", medidas, { caminho:etapa, ...(requisicao ? { requisicaoOpenAi:requisicao } : {}) }));
     const r = objeto(await diagnosticarHttp(etapa, () => this.http.chamar(this.urlBase.replace(/\/$/,'') + '/chat/completions',
-      {Authorization:'Bearer '+this.token},{model,messages:[{role:'system',content:promptFinal},...falas],
-        ...ferramentas,...raciocinio}, observar)));
+      {Authorization:'Bearer '+this.token},corpo,observar)));
     const primeira = objeto(Array.isArray(r.choices)?r.choices[0]:null);
     const mensagem = objeto(primeira.message);
     const resposta = texto(mensagem.content);
@@ -129,7 +135,7 @@ export class ModeloDeAtendimento {
     const entrada: Fala = {role:'user',content:mensagem};
     if (!config.router.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     const intencao = lerIntencao(await this.completar('OPENAI_ROUTER',config.modeloRouter,
-      promptComContratoDeIntencao(config.router),entrada,[],undefined,diagnostico));
+      config.router,entrada,[],undefined,diagnostico));
     registrar?.(`ROUTER_${intencao}`);
     const falas: Fala[] = [];
     for (const bruto of historico) {
@@ -151,29 +157,18 @@ export class ModeloDeAtendimento {
     // O contexto e montado com dados do CRM, sem usar falas da conversa.
     const preenchido = institucional
       ? preencherContexto(config.contextoInstitucional,{faq:contexto.faq,faq_horario:contexto.faq_horario,
-          saudacao_inicial:contexto.saudacao_inicial ?? ""})
-      : preencherContexto(config.contexto,dadosCrm);
+          saudacao_inicial:contexto.saudacao_inicial ?? "",estado_atendimento:contexto.estado_atendimento ?? {}})
+      : preencherContexto(config.contexto,{...dadosCrm,instrucao_operacional_transferencia:""});
     const dados = [preenchido,
       podeTransferir && ("LISTA_DE_ATENDENTES: " + JSON.stringify(contexto.equipe)),
       setor && ("LISTA_DE_SETORES: " + JSON.stringify(setor.opcoes)),
       typeof contexto.faq_horario==="string" && contexto.faq_horario && ("Expediente vigente: "+contexto.faq_horario),
-      !institucional && contexto.instrucao_operacional_transferencia].filter(Boolean).join("\n");
-    // Uma frase gerada nao confirma uma mudanca no CRM. A confirmacao usa
-    // apenas a mensagem de sistema, depois do retorno da ferramenta.
-    const politicaTransferencia = '\nNunca afirme que um atendimento foi transferido em uma resposta de texto.';
-    const politicaNominal = podeTransferir
-      ? '\nEm pedido nominal, analise a conversa e compare com LISTA_DE_ATENDENTES. Copie o ID exato do unico correspondente. Se nao houver correspondencia unica, peca esclarecimento sem transferir nem acionar o rodizio.'
-      : '';
-    const politicaSetor = setor
-      ? '\nPara atendimento humano sem nome, interprete o assunto da conversa usando LISTA_DE_SETORES. Se houver um unico setor adequado, chame transferir_para_setor com seu ID. Se nao houver setor claro, chame transferir_atendimento com atendenteId null.'
-      : '';
-    const saudacao = contexto.saudacao_inicial
-      ? '\nNa primeira resposta de texto, comece com esta saudacao, adaptando apenas a pontuacao: ' + contexto.saudacao_inicial
-      : '';
+      contexto.estado_atendimento && ("ESTADO_ATENDIMENTO: " + JSON.stringify(contexto.estado_atendimento)),
+      contexto.saudacao_inicial && ("SAUDACAO_INICIAL: " + contexto.saudacao_inicial)].filter(Boolean).join("\n");
     // A saida Other segue para o texto da triagem, sem autorizar uma acao no CRM.
     const resposta = await this.completar(institucional?'OPENAI_INSTITUCIONAL':'OPENAI_TRIAGEM',
       institucional?config.modeloInstitucional:config.modeloTriagem,
-      config.global+'\n'+regras+politicaTransferencia+politicaNominal+politicaSetor+saudacao,entrada,falas,dados,
+      config.global+'\n'+regras,entrada,falas,dados,
       diagnostico,podeTransferir ? transferir : undefined,contexto.equipe,setor,resumoAtivo);
     return resposta === null ? {intencao,transferencia:true} : {intencao,texto:resposta};
   }

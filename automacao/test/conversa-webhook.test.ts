@@ -128,7 +128,9 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     assert.equal(pedido.reasoning_effort, triagem && resposta ? "none" : undefined);
     if (resposta) {
       const instrucoes = (pedido.messages as {content:string}[])[0]?.content ?? "";
-      assert.equal(instrucoes.includes("Na primeira resposta de texto, comece com esta saudacao"), !expediente);
+      assert.doesNotMatch(instrucoes,/Na primeira resposta de texto, comece com esta saudacao/);
+      const contextoCrm = (pedido.messages as {content:string}[])[1]?.content ?? "";
+      assert.match(contextoCrm,/"expediente_aberto":/);
     }
     const saida = resposta ? "resposta fixture" : triagem ? "TRIAGEM_OU_TRANSFERENCIA" :
       opcao==="fallback" ? "OUTRO" : "DUVIDA_INSTITUCIONAL";

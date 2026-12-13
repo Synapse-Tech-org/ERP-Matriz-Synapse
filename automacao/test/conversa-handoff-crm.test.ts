@@ -29,7 +29,7 @@ test("triagem usa o prompt e nome salvos sem acrescentar regras de coleta", asyn
       ? "ORIENTACAO EDITAVEL DO PAINEL" : "fixture"})),{chave:"ia.perfil.nome",valor:"Nome escolhido no painel"}];
   }};
   await modelo.responderComBanco(prompts,cfg,"Quero falar com alguem",[],{faq:[],equipe:[]},
-    undefined,async () => assert.fail("o modelo de teste so responde texto"));
+    async () => assert.fail("o modelo de teste so responde texto"));
   const corpo = JSON.stringify(pedidos[1]);
   assert.match(corpo,/ORIENTACAO EDITAVEL DO PAINEL/);
   assert.match(corpo,/Nome escolhido no painel/);

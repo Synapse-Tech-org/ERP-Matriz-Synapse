@@ -11,7 +11,6 @@ export const ferramentaTransferencia = {
   type: "function",
   function: {
     name: "transferir_atendimento",
-    description: "Interprete a conversa livremente. Se o cliente pedir um atendente pelo nome, copie somente o ID da correspondencia unica em LISTA_DE_ATENDENTES. Se o nome nao existir ou for ambiguo, nao chame a ferramenta; peca esclarecimento. Use null somente para um pedido humano sem nome especifico.",
     strict: true,
     parameters: {
       type: "object",
@@ -26,7 +25,6 @@ export const ferramentaTransferenciaSetor = {
   type: "function",
   function: {
     name: "transferir_para_setor",
-    description: "Em pedido humano sem nome especifico, interprete o assunto da conversa e copie o ID do unico setor adequado em LISTA_DE_SETORES. Em caso de duvida, use transferir_atendimento com atendenteId null para oferecer alternativas.",
     strict: true,
     parameters: {
       type: "object",

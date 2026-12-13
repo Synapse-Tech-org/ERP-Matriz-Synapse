@@ -185,7 +185,7 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
     if (/^ia_[a-f0-9-]{36}$/i.test(id)) {
       const {rows:[r]} = await this.pool.query("SELECT status,iniciado_em,finalizado_em,motivo,resultados FROM automacao_infra.followup_rodada WHERE fluxo='conversa-agente' AND id=$1", [id.slice(3)]);
       if (!r) return null;
-      const diagnosticoTurno = lerDiagnosticoTurno(r.resultados?.diagnosticoTurno,true);
+      const diagnosticoTurno = lerDiagnosticoTurno(r.resultados?.diagnosticoTurno,true,true);
       return { id, fluxoId:"conversa-agente", fluxoNome:"Conversa IA", status:r.status, modo:"webhook",
         iniciadoEm:r.iniciado_em.toISOString(), finalizadoEm:r.finalizado_em?.toISOString() ?? null, detalhesDisponiveis:true,
         ...(diagnosticoTurno.length ? { diagnosticoTurno } : {}),

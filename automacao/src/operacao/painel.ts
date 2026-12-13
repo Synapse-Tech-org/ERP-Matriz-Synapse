@@ -148,7 +148,7 @@ export function registrarPainel(
         reply.clearCookie("synapse_automacao", { path: "/painel" });
         return { encerrada: true };
       });
-      registrarConsultasOperacao(scope, config, deps);
+      registrarConsultasOperacao(scope,config,deps,req=>req.usuarioPainel?.papel==="ADMINISTRADOR");
       if (painel.funil && sessoes)
         registrarRotasFunil(scope, painel.funil, id => sessoes.tokenParaCrm(id));
       const permitidas = new Set<string>([...Object.values(chavesPrompt), ...Object.keys(camposPerfil)]);

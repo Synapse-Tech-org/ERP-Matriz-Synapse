@@ -1,7 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ConfiguracaoAutomacao } from "../config.js";
 import type { FiltroExecucoes, RepositorioExecucoes } from "./contratos.js";
+import { lerDiagnosticoTurno } from "../conversa/diagnostico-turno.js";
 
 export interface DependenciasOperacao {
   readonly repositorio?: RepositorioExecucoes | undefined;
@@ -41,6 +42,7 @@ export function registrarConsultasOperacao(
   scope: FastifyInstance,
   config: ConfiguracaoAutomacao,
   deps: DependenciasOperacao,
+  permiteVerCorpo?: (req: FastifyRequest) => boolean,
 ): void {
   scope.get("/status", async (_req, reply) => {
     const estado = deps.repositorio?.estado() || "BANCO_NAO_CONFIGURADO";
@@ -107,9 +109,10 @@ export function registrarConsultasOperacao(
         return reply.code(503).send({ codigo: "BANCO_NAO_PRONTO" });
       try {
         const item = await deps.repositorio.detalhar(req.params.id);
-        return (
-          item || reply.code(404).send({ codigo: "EXECUCAO_NAO_ENCONTRADA" })
-        );
+        if (!item) return reply.code(404).send({ codigo: "EXECUCAO_NAO_ENCONTRADA" });
+        if (!item.diagnosticoTurno) return item;
+        reply.header("Cache-Control","no-store");
+        return {...item,diagnosticoTurno:lerDiagnosticoTurno(item.diagnosticoTurno,true,permiteVerCorpo?.(req)===true)};
       } catch {
         return reply.code(503).send({ codigo: "BANCO_INDISPONIVEL" });
       }

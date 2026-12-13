@@ -3,8 +3,8 @@ const cpfsNoTexto = /(?<!\d)(?<!\d[./-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})(?!\
 const digitos = (s: string) => s.replace(/\D/g, "");
 
 const campos = {
-  solicitacao: {type:["string","null"],description:"Sintetize o pedido concreto informado pelo cliente. Nao inclua CPF ou outros dados pessoais. Use null se nao foi informado."},
-  cpfInformado: {type:["string","null"],description:"Copie apenas o CPF que o cliente informou nesta conversa. Nao infira pelo telefone nem repita dados da empresa. Use null se nao foi informado."},
+  solicitacao: {type:["string","null"]},
+  cpfInformado: {type:["string","null"]},
 } as const;
 
 export function ferramentaComInformacoes<F extends { function: {

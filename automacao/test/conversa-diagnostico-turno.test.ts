@@ -51,8 +51,10 @@ test("registra repeticao na resposta do modelo antes de um unico POST Z-API, sem
   assert.equal(retorno?.medidas.perguntas,2);
   assert.equal(eventos.find(e => e.fase==="ENVIO")?.medidas.igualAoModelo,1);
   assert.equal(eventos.find(e => e.fase==="ENVIO_HTTP")?.medidas.tentativas,1);
-  assert.doesNotMatch(JSON.stringify(eventos), /ENTRADA PRIVADA|MEMORIA PRIVADA|CONTEXTO PRIVADO|TOKEN PRIVADO|5554999999999|id-nao-guardar|Marcos/);
+  assert.doesNotMatch(JSON.stringify(eventos), /ENTRADA PRIVADA|MEMORIA PRIVADA|TOKEN PRIVADO|5554999999999|id-nao-guardar|Marcos/);
   assert.doesNotMatch(JSON.stringify(lerDiagnosticoTurno(eventos)), /PROMPT PRIVADO/);
+  assert.doesNotMatch(JSON.stringify(lerDiagnosticoTurno(eventos,true)), /CONTEXTO PRIVADO|"corpo"/);
+  assert.match(JSON.stringify(lerDiagnosticoTurno(eventos,true,true)), /CONTEXTO PRIVADO/);
 });
 
 for (const { intencao, modelo, historico } of [
@@ -92,7 +94,12 @@ for (const { intencao, modelo, historico } of [
     assert.equal(eventos[1]?.pedido?.contextoCrmEm,"system");
     assert.deepEqual(eventos[1]?.pedido?.mensagens.map(m => m.papel),["system",...falas.map(f => f.role)]);
     assert.equal(eventos[1]?.pedido?.mensagens[0]?.caracteres,sistema!.content.length);
-    assert.doesNotMatch(JSON.stringify(eventos),/FAQ PRIVADA|pergunta anterior|resposta anterior/);
+    assert.doesNotMatch(JSON.stringify(eventos),/pergunta anterior|resposta anterior/);
+    assert.doesNotMatch(JSON.stringify(lerDiagnosticoTurno(eventos,true)),/FAQ PRIVADA|"corpo"/);
+    assert.deepEqual(eventos[1]?.pedido?.corpo,{
+      ...pedidos[1],
+      messages:[sistema,...falas.map(f => ({role:f.role,content:"[conteudo da conversa omitido]"}))],
+    });
   });
 }
 
@@ -118,4 +125,18 @@ test("leitura de telemetria rejeita campos livres, valores invalidos e IDs fora 
       requisicaoOpenAi:"telefone-nao-e-id",mensagem:"segredo"},
     {fase:"NAO_PUBLICA",desdeInicioMs:1,medidas:{}},
   ]),[{fase:"MODELO_HTTP",desdeInicioMs:42,caminho:"OPENAI_ROUTER",medidas:{tentativas:1}}]);
+});
+
+test("body de diagnostico mascara CPF, links e credenciais tambem no contexto de sistema", () => {
+  const diagnostico = new DiagnosticoTurno();
+  diagnostico.registrar("MODELO_PEDIDO",{},{
+    caminho:"OPENAI_TRIAGEM",
+    pedido:{endpoint:"/v1/chat/completions",modelo:"triagem",ferramentas:[],
+      mensagens:[{papel:"system",origem:"sistema",caracteres:90}],
+      corpo:{model:"triagem",messages:[{role:"system",
+        content:"Horario: 08:00. CPF 529.982.247-25. https://exemplo.invalid/?senha=senha-real Bearer chave-real"}]}}
+  });
+  const registro = JSON.stringify(diagnostico.eventos());
+  assert.match(registro,/08:00/);
+  assert.doesNotMatch(registro,/529\.982|senha-real|chave-real/);
 });

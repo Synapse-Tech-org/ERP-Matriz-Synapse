@@ -10,7 +10,7 @@ import { canalLista } from "./envio-lista.js";
 import { MemoriaAgente } from "./agente/memoria.js";
 import { modeloOpenAI } from "./agente/openai.js";
 import { criarTurnoWebhook } from "./agente/turno-webhook.js";
-import { lerPrompts, type Parametro } from "./agente/prompts.js";
+import { chavesPrompt, lerPrompts, type Parametro } from "./agente/prompts.js";
 import type { MensagemRecebida } from "./entrada.js";
 import type { EntradaConversa } from "./webhook.js";
 import { diagnosticoHttpConversa } from "./diagnostico-http.js";
@@ -72,7 +72,8 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     JSON.stringify([env.SYNAPSE_TENANT_CODIGO,env.AUTOMACAO_CRM_URL,banco.database,banco.user]),janelaBuffer,
     () => avisar("BUFFER_REDIS_INDISPONIVEL")).catch(async e => { await pool.end(); throw e; });
   const hostsZApi = new Set((env.AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI ?? "").split(",").map(h=>h.trim().toLowerCase()).filter(Boolean));
-  const processarMidia = criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi,fetch,perfil.midiaPublica),env);
+  const processarMidia = criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi,fetch,perfil.midiaPublica),env,
+    undefined,undefined,async () => (await prompts.listarPrompts()).find(p=>p.chave===chavesPrompt.imagem)?.valor);
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
   const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);
   const cardChatbot = perfil.cardChatbot ? {
@@ -161,7 +162,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
         return processar(lote.id,ancora,registrar,{
           vigente:atendimento => buffer.vigente(lote,atendimento,ancora),
           prepararTexto:async () => {
-            const agrupada = await agruparMensagens(lote.itens,processarMidia,registrar);
+            const agrupada = await agruparMensagens(lote.itens,m=>processarMidia(m,diagnostico),registrar);
             if (agrupada.conteudo.tipo!=="texto") throw new Error("BUFFER_SEM_CONTEUDO");
             return agrupada.conteudo.texto;
           },

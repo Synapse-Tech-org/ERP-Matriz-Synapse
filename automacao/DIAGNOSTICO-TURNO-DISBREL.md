@@ -24,15 +24,16 @@ as execucoes e o lote antes de atribuir isso ao modelo. O cliente HTTP nao
 repete POST em erro ou redirecionamento; o diagnostico nao observa retries
 internos de provedores.
 
-O painel, em **Diagnostico do turno > Requisicao ao modelo**, mostra o
-endpoint, o modelo, as ferramentas, os papeis, a ordem das mensagens e as
-instrucoes de sistema aplicadas (com mascaramento). A API de execucoes so
-retorna a estrutura. Para as instrucoes, use
-`GET /painel/diagnostico/v1/execucoes/{id}/pedido-modelo` com o token de
-configuracao da Disbrel. Nenhuma dessas rotas retorna o corpo da conversa,
-o contexto dinamico do CRM, CPF ou ID de mensagem do WhatsApp. Os IDs tecnicos
-da OpenAI passam por validacao de formato. Execucoes anteriores nao ganham
-esse detalhamento.
+No detalhe de uma execucao, em **Diagnostico do turno > Requisicao ao
+modelo > Body enviado a OpenAI (mascarado)**, administradores veem uma
+copia da requisicao montada para OpenAI, incluindo o system renderizado,
+o FAQ/contexto enviado, a ordem das mensagens e as ferramentas. Falas
+do cliente e do assistente, midia e dados sensiveis sao omitidos ou
+mascarados antes de gravar em `automacao_infra.followup_rodada.resultados`.
+Headers e credenciais de integracao nao fazem parte do registro. As
+APIs com token de diagnostico ou configuracao nao retornam o body.
+O registro de body usa o diagnostico de turno da Disbrel, so vale para
+chamadas JSON novas (nao para audio multipart) e nao e retroativo.
 
 No incidente de 12/12/2026, a triagem recebeu um unico "oi" depois de um reset.
 O prompt global salvo ja pedia uma pergunta por vez e o router apenas
@@ -53,7 +54,15 @@ fim da repeticao nos retornos do modelo.
 
 - As instrucoes comerciais da Disbrel sao editadas no painel de prompts:
   abertura, compra ou suporte, coleta de dados e momento de transferir. O
-  executor nao injeta uma jornada de coleta especifica por cliente.
+  executor nao injeta instrucoes de transferencia, expediente ou saudacao.
+  `ESTADO_ATENDIMENTO` e `SAUDACAO_INICIAL` informam o estado e o valor da
+  saudacao, sem dizer ao modelo como responder. O placeholder legado
+  `{{instrucao_operacional_transferencia}}` passa a ficar vazio. A revisao
+  do prompt nao muda o encaminhamento automatico configurado no CRM.
+- O router usa o texto salvo e recebe o formato da resposta no schema da
+  API. A leitura de imagem usa o campo **Leitura de imagens** do editor,
+  populado pela V19; o valor anterior por variavel de ambiente deixa de
+  ser lido. Quando vazio, o fluxo usa o aviso de imagem nao lida.
 - Fila: somente 409 `SEM_ATENDENTE_ONLINE` do rodizio, quando a fila esta
   habilitada no CRM, aciona `aguardar-atendente` com o mesmo setor. O aviso
   sai uma vez conforme o contrato e nao confirma transferencia enquanto o
