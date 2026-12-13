@@ -129,6 +129,14 @@ public interface TradutorDeCanal {
     /** Corpo e assinatura a repassar a Automacao. */
     record RepasseParaAutomacao(String payloadCru, String assinatura) {}
 
+    /**
+     * Linhas de log sobre um POST que merece investigacao (ex.: clique descartado em formato desconhecido).
+     * So nomes de campos e codigos fixos: nunca telefone, conteudo ou ids.
+     */
+    default List<String> diagnosticos(String payloadCru) {
+        return List.of();
+    }
+
     /** Atalho para quem so precisa das mensagens. */
     default List<MensagemRecebidaDoCanal> traduzir(String payloadCru) {
         return traduzirComDescartes(payloadCru).mensagens();
