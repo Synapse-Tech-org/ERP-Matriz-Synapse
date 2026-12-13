@@ -35,7 +35,6 @@ import com.synapse.crm.atendimento.application.referencia.CorrelacionarMensagemD
 import com.synapse.crm.atendimento.application.referencia.MensagemIdExternoRepositorio;
 import com.synapse.crm.atendimento.application.referencia.MontadorDeReferenciaDeMensagem;
 import com.synapse.crm.atendimento.application.referencia.OrigemDeMensagemRepositorio;
-import com.synapse.crm.atendimento.application.respostaavaliacao.DetectorDeRespostaDeAvaliacao;
 import com.synapse.crm.atendimento.domain.canal.CanalGateway;
 import com.synapse.crm.atendimento.domain.canal.MidiaRecebidaInvalidaException;
 import com.synapse.crm.atendimento.domain.canal.MidiaRecebidaRemovidaNoProvedorException;
@@ -96,7 +95,6 @@ public class ProcessadorDeWebhookEntradaOperacoes {
     private final RegistrarReacaoDoClienteUseCase registrarReacao;
     private final MensagemIdExternoRepositorio idsExternos;
     private final OrigemDeMensagemRepositorio origens;
-    private final DetectorDeRespostaDeAvaliacao avaliacoes;
     private final AtendimentoRepositorio atendimentos;
     private final ConfiguracaoDoComandoResetRepositorio configuracaoDoReset;
     private final ConfiguracaoDoComandoResetGeralRepositorio configuracaoDoResetGeral;
@@ -129,7 +127,6 @@ public class ProcessadorDeWebhookEntradaOperacoes {
             RegistrarReacaoDoClienteUseCase registrarReacao,
             MensagemIdExternoRepositorio idsExternos,
             OrigemDeMensagemRepositorio origens,
-            DetectorDeRespostaDeAvaliacao avaliacoes,
             AtendimentoRepositorio atendimentos,
             ConfiguracaoDoComandoResetRepositorio configuracaoDoReset,
             ConfiguracaoDoComandoResetGeralRepositorio configuracaoDoResetGeral,
@@ -158,7 +155,6 @@ public class ProcessadorDeWebhookEntradaOperacoes {
         this.registrarReacao = registrarReacao;
         this.idsExternos = idsExternos;
         this.origens = origens;
-        this.avaliacoes = avaliacoes;
         this.atendimentos = atendimentos;
         this.configuracaoDoReset = configuracaoDoReset;
         this.configuracaoDoResetGeral = configuracaoDoResetGeral;
@@ -214,6 +210,7 @@ public class ProcessadorDeWebhookEntradaOperacoes {
         if (!statuses.isEmpty()) correlacionar.executar(List.of(), statuses);
         TradutorDeCanal.Traducao traducao = tradutor.traduzirComDescartes(pendente.payloadCru());
         List<TradutorDeCanal.ItemDescartado> descartes = new ArrayList<>(traducao.descartes());
+        tradutor.diagnosticos(pendente.payloadCru()).forEach(linha -> log.warn("{}", linha));
         String comandoReset = configuracaoDoReset.valor().orElse("");
         if (comandoReset.isBlank()) {
             log.warn(
@@ -530,7 +527,9 @@ public class ProcessadorDeWebhookEntradaOperacoes {
         var encontrada = java.util.Set.of("z-api","evolution").contains(tradutor.provedor())
                 ? origens.buscarPorIdentidade(new com.synapse.crm.atendimento.domain.canal.IdentidadeDeMensagemDoCanal(
                         tradutor.provedor(), mensagem.identificadorDestino(), "WHATSAPP", contextoWamid), leadId)
-                        .or(() -> avaliacoes.conviteCitado(contextoWamid))
+                        // Mensagens registradas pela Automacao so gravam o id externo, nao a correlacao de canal.
+                        // O filtro de lead logo abaixo impede que um id de outro cliente seja citado.
+                        .or(() -> origens.buscarPorWamid(contextoWamid))
                 : origens.buscarPorWamid(contextoWamid);
         return encontrada
                 .filter(origem -> leadId.equals(origem.leadId()))

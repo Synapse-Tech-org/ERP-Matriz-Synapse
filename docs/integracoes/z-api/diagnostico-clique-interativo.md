@@ -14,6 +14,8 @@ Ambos os objetos de escolha aparecem no nível superior do callback e os exemplo
 
 Fonte primária consultada em 27/10/2026: [Exemplos oficiais de ReceivedCallback](https://developer.z-api.io/webhooks/on-message-received-examples), seções “Resposta de botão de ação” e “Resposta de lista”. A mesma página documenta `pollVote` em seção própria.
 
+**Atualização em 13/12/2026:** cliques em botões enviados pela Automação chegam como `buttonReply`, formato que este documento não previa e que o CRM descartava como `TIPO_NAO_SUPORTADO`. O formato, as regras e o marcador de log `[ZAPI_INTERATIVA_DESCARTADA]` estão em [respostas-interativas.md](respostas-interativas.md).
+
 ## Condições que impedem persistência ou repasse
 
 | Etapa | Condição observada no código | Efeito |

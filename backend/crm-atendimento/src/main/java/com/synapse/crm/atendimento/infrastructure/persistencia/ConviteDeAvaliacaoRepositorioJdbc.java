@@ -4,12 +4,17 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import javax.sql.DataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,9 +34,11 @@ import com.synapse.crm.sharedkernel.persistencia.Pools;
 class ConviteDeAvaliacaoRepositorioJdbc implements ConviteDeAvaliacaoRepositorio {
 
     static final String CHAVE = "atendimento.resposta_avaliacao_no_finalizado";
+    static final String CHAVE_JANELA = "atendimento.resposta_avaliacao_janela_minutos";
 
-    private static final String SQL_HABILITADA =
-            "SELECT lower(btrim(valor)) = 'true' FROM configuracao_automacao WHERE chave = ?";
+    private static final Logger LOG = LoggerFactory.getLogger(ConviteDeAvaliacaoRepositorioJdbc.class);
+
+    private static final String SQL_CHAVES = "SELECT chave, valor FROM configuracao_automacao WHERE chave IN (?, ?)";
 
     // Parte da PK de mensagem_origem_automacao (mensagem_id); enviado_em poda a particao de mensagem.
     private static final String SQL_OPCOES =
@@ -64,16 +71,46 @@ class ConviteDeAvaliacaoRepositorioJdbc implements ConviteDeAvaliacaoRepositorio
 
     @Override
     public boolean habilitada() {
+        return lerChaves().ligada();
+    }
+
+    @Override
+    public Optional<Duration> janela() {
+        return lerChaves().janela();
+    }
+
+    private Leitura lerChaves() {
         Instant agora = relogio.instant();
         Leitura atual = leitura;
-        if (atual != null && agora.isBefore(atual.lidaEm().plus(validadeDaLeitura))) {
-            return atual.ligada();
+        // Relogio que voltou (ajuste de horario) tambem invalida o que esta em memoria.
+        if (atual != null
+                && !agora.isBefore(atual.lidaEm())
+                && agora.isBefore(atual.lidaEm().plus(validadeDaLeitura))) {
+            return atual;
         }
-        TransacaoObrigatoria.exigir("ler a chave de resposta de avaliacao");
-        boolean ligada = Boolean.TRUE.equals(chat.query(
-                SQL_HABILITADA, linhas -> linhas.next() ? linhas.getBoolean(1) : Boolean.FALSE, CHAVE));
-        leitura = new Leitura(ligada, agora);
-        return ligada;
+        TransacaoObrigatoria.exigir("ler as chaves de resposta de avaliacao");
+        Map<String, String> valores = new HashMap<>();
+        chat.query(
+                SQL_CHAVES,
+                linha -> {
+                    valores.put(linha.getString(1), linha.getString(2));
+                },
+                CHAVE,
+                CHAVE_JANELA);
+        Leitura nova = new Leitura(
+                "true".equalsIgnoreCase(valores.getOrDefault(CHAVE, "").strip()),
+                minutos(valores.get(CHAVE_JANELA)),
+                agora);
+        leitura = nova;
+        return nova;
+    }
+
+    private static Optional<Duration> minutos(String valor) {
+        if (valor != null && valor.strip().matches("[1-9]\\d{0,6}")) {
+            return Optional.of(Duration.ofMinutes(Long.parseLong(valor.strip())));
+        }
+        LOG.warn("Valor invalido em {}: a resposta de avaliacao nao sera reconhecida.", CHAVE_JANELA);
+        return Optional.empty();
     }
 
     @Override
@@ -89,5 +126,5 @@ class ConviteDeAvaliacaoRepositorioJdbc implements ConviteDeAvaliacaoRepositorio
                 .toList();
     }
 
-    private record Leitura(boolean ligada, Instant lidaEm) {}
+    private record Leitura(boolean ligada, Optional<Duration> janela, Instant lidaEm) {}
 }
