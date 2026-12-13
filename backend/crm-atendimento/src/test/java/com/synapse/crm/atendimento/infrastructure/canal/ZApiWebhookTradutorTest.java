@@ -345,10 +345,9 @@ class ZApiWebhookTradutorTest {
         assertThat(habilitado.repasseSemGrupos(evento.toString(), null)).isPresent();
     }
 
-    /** Mesma regra estrita da Automacao: id e rotulo obrigatorios, sem conflito entre chaves, um so formato. */
+    /** Id obrigatorio, sem conflito entre chaves, um so formato; rotulo presente precisa ser texto. */
     @ParameterizedTest @ValueSource(strings = {
             "{\"text\":\"Ótimo\"}",
-            "{\"id\":\"avaliacao:otimo\"}",
             "{\"id\":\"avaliacao:otimo\",\"buttonId\":\"outro\",\"text\":\"Ótimo\"}",
             "{\"id\":\"avaliacao:otimo\",\"text\":\"Ótimo\",\"message\":\"Bom\"}",
             "{\"id\":1,\"text\":\"Ótimo\"}",
@@ -379,6 +378,110 @@ class ZApiWebhookTradutorTest {
         assertThat(resultado.mensagens()).isEmpty();
         assertThat(resultado.descartes()).singleElement().extracting(TradutorDeCanal.ItemDescartado::motivo)
                 .isEqualTo(TradutorDeCanal.MotivoDeDescarte.ITEM_MALFORMADO);
+    }
+
+    /** Formato capturado em producao para cliques de {@code send-button-actions}; valores sinteticos. */
+    private com.fasterxml.jackson.databind.node.ObjectNode cliqueDeProducao() throws Exception {
+        var evento = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(recebido());
+        evento.remove("text");
+        for (String chave : java.util.List.of("broadcast", "forwarded", "isGroup", "isNewsletter", "isStatusReply",
+                "isEdit", "waitingMessage")) evento.put(chave, false);
+        for (String chave : java.util.List.of("adContext", "participantPhone", "participantLid", "photo", "senderPhoto"))
+            evento.putNull(chave);
+        evento.put("chatLid", "lid-sintetico").put("chatName", "Nome Sintetico").put("connectedPhone", "5561988880000")
+                .put("senderName", "Nome Sintetico").put("status", "RECEIVED").put("messageExpirationSeconds", 0)
+                .put("referenceMessageId", "citada-no-topo");
+        evento.putObject("buttonReply").put("buttonId", "opcao-sim").put("message", "Sim, confirmo")
+                .put("referenceMessageId", "citada-no-topo");
+        return evento;
+    }
+
+    @Test void buttonReplyNoFormatoDeProducaoViraBotaoComCitacao() throws Exception {
+        var resultado = tradutor.traduzirComDescartes(cliqueDeProducao().toString());
+
+        assertThat(resultado.descartes()).isEmpty();
+        var mensagem = resultado.mensagens().getFirst();
+        assertThat(mensagem.tipo()).isEqualTo("TEXTO");
+        assertThat(mensagem.texto()).isEqualTo("Sim, confirmo");
+        assertThat(mensagem.contextoWamid()).isEqualTo("citada-no-topo");
+        var dados = json.readTree(mensagem.metadados());
+        assertThat(dados.at("/respostaInterativa/tipo").asText()).isEqualTo("BOTAO");
+        assertThat(dados.at("/respostaInterativa/identificador").asText()).isEqualTo("opcao-sim");
+        assertThat(dados.at("/referenciaExterna/valor").asText()).isEqualTo("citada-no-topo");
+        assertThat(dados.has("rotuloAusente")).isFalse();
+        assertThat(tradutor.diagnosticos(cliqueDeProducao().toString())).isEmpty();
+    }
+
+    @Test void buttonReplySemReferenciaNoTopoUsaADeDentroDoObjeto() throws Exception {
+        var evento = cliqueDeProducao();
+        evento.remove("referenceMessageId");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) evento.path("buttonReply")).put("referenceMessageId", "citada-dentro");
+
+        var mensagem = tradutor.traduzir(evento.toString()).getFirst();
+
+        assertThat(mensagem.contextoWamid()).isEqualTo("citada-dentro");
+        assertThat(json.readTree(mensagem.metadados()).at("/referenciaExterna/valor").asText()).isEqualTo("citada-dentro");
+    }
+
+    @Test void referenciasDivergentesMantemADoTopoEAnotamSemExporIds() throws Exception {
+        var evento = cliqueDeProducao();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) evento.path("buttonReply")).put("referenceMessageId", "outra-citada");
+
+        assertThat(tradutor.traduzir(evento.toString()).getFirst().contextoWamid()).isEqualTo("citada-no-topo");
+        assertThat(tradutor.diagnosticos(evento.toString())).singleElement().asString()
+                .startsWith("[ZAPI_INTERATIVA_REFERENCIA_DIVERGENTE] chaves=")
+                .doesNotContain("outra-citada", "citada-no-topo");
+    }
+
+    @ParameterizedTest @ValueSource(strings = {
+            "{\"buttonId\":\"opcao-sim\"}",
+            "{\"buttonId\":\"opcao-sim\",\"message\":\"\"}",
+            "{\"buttonId\":\"opcao-sim\",\"message\":\"   \"}",
+            "{\"buttonId\":\"opcao-sim\",\"message\":null}"})
+    void botaoSemRotuloUsaOIdentificadorEMarcaNosMetadados(String botao) throws Exception {
+        var evento = cliqueDeProducao();
+        evento.set("buttonReply", json.readTree(botao));
+
+        var resultado = tradutor.traduzirComDescartes(evento.toString());
+
+        assertThat(resultado.descartes()).isEmpty();
+        var mensagem = resultado.mensagens().getFirst();
+        assertThat(mensagem.texto()).isEqualTo("opcao-sim");
+        var dados = json.readTree(mensagem.metadados());
+        assertThat(dados.path("rotuloAusente").asBoolean()).isTrue();
+        assertThat(dados.at("/respostaInterativa/identificador").asText()).isEqualTo("opcao-sim");
+    }
+
+    @Test void formatoDesconhecidoGeraDiagnosticoSoComNomesDeChaves() throws Exception {
+        var evento = cliqueDeProducao();
+        evento.remove("buttonReply");
+        evento.putObject("respostaNovaDoFornecedor").put("escolha", "valor-sigiloso").put("5561999990001", "x");
+
+        assertThat(tradutor.diagnosticos(evento.toString())).singleElement().asString()
+                .startsWith("[ZAPI_INTERATIVA_DESCARTADA] motivo=TIPO_NAO_SUPORTADO chaves=")
+                .contains("respostaNovaDoFornecedor{CAMPO_NAO_PADRONIZADO,escolha}", "messageId", "phone")
+                .doesNotContain("valor-sigiloso", "5561999990000", "5561999990001", "recebida-1", "citada-no-topo",
+                        "Nome Sintetico", "SINTETICA-A");
+    }
+
+    @Test void cliqueMalformadoTambemGeraDiagnosticoComOMotivo() throws Exception {
+        var evento = cliqueDeProducao();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) evento.path("buttonReply")).remove("buttonId");
+
+        assertThat(tradutor.diagnosticos(evento.toString())).singleElement().asString()
+                .startsWith("[ZAPI_INTERATIVA_DESCARTADA] motivo=ITEM_MALFORMADO chaves=")
+                .contains("buttonReply{message,referenceMessageId}")
+                .doesNotContain("Sim, confirmo");
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"reaction", "location", "contact"})
+    void itemNaoInterativoDescartadoNaoEntraNoDiagnosticoDeClique(String campo) throws Exception {
+        var evento = cliqueDeProducao();
+        evento.remove("buttonReply");
+        evento.putObject(campo).put("value", "x");
+
+        assertThat(tradutor.traduzirComDescartes(evento.toString()).descartes()).isNotEmpty();
+        assertThat(tradutor.diagnosticos(evento.toString())).isEmpty();
     }
 
     private String status(String estado) {

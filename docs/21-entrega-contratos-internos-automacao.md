@@ -749,7 +749,7 @@ Nada mudou no contrato de `mensagens-enviadas`: ele já aceita `opcoes`, `tipo` 
   `wamid`, desde que a mensagem citada seja do mesmo lead. Isso vale com a chave desligada também: a chave só
   decide onde a resposta fica, não se ela aparece citando a mensagem original. O toque no botão chega como
   `buttonsResponseMessage` ou `buttonReply` (`id`/`buttonId`/`selectedButtonId` e
-  `text`/`message`/`title`/`selectedDisplayText`, sem conflito entre as chaves).
+  `text`/`message`/`title`/`selectedDisplayText`, sem conflito entre as chaves; sem rótulo, o identificador vira o texto).
 
 ### O que o n8n precisa fazer antes de ligar a chave
 

@@ -393,6 +393,24 @@ class ZApiEntradaLocalIT extends PostgresIT {
                 """, Integer.class, atendimento, atendimento)).isEqualTo(1);
     }
 
+    /** Formato de producao do clique: a citacao pode vir so dentro do {@code buttonReply}. */
+    @Test void buttonReplyComCitacaoSoDentroDoObjetoResolveAMensagemDaAutomacao() throws Exception {
+        String wamid = PREFIXO + "botoes-" + lead;
+        registrarDaAutomacao(atendimento, wamid, Map.of("tipo", "TEXTO", "conteudo", "Confirma o horario?"));
+        ObjectNode toque = fixture("received.json");
+        toque.remove("text");
+        toque.put("messageId", "toque-dentro-" + lead);
+        toque.putObject("buttonReply").put("buttonId", "sim").put("message", "Sim").put("referenceMessageId", wamid);
+        assertThat(injetar(toque.toString())).isTrue();
+
+        processador.processarPendentes();
+
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM mensagem_referencia r JOIN mensagem m ON m.id=r.mensagem_id AND m.enviado_em=r.mensagem_enviada_em
+                 WHERE m.atendimento_id=? AND m.remetente_tipo='LEAD' AND m.conteudo='Sim' AND r.citacao_previa LIKE 'Confirma%'
+                """, Integer.class, atendimento)).isEqualTo(1);
+    }
+
     /** Negativo: o id externo e global, entao a citacao so vale quando a mensagem citada e do proprio lead. */
     @Test void citacaoDeMensagemDaAutomacaoDeOutroLeadNaoEResolvida() throws Exception {
         UUID outroLead = UUID.randomUUID(); UUID outroAtendimento = UUID.randomUUID();

@@ -210,6 +210,7 @@ public class ProcessadorDeWebhookEntradaOperacoes {
         if (!statuses.isEmpty()) correlacionar.executar(List.of(), statuses);
         TradutorDeCanal.Traducao traducao = tradutor.traduzirComDescartes(pendente.payloadCru());
         List<TradutorDeCanal.ItemDescartado> descartes = new ArrayList<>(traducao.descartes());
+        tradutor.diagnosticos(pendente.payloadCru()).forEach(linha -> log.warn("{}", linha));
         String comandoReset = configuracaoDoReset.valor().orElse("");
         if (comandoReset.isBlank()) {
             log.warn(
