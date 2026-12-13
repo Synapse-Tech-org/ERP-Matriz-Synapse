@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -246,14 +247,32 @@ class RespostaDeAvaliacaoIT extends PostgresIT {
     }
 
     @Test
-    @DisplayName("6. convite enviado ha mais de 24h abre atendimento novo")
+    @DisplayName("6. convite enviado ha mais de 3h, a mesma janela das automacoes, abre atendimento novo")
     void conviteAntigo_abreNovo() throws Exception {
         Cenario cenario = finalizarEConvidar("AVALIACAO", OPCOES_DOS_BOTOES);
-        relogio.avancar(Duration.ofHours(24).plusMinutes(1));
+        relogio.avancar(Duration.ofMinutes(181));
 
         String entrada = receber(cenario.telefone(), "Otimo", cenario.wamidDoConvite());
 
         assertAbriuNovo(cenario, entrada);
+    }
+
+    @Test
+    @DisplayName("6b. o prazo vem da configuracao: com 24h, um toque depois de 4h ainda e avaliacao")
+    void janelaConfigurada_valeNoLugarDoPadrao() throws Exception {
+        Cenario cenario = finalizarEConvidar("AVALIACAO", OPCOES_DOS_BOTOES);
+        definirJanela("1440");
+        try {
+            relogio.avancar(Duration.ofHours(4));
+
+            String entrada = receber(cenario.telefone(), "Otimo", cenario.wamidDoConvite());
+
+            assertThat(atendimentosDo(cenario.lead())).containsExactly(cenario.atendimento());
+            assertThat(atendimentoDaEntrada(entrada).path("respostaDeAvaliacao").asBoolean()).isTrue();
+        } finally {
+            relogio.zerar();
+            definirJanela("180");
+        }
     }
 
     @Test
@@ -434,6 +453,17 @@ class RespostaDeAvaliacaoIT extends PostgresIT {
         var transacao = new TransactionTemplate(gerenteDoChat);
         await().atMost(Duration.ofSeconds(5))
                 .until(() -> Boolean.valueOf(valor).equals(transacao.execute(status -> convites.habilitada())));
+    }
+
+    private void definirJanela(String minutos) {
+        jdbc.update(
+                "UPDATE configuracao_automacao SET valor = ? WHERE chave = ?",
+                minutos,
+                "atendimento.resposta_avaliacao_janela_minutos");
+        var transacao = new TransactionTemplate(gerenteDoChat);
+        var esperada = Duration.ofMinutes(Long.parseLong(minutos));
+        await().atMost(Duration.ofSeconds(5))
+                .until(() -> Optional.of(esperada).equals(transacao.execute(status -> convites.janela())));
     }
 
     // --- leitura ----------------------------------------------------------------
