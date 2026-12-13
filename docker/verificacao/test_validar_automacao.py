@@ -66,6 +66,7 @@ def compose_base():
                     ("migracao-v18", "migrations/V18__informacoes_chatbot_pendentes.sql"),
                     ("migracao-v19", "migrations/V19__prompt_editavel_de_imagem.sql"),
                     ("migracao-v20", "migrations/V20__regras_editaveis_de_prompt.sql"),
+                    ("migracao-v21", "migrations/V21__ajustar_regra_do_router_a_duas_categorias.sql"),
                 )],
                 "deploy": {"replicas": 0, "restart_policy": {"condition": "none"}, "labels": {"traefik.enable": "false"}},
             },

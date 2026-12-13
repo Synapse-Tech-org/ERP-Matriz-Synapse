@@ -1,18 +1,17 @@
 const categorias = ["DUVIDA_INSTITUCIONAL", "TRIAGEM_OU_TRANSFERENCIA"] as const;
-const rotulos = [...categorias, "OUTRO"] as const;
-type Intencao = typeof rotulos[number];
+type Intencao = typeof categorias[number];
 
 export const formatoIntencao = {
   type:"json_schema",
   json_schema:{name:"intencao_atendimento",strict:true,schema:{
-    type:"object",properties:{intencao:{type:"string",enum:rotulos}},
+    type:"object",properties:{intencao:{type:"string",enum:categorias}},
     required:["intencao"],additionalProperties:false,
   }},
 } as const;
 
 function rotulo(valor: unknown): Intencao | undefined {
   return typeof valor === "string"
-    ? rotulos.find(categoria => categoria === valor.trim().toUpperCase())
+    ? categorias.find(categoria => categoria === valor.trim().toUpperCase())
     : undefined;
 }
 
@@ -34,7 +33,6 @@ export function lerIntencao(resposta: string | null): Intencao {
     if (chaves.length === categorias.length && categorias.every(c => typeof dados[c] === "boolean")) {
       const escolhidas = categorias.filter(c => dados[c] === true);
       if (escolhidas.length === 1) return escolhidas[0]!;
-      if (escolhidas.length === 0) return "OUTRO";
     }
   }
   throw new Error("INTENCAO_NAO_RECONHECIDA");

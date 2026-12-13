@@ -143,19 +143,18 @@ export class ModeloDeAtendimento {
       if (conteudo && (m.type==='human' || m.type==='ai')) falas.push({role:m.type==='ai'?'assistant':'user',content:conteudo});
     }
     const institucional = intencao==='DUVIDA_INSTITUCIONAL';
-    registrar?.(institucional ? 'CAMINHO_INSTITUCIONAL' : intencao === 'OUTRO'
-      ? 'CAMINHO_TRIAGEM_SEM_FERRAMENTA' : 'CAMINHO_TRIAGEM');
+    registrar?.(institucional ? 'CAMINHO_INSTITUCIONAL' : 'CAMINHO_TRIAGEM');
     const regras = institucional?config.institucional:config.triagem;
     if (!regras.trim() || !config.global.trim()) throw new Error('PROMPTS_ATENDIMENTO_AUSENTES');
     const { roteamentoSetor, ...dadosCrm } = contexto;
-    const podeTransferir = intencao === 'TRIAGEM_OU_TRANSFERENCIA';
+    const ferramentaTriagem = institucional ? undefined : transferir;
     // Somente a triagem de transferencia precisa do catalogo de setores.
-    const setores = podeTransferir && transferir
+    const setores = ferramentaTriagem
       ? await roteamentoSetor?.listar() ?? [] : [];
     const setor = setores.length && roteamentoSetor ? { opcoes:setores, transferir:roteamentoSetor.transferir } : undefined;
     const instrucoes = instrucoesDaResposta(config.regras ?? {},{
       estado:contexto.estado_atendimento,saudacao:contexto.saudacao_inicial,institucional,
-      transferencia:podeTransferir && !!transferir,setor:!!setor,resumo:resumoAtivo,
+      transferencia:!!ferramentaTriagem,setor:!!setor,resumo:resumoAtivo,
     });
     // O contexto e montado com dados do CRM, sem usar falas da conversa.
     const preenchido = institucional
@@ -163,16 +162,15 @@ export class ModeloDeAtendimento {
           saudacao_inicial:contexto.saudacao_inicial ?? "",estado_atendimento:contexto.estado_atendimento ?? {}})
       : preencherContexto(config.contexto,{...dadosCrm,instrucao_operacional_transferencia:""});
     const dados = [preenchido,
-      podeTransferir && ("LISTA_DE_ATENDENTES: " + JSON.stringify(contexto.equipe)),
+      !institucional && ("LISTA_DE_ATENDENTES: " + JSON.stringify(contexto.equipe)),
       setor && ("LISTA_DE_SETORES: " + JSON.stringify(setor.opcoes)),
       typeof contexto.faq_horario==="string" && contexto.faq_horario && ("Expediente vigente: "+contexto.faq_horario),
       contexto.estado_atendimento && ("ESTADO_ATENDIMENTO: " + JSON.stringify(contexto.estado_atendimento)),
       contexto.saudacao_inicial && ("SAUDACAO_INICIAL: " + contexto.saudacao_inicial)].filter(Boolean).join("\n");
-    // A saida Other segue para o texto da triagem, sem autorizar uma acao no CRM.
     const resposta = await this.completar(institucional?'OPENAI_INSTITUCIONAL':'OPENAI_TRIAGEM',
       institucional?config.modeloInstitucional:config.modeloTriagem,
       [config.global,regras,...instrucoes].join('\n'),entrada,falas,dados,
-      diagnostico,podeTransferir ? transferir : undefined,contexto.equipe,setor,resumoAtivo);
+      diagnostico,ferramentaTriagem,contexto.equipe,setor,resumoAtivo);
     return resposta === null ? {intencao,transferencia:true} : {intencao,texto:resposta};
   }
 }

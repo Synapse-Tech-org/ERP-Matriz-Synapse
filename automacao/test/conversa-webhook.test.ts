@@ -120,7 +120,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     throw new Error("ROTA_INESPERADA");
   }};
   const modelo = new ModeloDeAtendimento({chamar:async (_url,_headers,corpo) => {
-    const triagem = opcao.startsWith("transferir");
+    const triagem = opcao.startsWith("transferir") || opcao === "triagem conversa";
     const resposta = passos.includes("modelo");
     const pedido = corpo as Record<string,unknown>;
     assert.equal(pedido.model, resposta ? "gpt-6-luna" : "router");
@@ -133,9 +133,9 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
       assert.match(contextoCrm,/"expediente_aberto":/);
     }
     const saida = resposta ? "resposta fixture" : triagem ? "TRIAGEM_OU_TRANSFERENCIA" :
-      opcao==="fallback" ? "OUTRO" : "DUVIDA_INSTITUCIONAL";
+      opcao==="categoria invalida" ? "SEM_CATEGORIA" : "DUVIDA_INSTITUCIONAL";
     passos.push("modelo");
-    if (triagem && resposta) {
+    if (triagem && resposta && opcao !== "triagem conversa") {
       if (expediente?.nominal) {
         const pedidoTexto = JSON.stringify(pedido.messages);
         assert.match(pedidoTexto,/LISTA_DE_ATENDENTES.*Ana Souza/);
@@ -262,13 +262,19 @@ test("repasse Evolution enfileira escolha do #sair e mantem o filtro do piloto",
   ]);
 });
 
-test("saida Outros responde pela triagem sem expor a ferramenta de transferencia", async () => {
-  const {passos,processar} = simular("fallback");
+test("triagem recebe a ferramenta e pode conversar sem aciona-la", async () => {
+  const {passos,processar} = simular("triagem conversa");
   const decisoes: string[] = [];
   assert.equal(await processar("job",mensagem!,d=>decisoes.push(d)),"ENVIADO_E_REGISTRADO");
-  assert.deepEqual(decisoes,["ROUTER_OUTRO","CAMINHO_TRIAGEM_SEM_FERRAMENTA",
+  assert.deepEqual(decisoes,["ROUTER_TRIAGEM_OU_TRANSFERENCIA","CAMINHO_TRIAGEM",
     "ENVIO_ACEITO_PELO_PROVEDOR","REGISTRO_CONCLUIDO_NO_CRM"]);
   assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
+});
+
+test("classificacao invalida nao aciona outro agente nem envia mensagem", async () => {
+  const {passos,processar} = simular("categoria invalida");
+  await assert.rejects(processar("job",mensagem!),/INTENCAO_NAO_RECONHECIDA/);
+  assert.deepEqual(passos,["modelo"]);
 });
 
 test("lote Meta contabiliza itens ignorados mesmo quando tem texto elegivel", async t => {

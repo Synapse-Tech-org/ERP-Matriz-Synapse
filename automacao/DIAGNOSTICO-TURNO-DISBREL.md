@@ -66,7 +66,10 @@ fim da repeticao nos retornos do modelo.
   textos nao altera as validacoes de transferencia nem o encaminhamento
   configurado no CRM.
 - O router usa o texto de **Roteamento** e a regra complementar da aba
-  de regras; o formato da resposta continua no schema da API. O campo
+  de regras; o schema da API aceita apenas `DUVIDA_INSTITUCIONAL` e
+  `TRIAGEM_OU_TRANSFERENCIA`. A triagem tem acesso a transferencia;
+  o institucional nao recebe essa ferramenta. A V21 retira da regra
+  complementar a instrucao antiga provisionada pela V20. O campo
   **Descricao de imagem**, populado pela V19, agora aparece na aba de
   regras com a mesma chave. Vazio, envia so a imagem e nao injeta texto.
 - Fila: somente 409 `SEM_ATENDENTE_ONLINE` do rodizio, quando a fila esta
