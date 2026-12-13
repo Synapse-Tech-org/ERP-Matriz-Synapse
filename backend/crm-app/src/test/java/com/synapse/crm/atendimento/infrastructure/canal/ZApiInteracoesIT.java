@@ -12,9 +12,12 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.*;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -31,6 +34,7 @@ import com.synapse.crm.atendimento.infrastructure.outbox.PublicadorDeRepasseWebh
     "synapse.canal.z-api.webhook.repasse-automacao-habilitado=true",
     "synapse.automacao.repasse-webhook.url=https://automacao.example.test/eventos",
     "synapse.automacao.repasse-webhook.token=repasse-exclusivo-sintetico"})
+@ExtendWith(OutputCaptureExtension.class)
 class ZApiInteracoesIT extends ZApiWebhookProtegidoIT {
     @Autowired RepasseWebhookAutomacaoGateway automacao;
     @Autowired PublicadorDeRepasseWebhook repasses;
@@ -61,7 +65,7 @@ class ZApiInteracoesIT extends ZApiWebhookProtegidoIT {
         servidor.verify();provedor.verify();
     }
 
-    @ParameterizedTest @ValueSource(strings={"buttonsResponseMessage","listResponseMessage"})
+    @ParameterizedTest @ValueSource(strings={"buttonsResponseMessage","buttonReply","listResponseMessage"})
     void escolhaSemTextoPersisteRecarregaPublicaUmaVezERespondeComIdDoClique(String campo) throws Exception {
         var evento=escolha(campo,"clique-"+lead,"opcao-1");
         evento.put("referenceMessageId","original-ainda-desconhecida");
@@ -159,6 +163,21 @@ class ZApiInteracoesIT extends ZApiWebhookProtegidoIT {
             assertThat(eventos.stream(MensagemParaTempoReal.class).filter(e->e.mensagemId().equals(mensagem)).count()).isEqualTo(1);
             assertThat(proxy.getLogs()).doesNotContain(SEGREDO);
         }
+    }
+
+    @Test void formatoDesconhecidoVaiParaOLogSemDadosENaoEReprocessado(CapturedOutput saida) throws Exception {
+        var evento=base("desconhecido-"+lead);
+        evento.putObject("respostaNovaDoFornecedor").put("escolha","valor-sigiloso");
+
+        receber(evento);processador.processarPendentes();
+        receber(evento);processador.processarPendentes();
+
+        assertThat(totalMensagens()).isZero();
+        assertThat(jdbc.queryForObject("SELECT itens_descartados FROM webhook_entrada",Integer.class)).isEqualTo(1);
+        var linhas=saida.getAll().lines().filter(l->l.contains("[ZAPI_INTERATIVA_DESCARTADA]")).toList();
+        assertThat(linhas).singleElement().asString()
+                .contains("motivo=TIPO_NAO_SUPORTADO","respostaNovaDoFornecedor{escolha}")
+                .doesNotContain("valor-sigiloso","5561999990000","desconhecido-"+lead,"ZAPI-PROTEGIDA");
     }
 
     @Test void diagnosticoDoCliqueCorrelacionaEntradaMensagemERepasseSemConteudo() throws Exception {
@@ -339,7 +358,7 @@ class ZApiInteracoesIT extends ZApiWebhookProtegidoIT {
         }
     }
 
-    @ParameterizedTest @ValueSource(strings={"text","buttonsResponseMessage","listResponseMessage"})
+    @ParameterizedTest @ValueSource(strings={"text","buttonsResponseMessage","buttonReply","listResponseMessage"})
     void referenciaRecebidaResolveSomenteAliasExatoNoMesmoLead(String tipo) throws Exception {
         ReflectionTestUtils.setField(tradutor,"repasseHabilitado",false);
         var origem=base("original-"+lead);origem.putObject("text").put("message","Original sintetica");
@@ -377,7 +396,7 @@ class ZApiInteracoesIT extends ZApiWebhookProtegidoIT {
         }
     }
     private ObjectNode escolha(String campo,String id,String opcao) throws Exception {
-        var evento=base(id);evento.putObject(campo).put(campo.equals("buttonsResponseMessage")?"buttonId":"selectedRowId",opcao).put("message","Ótimo 🙂");
+        var evento=base(id);evento.putObject(campo).put(campo.equals("listResponseMessage")?"selectedRowId":"buttonId",opcao).put("message","Ótimo 🙂");
         if(campo.equals("listResponseMessage"))((ObjectNode)evento.path(campo)).put("title","Escolha sintetica");
         return evento;
     }
@@ -407,6 +426,10 @@ class ZApiInteracoesIT extends ZApiWebhookProtegidoIT {
         if(evento.has("buttonsResponseMessage")) {
             expectativa.andExpect(jsonPath("$.buttonsResponseMessage.buttonId").value(evento.path("buttonsResponseMessage").path("buttonId").asText()))
                     .andExpect(jsonPath("$.buttonsResponseMessage.message").value(evento.path("buttonsResponseMessage").path("message").asText()));
+        }
+        if(evento.has("buttonReply")) {
+            expectativa.andExpect(jsonPath("$.buttonReply.buttonId").value(evento.path("buttonReply").path("buttonId").asText()))
+                    .andExpect(jsonPath("$.buttonReply.message").value(evento.path("buttonReply").path("message").asText()));
         }
         if(evento.has("listResponseMessage")) {
             expectativa.andExpect(jsonPath("$.listResponseMessage.selectedRowId").value(evento.path("listResponseMessage").path("selectedRowId").asText()))

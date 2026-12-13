@@ -29,7 +29,7 @@ WITH janela AS (
            CASE WHEN p.evento->>'type' IN ('ReceivedCallback','DeliveryCallback','MessageStatusCallback')
                 THEN p.evento->>'type' ELSE 'OUTRO_EVENTO' END AS tipo_evento,
            CASE
-             WHEN p.evento ? 'buttonsResponseMessage' THEN 'BOTAO'
+             WHEN p.evento ? 'buttonsResponseMessage' OR p.evento ? 'buttonReply' THEN 'BOTAO'
              WHEN p.evento ? 'listResponseMessage' THEN 'LISTA'
              WHEN p.evento ? 'pollVote' THEN 'ENQUETE_SEPARADA'
              WHEN p.evento ? 'text' THEN 'TEXTO'
@@ -67,7 +67,7 @@ SELECT e.entrada_id,
        COALESCE(e.itens_descartados, 0) AS itens_descartados,
        COALESCE((
            SELECT jsonb_agg(jsonb_build_object(
-               'tipo', CASE WHEN d->>'tipo' IN ('buttonsResponseMessage','listResponseMessage','pollVote','text','image','audio','video','document','outro','status','delivery')
+               'tipo', CASE WHEN d->>'tipo' IN ('buttonsResponseMessage','buttonReply','listResponseMessage','pollVote','text','image','audio','video','document','outro','status','delivery')
                             THEN d->>'tipo' ELSE 'OUTRO' END,
                'motivo', CASE WHEN d->>'motivo' IN ('TIPO_NAO_SUPORTADO','CONTEUDO_INVALIDO','SEM_IDENTIFICADOR','ITEM_MALFORMADO','GRUPO_NAO_SUPORTADO','ALVO_DESCONHECIDO','IDENTIDADE_NAO_SUPORTADA','OUTRO_CANAL','NAMESPACE_NAO_CONFIRMADO')
                               THEN d->>'motivo' ELSE 'OUTRO' END))
@@ -80,7 +80,7 @@ SELECT e.entrada_id,
        ARRAY(
            SELECT DISTINCT CASE WHEN k IN (
                'type','instanceId','messageId','referenceMessageId','momment','fromMe','isGroup',
-               'phone','senderName','buttonsResponseMessage','listResponseMessage','pollVote',
+               'phone','senderName','buttonsResponseMessage','buttonReply','listResponseMessage','pollVote',
                'text','image','audio','video','document','chat','status','ids'
            ) THEN k ELSE 'CAMPO_NAO_PADRONIZADO' END
              FROM jsonb_object_keys(e.evento) AS campos(k)
@@ -90,6 +90,9 @@ SELECT e.entrada_id,
          WHEN jsonb_typeof(e.evento->'buttonsResponseMessage') = 'object'
            THEN ARRAY(SELECT DISTINCT CASE WHEN k IN ('buttonId','message') THEN k ELSE 'CAMPO_NAO_PADRONIZADO' END
                        FROM jsonb_object_keys(e.evento->'buttonsResponseMessage') AS campos(k) ORDER BY 1)
+         WHEN jsonb_typeof(e.evento->'buttonReply') = 'object'
+           THEN ARRAY(SELECT DISTINCT CASE WHEN k IN ('buttonId','message','referenceMessageId') THEN k ELSE 'CAMPO_NAO_PADRONIZADO' END
+                       FROM jsonb_object_keys(e.evento->'buttonReply') AS campos(k) ORDER BY 1)
          WHEN jsonb_typeof(e.evento->'listResponseMessage') = 'object'
            THEN ARRAY(SELECT DISTINCT CASE WHEN k IN ('selectedRowId','message','title') THEN k ELSE 'CAMPO_NAO_PADRONIZADO' END
                        FROM jsonb_object_keys(e.evento->'listResponseMessage') AS campos(k) ORDER BY 1)
@@ -116,7 +119,8 @@ SELECT e.entrada_id,
           FROM repasses r
          WHERE r.envelope->>'instanceId' = e.instancia
            AND r.envelope->>'messageId' = e.message_id
-           AND (r.envelope ? 'buttonsResponseMessage' OR r.envelope ? 'listResponseMessage')
+           AND (r.envelope ? 'buttonsResponseMessage' OR r.envelope ? 'buttonReply'
+                OR r.envelope ? 'listResponseMessage')
        ) AS repasses_correlacionados
   FROM entradas e
   LEFT JOIN mensagem_correlacao_canal c

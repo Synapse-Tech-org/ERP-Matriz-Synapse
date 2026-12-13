@@ -1,5 +1,45 @@
 # Z-API — respostas interativas e referências recebidas
 
+## Formatos aceitos e a fonte de cada um (conferido em 13/12/2026)
+
+| Objeto no `ReceivedCallback` | Identificador / rótulo | Fonte |
+| --- | --- | --- |
+| `buttonsResponseMessage` | `buttonId` / `message` | [Exemplos oficiais](https://developer.z-api.io/webhooks/on-message-received-examples), “Resposta de botão de ação”. Visto em produção na Fêmina. |
+| `buttonReply` | `buttonId` / `message`; `referenceMessageId` também dentro do objeto | Callback capturado em produção na Disbrel (08/12 a 13/12), cuja Automação envia com `send-button-actions`. |
+| `listResponseMessage` | `selectedRowId` / `message`, com `title` como reserva | Exemplos oficiais, “Resposta de lista”. Visto em produção. |
+| `pollVote` | `pollMessageId` / `options[].name` | Exemplos oficiais, seção de enquetes. |
+
+**`buttonReply` não está documentado pela Z-API.** Não aparece na página de
+[envio de botões de ação](https://developer.z-api.io/message/send-button-actions), na de
+[recebimento](https://developer.z-api.io/webhooks/on-message-received) nem na busca no repositório
+`Z-API/z-api-docs`; a página de exemplos, lida em parte, também não o mostra. A ligação com
+`send-button-actions` vem do diagnóstico de produção, não de contrato publicado.
+
+Regras próprias do `buttonReply`:
+
+- Aceita ainda os nomes `id`/`selectedButtonId` e `text`/`title`/`selectedDisplayText`, os mesmos que a
+  Automação lê. Valores preenchidos e divergentes entre si descartam o clique.
+- Rótulo vazio ou ausente não descarta a escolha: o identificador vira o texto e o JSONB recebe
+  `rotuloAusente: true`, fora de `respostaInterativa`. O parser TypeScript da Automação ainda exige
+  rótulo e ignora esse caso.
+- A citação usa o `referenceMessageId` do topo; na falta dele, o de dentro do objeto. Se os dois
+  divergirem, vale o do topo e o log recebe `[ZAPI_INTERATIVA_REFERENCIA_DIVERGENTE]`.
+
+Dois objetos interativos no mesmo evento são `ITEM_MALFORMADO`.
+
+### Descarte com diagnóstico
+
+Um callback com escolha, ou com objeto desconhecido, que não vire mensagem registra no processamento
+`[ZAPI_INTERATIVA_DESCARTADA] motivo=... chaves=...`, só com nomes de campos: sem telefone, texto ou ids.
+Para achar um formato novo:
+
+```bash
+docker service logs --since 24h <stack>_backend 2>&1 | grep ZAPI_INTERATIVA
+```
+
+Entrada já processada com descarte **não** é reprocessada depois do deploy: o worker só lê
+`processado_em IS NULL` e a reentrega do mesmo `messageId` é ignorada na inserção.
+
 ## Contrato conferido em 26/10/2026
 
 Fontes oficiais:
@@ -62,7 +102,7 @@ ou chave interna de deduplicação.
 ## Persistência e interface
 
 - Botão/lista válidos sem `text.message` viram mensagem `TEXTO`. Botões usam
-  `buttonsResponseMessage.message`; listas usam `listResponseMessage.message` e, se estiver
+  `buttonsResponseMessage.message` ou `buttonReply.message`; listas usam `listResponseMessage.message` e, se estiver
   vazio, o `listResponseMessage.title` textual não vazio como rótulo da opção. O
   `selectedRowId` e o `title` ficam preservados em metadados. Não criam opções clicáveis nem
   executam novamente o botão.
@@ -89,7 +129,7 @@ ou chave interna de deduplicação.
 ## Contrato para automação
 
 O repasse NÃO troca o envelope por um payload Meta ou pela representação interna normalizada.
-O n8n recebe os campos originais acima, inclusive `buttonsResponseMessage`,
+O n8n recebe os campos originais acima, inclusive `buttonsResponseMessage`, `buttonReply`,
 `listResponseMessage`, `pollVote`, `referenceMessageId` quando presente e o `messageId`
 próprio do clique/voto. Para `pollVote`, não confundir `pollMessageId` com o ID do voto.
 Pode haver normalização JSON de espaços/ordem já existente, não remoção desses campos.
