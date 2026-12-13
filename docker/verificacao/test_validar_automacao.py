@@ -63,6 +63,7 @@ def compose_base():
                     ("migracao-v15", "migrations/V15__pendencia_avaliacao.sql"),
                     ("migracao-v16", "migrations/V16__buffer_conversa.sql"),
                     ("migracao-v17", "migrations/V17__classificacao_funil.sql"),
+                    ("migracao-v18", "migrations/V18__informacoes_chatbot_pendentes.sql"),
                 )],
                 "deploy": {"replicas": 0, "restart_policy": {"condition": "none"}, "labels": {"traefik.enable": "false"}},
             },
@@ -85,6 +86,13 @@ class SegurancaDaAutomacaoTest(unittest.TestCase):
 
     def test_aceita_base_desligada_e_privada(self):
         validar(compose_base())
+
+    def test_rejeita_stack_sem_migracao_de_informacoes_do_chatbot(self):
+        compose = compose_base()
+        configs = compose["services"]["automacao-banco"]["configs"]
+        configs[:] = [item for item in configs if item["source"] != "migracao-v18"]
+        with self.assertRaisesRegex(AssertionError, "V18__informacoes_chatbot_pendentes"):
+            validar(compose)
 
     def test_rejeita_regressoes_de_seguranca(self):
         casos = [

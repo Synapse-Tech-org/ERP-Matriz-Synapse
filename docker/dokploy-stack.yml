@@ -639,6 +639,8 @@ services:
         target: /opt/automacao/migrations/V16__buffer_conversa.sql
       - source: automacao-migracao-v17
         target: /opt/automacao/migrations/V17__classificacao_funil.sql
+      - source: automacao-migracao-v18
+        target: /opt/automacao/migrations/V18__informacoes_chatbot_pendentes.sql
     networks:
       - synapse-internal
     deploy:
@@ -854,3 +856,5 @@ configs:
     file: ../automacao/banco/migrations/V16__buffer_conversa.sql
   automacao-migracao-v17:
     file: ../automacao/banco/migrations/V17__classificacao_funil.sql
+  automacao-migracao-v18:
+    file: ../automacao/banco/migrations/V18__informacoes_chatbot_pendentes.sql
