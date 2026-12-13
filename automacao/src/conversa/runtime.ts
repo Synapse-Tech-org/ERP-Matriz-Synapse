@@ -30,6 +30,7 @@ import { criarCatalogoEquipe } from "./crm/equipe.js";
 import { carregarPublicoConversa, numeroNoPublico } from "./publico.js";
 import { CardChatbotCrm, causaInformacoesChatbot } from "./crm/informacoes-chatbot.js";
 import { InformacoesChatbotPendentes } from "./agente/informacoes-chatbot-pendentes.js";
+import { resumoTransferenciaHabilitado } from "./agente/configuracao-resumo-transferencia.js";
 
 const fila = "conversa-agente-texto";
 const filaAvaliacao = "conversa-avaliacao-finalizada";
@@ -75,6 +76,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
   const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);
   const cardChatbot = perfil.cardChatbot ? {
+    habilitado:async () => resumoTransferenciaHabilitado(await prompts.listarPrompts()),
     crm:new CardChatbotCrm((env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/,""),
       textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO),new HttpJson(1500,fetch,causaInformacoesChatbot)),
     pendentes:new InformacoesChatbotPendentes(pool),

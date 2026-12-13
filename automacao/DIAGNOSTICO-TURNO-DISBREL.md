@@ -67,6 +67,12 @@ fim da repeticao nos retornos do modelo.
 
 ## Card interno depois da transferencia
 
+No painel da Disbrel, em **Prompts da IA**, o toggle **Enviar resumo na
+transferencia** nasce desligado e vale sem deploy. A configuracao e
+`conversa.transferencia.resumo.habilitado` e so o administrador pode
+altera-la. Desligado, a ferramenta nao pede os campos do resumo e a
+Automacao nao chama o endpoint do card, inclusive em uma lista ja enviada.
+
 Na Disbrel, as duas ferramentas de transferencia podem devolver
 `informacoes.solicitacao` e `informacoes.cpfInformado`. O prompt editavel
 continua decidindo quais perguntas fazer e quando transferir. O TypeScript

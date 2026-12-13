@@ -11,6 +11,7 @@ import { normalizarFala, type CaminhoModelo, type DiagnosticoTurno } from '../di
 import type { Atendente } from './opcoes-transferencia.js';
 import type { SetorTriagem } from '../crm/equipe.js';
 import { ferramentaComInformacoes, separarInformacoes } from './informacoes-chatbot.js';
+import { resumoTransferenciaHabilitado } from './configuracao-resumo-transferencia.js';
 
 interface RoteamentoSetor {
   listar(): Promise<readonly SetorTriagem[]>;
@@ -43,12 +44,13 @@ export class ModeloDeAtendimento {
     const parametros = await repositorio.listarPrompts();
     const prompts = lerPrompts(parametros);
     prompts.global = [prompts.global, instrucoesPerfil(parametros),instrucaoTurno].filter(Boolean).join('\n');
-    return this.responder({...modelos,...prompts}, mensagem, historico, contexto, transferir, registrar, diagnostico);
+    return this.responder({...modelos,...prompts}, mensagem, historico, contexto, transferir, registrar, diagnostico,
+      this.cardChatbot && resumoTransferenciaHabilitado(parametros));
   }
 
   private async completar(etapa:CaminhoModelo, model:string, sistema:string, entrada:Fala, historico:Fala[],
     dados:string | undefined, diagnostico?: DiagnosticoTurno, transferir?: SolicitarTransferencia, equipe:readonly Atendente[] = [],
-    setor?: { opcoes: readonly SetorTriagem[]; transferir: RoteamentoSetor['transferir'] }) {
+    setor?: { opcoes: readonly SetorTriagem[]; transferir: RoteamentoSetor['transferir'] }, resumoAtivo = false) {
     if (!model.trim() || !sistema.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     // Luna aceita function calling no Chat Completions apenas sem reasoning.
     const funcao = ferramentaTransferencia.function;
@@ -57,7 +59,7 @@ export class ModeloDeAtendimento {
       parameters:{...funcao.parameters,properties:{atendenteId:{...funcao.parameters.properties.atendenteId,
         enum:[null,...ids]}}}}} : ferramentaTransferencia;
     const ferramentasDeTransferencia = transferir ? (setor ? [ferramenta, ferramentaTransferenciaSetor] : [ferramenta]) : [];
-    const ferramentasBase = this.cardChatbot ? ferramentasDeTransferencia.map(ferramentaComInformacoes) : ferramentasDeTransferencia;
+    const ferramentasBase = resumoAtivo ? ferramentasDeTransferencia.map(ferramentaComInformacoes) : ferramentasDeTransferencia;
     const ferramentas = transferir ? {tools:ferramentasBase,parallel_tool_calls:false} : {};
     const raciocinio = transferir && model === 'gpt-6-luna' ? {reasoning_effort:"none" as const} : {};
     const contextoCrmEm = dados === undefined ? undefined : this.contextoCrmNoPrompt ? 'system' : 'user';
@@ -103,7 +105,7 @@ export class ModeloDeAtendimento {
       const chamada = objeto(chamadas[0]);
       const funcao = objeto(chamada.function);
       if (chamada.type !== 'function') throw new Error('FERRAMENTA_NAO_PERMITIDA');
-      const {argumentos,conteudo} = separarInformacoes(funcao.arguments,this.cardChatbot,
+      const {argumentos,conteudo} = separarInformacoes(funcao.arguments,resumoAtivo,
         [...historico,entrada].filter(f => f.role === 'user').map(f => f.content));
       if (setor && funcao.name === ferramentaTransferenciaSetor.function.name) {
         const destino = setorDaFerramenta(argumentos, setor.opcoes);
@@ -122,7 +124,8 @@ export class ModeloDeAtendimento {
   }
 
   async responder(config: ConfiguracaoModelo, mensagem:string, historico:unknown[], contexto: DadosAtendimento,
-    transferir?: SolicitarTransferencia, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno): Promise<RespostaModelo> {
+    transferir?: SolicitarTransferencia, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno,
+    resumoAtivo = false): Promise<RespostaModelo> {
     const entrada: Fala = {role:'user',content:mensagem};
     if (!config.router.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     const intencao = lerIntencao(await this.completar('OPENAI_ROUTER',config.modeloRouter,
@@ -171,7 +174,7 @@ export class ModeloDeAtendimento {
     const resposta = await this.completar(institucional?'OPENAI_INSTITUCIONAL':'OPENAI_TRIAGEM',
       institucional?config.modeloInstitucional:config.modeloTriagem,
       config.global+'\n'+regras+politicaTransferencia+politicaNominal+politicaSetor+saudacao,entrada,falas,dados,
-      diagnostico,podeTransferir ? transferir : undefined,contexto.equipe,setor);
+      diagnostico,podeTransferir ? transferir : undefined,contexto.equipe,setor,resumoAtivo);
     return resposta === null ? {intencao,transferencia:true} : {intencao,texto:resposta};
   }
 }

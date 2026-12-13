@@ -30,7 +30,7 @@ import type { InformacoesChatbotPendentes } from "./informacoes-chatbot-pendente
 type DepsAgente = Parameters<typeof criarAtendimentoCrm>[2];
 interface Recursos {
   handoffCrm?: boolean;
-  cardChatbot?: { crm: Pick<CardChatbotCrm,"registrar">;
+  cardChatbot?: { habilitado(): Promise<boolean>; crm: Pick<CardChatbotCrm,"registrar">;
     pendentes: Pick<InformacoesChatbotPendentes,"guardar"|"retirar"|"limpar"> };
   http: TransporteJson;
   agente: DepsAgente;
@@ -144,7 +144,9 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       cardChatbot?.pendentes.limpar(atendimento).catch(() => registrar?.("CARD_CHATBOT_FALHA"));
     const guardarParaEscolha = async (opcoes: readonly {id: string}[]) => {
       if (!cardChatbot || !dadosChatbot) return;
-      try { await cardChatbot.pendentes.guardar(atendimento,opcoes,dadosChatbot); }
+      try {
+        if (await cardChatbot.habilitado()) await cardChatbot.pendentes.guardar(atendimento,opcoes,dadosChatbot);
+      }
       catch { registrar?.("CARD_CHATBOT_FALHA"); }
     };
     const enviar = async (telefone:string, texto:string, interativo?:ListaConversa | { botoes:PedidoMensagem["botoes"] },
@@ -428,12 +430,14 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           try {
             const opcao = entrada.tipo === "clique" && !entrada.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA)
               ? entrada.opcaoId : undefined;
-            const conteudo = dadosChatbot ?? (opcao
-              ? await cardChatbot.pendentes.retirar(atendimento,opcao) : undefined);
-            if (conteudo) {
-              const {resultado,http,tentativas} = await cardChatbot.crm.registrar(atendimento,chaveTransferenciaConfirmada,conteudo);
-              diagnostico?.registrar("CRM_INFORMACOES_CHATBOT",{http,tentativas});
-              registrar?.(resultado);
+            if ((dadosChatbot || opcao) && await cardChatbot.habilitado()) {
+              const conteudo = dadosChatbot ?? (opcao
+                ? await cardChatbot.pendentes.retirar(atendimento,opcao) : undefined);
+              if (conteudo) {
+                const {resultado,http,tentativas} = await cardChatbot.crm.registrar(atendimento,chaveTransferenciaConfirmada,conteudo);
+                diagnostico?.registrar("CRM_INFORMACOES_CHATBOT",{http,tentativas});
+                registrar?.(resultado);
+              }
             }
           } catch { registrar?.("CARD_CHATBOT_FALHA"); }
         }

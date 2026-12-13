@@ -9,6 +9,7 @@ import type { DecisaoConversa } from "../src/conversa/decisoes.js";
 import { DiagnosticoTurno } from "../src/conversa/diagnostico-turno.js";
 import { CardChatbotCrm, causaInformacoesChatbot } from "../src/conversa/crm/informacoes-chatbot.js";
 import { FalhaIntegracao, HttpJson, type TransporteJson } from "../src/followup/http.js";
+import { chaveResumoTransferencia } from "../src/conversa/agente/configuracao-resumo-transferencia.js";
 
 const cpf = "123.456.789-09";
 const resumo = "Solicita\u00e7\u00e3o: Suporte para freezer\nCPF informado: 12345678909";
@@ -59,7 +60,7 @@ test("conflitos e 4xx nao repetem o card, nem devolvem conteudo em diagnostico",
 });
 
 const modelos = {modeloRouter:"router",modeloTriagem:"triagem",modeloInstitucional:"faq"};
-function cenario(modo: "direto"|"fila200"|"fila202"|"recusado"|"lista", erroCard = false) {
+function cenario(modo: "direto"|"fila200"|"fila202"|"recusado"|"lista", erroCard = false, resumoAtivo: string | null = "true") {
   const chamadas:string[] = [];
   const decisoes:DecisaoConversa[] = [];
   const cards: {at:string; chave:string; conteudo:string}[] = [];
@@ -69,9 +70,9 @@ function cenario(modo: "direto"|"fila200"|"fila202"|"recusado"|"lista", erroCard
   const modelo = new ModeloDeAtendimento({async chamar(_url,_h,body) {
     const pedido = body as {model:string;tools?:{function:{parameters:{required:string[]}}}[]};
     if (pedido.model === "router") return {choices:[{finish_reason:"stop",message:{content:"TRIAGEM_OU_TRANSFERENCIA"}}]};
-    assert.ok(pedido.tools?.[0]?.function.parameters.required.includes("informacoes"));
+    assert.equal(pedido.tools?.[0]?.function.parameters.required.includes("informacoes"),resumoAtivo==="true");
     return {choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",
-      function:{name:"transferir_atendimento",arguments:argumentos}}]}}]};
+      function:{name:"transferir_atendimento",arguments:resumoAtivo==="true" ? argumentos : '{"atendenteId":null}'}}]}}]};
   }},"https://modelo.invalid","fixture",true,true);
   const http:TransporteJson = {async chamar(rota,headers,corpo,observar) {
     if (rota.includes("/mensagens-recebidas/atendimento?")) return {atendimentoId:"at",status:"EM_IA",ativo:true};
@@ -99,10 +100,12 @@ function cenario(modo: "direto"|"fila200"|"fila202"|"recusado"|"lista", erroCard
   const turno = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"fixture"},{
     handoffCrm:true,http,modelos,
     agente:{modelo,canal:{async enviar(){return "wa";}},
-      prompts:{async listarPrompts(){return Object.values(chavesPrompt).map(chave=>({chave,valor:"fixture"}));}}},
+      prompts:{async listarPrompts(){return [...Object.values(chavesPrompt).map(chave=>({chave,valor:"fixture"})),
+        ...(resumoAtivo === null ? [] : [{chave:chaveResumoTransferencia,valor:resumoAtivo}])];}}},
     listas:{async enviar(_telefone,lista){escolha=lista.opcoes[0]!.id; return "lista";}},
     memoria:{async historico(){return [];},async registrarTurno(){},async resetar(){}},
     cardChatbot:{
+      async habilitado(){return resumoAtivo==="true";},
       crm:{async registrar(at,chave,conteudo){
         chamadas.push("card");
         cards.push({at,chave,conteudo});
@@ -119,7 +122,8 @@ function cenario(modo: "direto"|"fila200"|"fila202"|"recusado"|"lista", erroCard
   const entrada:MensagemRecebida = {provedor:"z-api",instancia:"z",telefone:"5511999990001",
     mensagemId:"m",mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:"Meu freezer nao liga. CPF "+cpf}};
   const registrar = (d:DecisaoConversa) => {decisoes.push(d);};
-  return {chamadas,cards,decisoes,diagnostico,rodar:() => turno("execucao",entrada,registrar,undefined,diagnostico),
+  return {chamadas,cards,decisoes,diagnostico,desligarResumo:() => {resumoAtivo="false";},
+    rodar:() => turno("execucao",entrada,registrar,undefined,diagnostico),
     clicar:() => turno("clique",{...entrada,mensagemId:"c",conteudo:{tipo:"clique",origem:"lista",opcaoId:escolha,rotulo:"Teste"}},registrar)};
 }
 
@@ -149,4 +153,21 @@ test("falha definitiva no card nao modifica o resultado da transferencia", async
   const t = cenario("direto",true);
   assert.equal(await t.rodar(),"TRANSFERIDO_NO_CRM");
   assert.ok(t.decisoes.includes("CARD_CHATBOT_FALHA"));
+});
+
+test("resumo desligado ou ausente transfere sem pedir argumentos de resumo nem fazer o POST", async () => {
+  for (const estado of ["false",null,"invalido"]) {
+    const t = cenario("direto",false,estado);
+    assert.equal(await t.rodar(),"TRANSFERIDO_NO_CRM");
+    assert.deepEqual(t.chamadas,["conversa:execucao:transferencia"]);
+    assert.deepEqual(t.cards,[]);
+  }
+});
+
+test("desligar resumo antes do clique evita o POST mesmo com uma pendencia salva", async () => {
+  const t = cenario("lista");
+  assert.equal(await t.rodar(),"LISTA_ATENDENTES_ENVIADA");
+  t.desligarResumo();
+  assert.equal(await t.clicar(),"TRANSFERIDO_NO_CRM");
+  assert.deepEqual(t.chamadas,["conversa:clique:transferencia"]);
 });

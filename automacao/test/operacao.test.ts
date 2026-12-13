@@ -15,6 +15,7 @@ import { aplicarMigracoes } from "../src/operacao/migracoes.js";
 import { autorizarTokenConsulta, emitirTokenConsulta } from "../src/operacao/token-consulta.js";
 import type { Pool } from "pg";
 import type { RepositorioExecucoes } from "../src/operacao/contratos.js";
+import { chaveResumoTransferencia } from "../src/conversa/agente/configuracao-resumo-transferencia.js";
 
 const usuario = { id: "gestor-teste", nome: "Gestor", papel: "GESTOR" };
 const permissoes = () => ({
@@ -33,6 +34,59 @@ const identidade: ProvedorIdentidade = {
     return usuario;
   },
 };
+
+test("resumo na transferencia nasce desligado, apenas admin muda e a preferencia e da Disbrel", async t => {
+  for (const tenant of ["disbrel","femina"]) {
+    const opcoes = new Map<string,string>();
+    const logado = (papel: string) => ({id:"fixture",nome:"Teste",papel});
+    const a = criarAplicacao(carregarConfiguracao({}),{repositorio:repositorio()},{
+      tenant,cookieSeguro:true,
+      identidade:{
+        async autenticar(email){
+          return {token:"fixture",validadeSegundos:120,usuario:logado(email.startsWith("admin")?"ADMINISTRADOR":"GESTOR")};
+        },
+        async validar(){return logado("ADMINISTRADOR");},
+      },
+      prompts:{
+        async listarPrompts(){return [...opcoes].map(([chave,valor])=>({chave,valor}));},
+        async salvarPrompt(chave,valor,id){
+          assert.equal(id,"fixture");
+          opcoes.set(chave,valor);
+        },
+      },
+    });
+    t.after(()=>a.close());
+    const login = async (conta: string) => {
+      const r = await a.inject({method:"POST",url:"/painel/api/sessao",payload:{email:conta+"@example.test",senha:"fixture"}});
+      assert.equal(r.statusCode,200);
+      return {cookie:String(r.headers["set-cookie"]).split(";")[0]!};
+    };
+    const admin = await login("admin");
+    const gestor = await login("gestor");
+    const url = "/painel/api/prompts";
+    const escrever = (valor: string, headers=admin) =>
+      a.inject({method:"PUT",url:url+"/"+chaveResumoTransferencia,headers,payload:{valor}});
+    const ler = async () => {
+      const r = await a.inject({url,headers:admin});
+      assert.equal(r.statusCode,200);
+      return (r.json() as {chave:string;valor:string}[]).find(p=>p.chave===chaveResumoTransferencia)?.valor;
+    };
+    if (tenant !== "disbrel") {
+      assert.equal(await ler(),undefined);
+      assert.equal((await escrever("true")).statusCode,404);
+      assert.equal(opcoes.size,0);
+      continue;
+    }
+    assert.equal(await ler(),"false");
+    assert.equal((await escrever("true",gestor)).statusCode,403);
+    assert.equal((await escrever("ligado")).statusCode,400);
+    assert.equal(opcoes.size,0);
+    assert.equal((await escrever("true")).statusCode,204);
+    assert.equal(await ler(),"true");
+    assert.equal((await escrever("false")).statusCode,204);
+    assert.equal(await ler(),"false");
+  }
+});
 
 test("migracoes registram checksum, nao reaplicam e recusam historico alterado", async () => {
   const checksums = new Map<number, string>();

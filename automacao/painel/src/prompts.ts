@@ -1,6 +1,7 @@
 import { Save } from "lucide";
 import { camposPerfil } from "../../src/conversa/agente/perfil";
 import { chavesPrompt } from "../../src/conversa/agente/prompts";
+import { chaveResumoTransferencia } from "../../src/conversa/agente/configuracao-resumo-transferencia";
 import { api } from "./api";
 import { aoCarregar, comando, elemento, falhaDeGravacao, mensagem, rotular } from "./controles";
 import { t } from "./textos";
@@ -12,16 +13,51 @@ const grupos = [
     [chave, campo.rotulo] as const) },
 ];
 
+function resumirTransferencia(valor: string, podeEditar: boolean) {
+  const ajuste = elemento("div", "prompt-setting");
+  const campo = elemento("input", "prompt-switch");
+  campo.type = "checkbox";
+  campo.setAttribute("role", "switch");
+  campo.checked = valor === "true";
+  campo.disabled = !podeEditar;
+  const rotulo = elemento("label", "prompt-setting-label");
+  rotulo.append(elemento("span", "", t.prompts.resumoTransferencia), campo);
+  const aviso = elemento("p", "prompt-setting-status muted");
+  aviso.setAttribute("role", "status");
+  if (!podeEditar) mensagem(aviso,t.configuracao.somenteLeitura);
+  ajuste.append(rotulo, aviso);
+  campo.onchange = async () => {
+    const nova = campo.checked;
+    campo.disabled = true;
+    mensagem(aviso,t.configuracao.salvando);
+    try {
+      await api.salvarPrompt(chaveResumoTransferencia,String(nova));
+      mensagem(aviso,t.prompts.salvo);
+    } catch (erro) {
+      campo.checked = !nova;
+      mensagem(aviso,falhaDeGravacao(erro),true);
+    } finally {
+      campo.disabled = false;
+    }
+  };
+  return ajuste;
+}
+
 export function editorPrompts(podeEditar: boolean): HTMLElement {
   const secao = elemento("section", "config-page");
   const titulo = elemento("h1", "", t.prompts.titulo);
+  const cabecalho = elemento("header", "prompt-heading");
   const conteudo = elemento("div");
-  secao.append(titulo, conteudo);
+  cabecalho.append(titulo);
+  secao.append(cabecalho, conteudo);
   aoCarregar(conteudo, async () => {
     const salvos = new Map((await api.prompts()).map(item => [item.chave, item.valor]));
+    const resumo = salvos.get(chaveResumoTransferencia);
+    if (resumo !== undefined) cabecalho.replaceChildren(titulo,resumirTransferencia(resumo,podeEditar));
     const rascunhos = new Map<string, string>();
     const workspace = elemento("div", "prompt-layout");
-    const navegacao = elemento("div", "prompt-nav");
+    const navegacao = elemento("nav", "prompt-nav");
+    navegacao.setAttribute("aria-label", t.prompts.titulo);
     const seletor = elemento("select");
     const seletorMobile = rotular(t.prompts.selecionarCampo, seletor);
     seletorMobile.classList.add("prompt-mobile-choice");
@@ -64,7 +100,9 @@ export function editorPrompts(podeEditar: boolean): HTMLElement {
       if (podeEditar) rodape.append(gravar);
       const label = rotular(rotulo, campo);
       label.firstElementChild?.classList.add("sr-only");
-      form.append(titulo, tecnico, label, rodape);
+      const identificacao = elemento("header", "prompt-editor-header");
+      identificacao.append(titulo, tecnico);
+      form.append(identificacao, label, rodape);
       editor.replaceChildren(form);
       let ocupada = false;
       const mudar = (aviso?: string, erro = false) => {
