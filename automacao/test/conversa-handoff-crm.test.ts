@@ -37,7 +37,7 @@ test("triagem usa o prompt e nome salvos sem acrescentar regras de coleta", asyn
   assert.ok("tools" in pedidos[1]!);
 });
 
-function turnoDeTeste(opcao: "conflito"|"fila"|"replay"|"outro409") {
+function turnoDeTeste(opcao: "fila"|"replay"|"outro409") {
   const chamadas:string[] = [];
   const envios:string[] = [];
   const modelo = simularModelo("ferramenta").modelo;
@@ -46,9 +46,6 @@ function turnoDeTeste(opcao: "conflito"|"fila"|"replay"|"outro409") {
     if (url.endsWith("/automation-config")) return {parametros:[
       {chave:"transferencia.por_lista",valor:"false"},
       {chave:"ia.distribuicao.fila_aguardando_humano",valor:"true"},
-      ...(opcao==="conflito" ? [
-        {chave:"ia.distribuicao.por_setor",valor:"true"},{chave:"ia.distribuicao.atendente_vinculado",valor:"true"},
-      ] : []),
     ]};
     if (url.endsWith("/faq/ativas") || url.endsWith("/mensagens-sistema") || url.endsWith("/atendentes/disponiveis")) return [];
     if (url.endsWith("/transferir-proximo-humano")) {
@@ -75,13 +72,6 @@ function turnoDeTeste(opcao: "conflito"|"fila"|"replay"|"outro409") {
     mensagemId:"m1",mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:"Quero falar com um atendente"} };
   return {turno:()=>turno("execucao",m),chamadas,envios};
 }
-
-test("conflito de setor avisa sem atribuir ou enfileirar", async () => {
-  const t = turnoDeTeste("conflito");
-  assert.equal(await t.turno(),"TRANSFERENCIA_FALHA_COM_AVISO");
-  assert.deepEqual(t.chamadas,[]);
-  assert.equal(t.envios.length,1);
-});
 
 test("apenas 409 sem online pede fila, e somente primeira entrada avisa", async () => {
   const f = turnoDeTeste("fila");

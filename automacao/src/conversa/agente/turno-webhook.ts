@@ -10,7 +10,7 @@ import { TransferenciaCrm } from "../crm/atendimento.js";
 import { DistribuicaoCrm } from "../crm/distribuicao.js";
 import type { CanalLista, ListaConversa } from "../envio-lista.js";
 import { opcoesTransferencia, prefixoOpcaoSetor, type Atendente } from "./opcoes-transferencia.js";
-import { exigirRodizioRestritoAoSetor, opcoesTriagemSetor, triagemPorSetorHabilitada } from "./triagem-setor.js";
+import { opcoesTriagemSetor, triagemPorSetorHabilitada } from "./triagem-setor.js";
 import type { EquipeCrm } from "../crm/equipe.js";
 import type { PedidoMensagem } from "../../followup/contratos.js";
 import { decidirExpediente } from "./expediente-transferencia.js";
@@ -226,7 +226,6 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       registrar?.("TRANSFERENCIA_FALHA_COM_AVISO");
       return "TRANSFERENCIA_FALHA_COM_AVISO";
     };
-    const conflitoSetor = (e:unknown) => e instanceof Error && e.message==="TRIAGEM_SETOR_CONFLITO_ATENDENTE_VINCULADO";
     const lerPoliticaFora = (config: NonNullable<typeof parametros>) => {
       try { return lerDistribuicaoForaExpediente(config); }
       catch (erro) {
@@ -244,12 +243,6 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       return aviso ? "SEM_ATENDENTE_COM_AVISO" : "SEM_ATENDENTE_SEM_AVISO_CONFIGURADO";
     };
     const escolherSetor = async () => {
-      try { exigirRodizioRestritoAoSetor(parametros ?? []); }
-      catch (e) {
-        if (!recursos.handoffCrm || !conflitoSetor(e)) throw e;
-        registrar?.("TRIAGEM_SETOR_CONFLITO_ATENDENTE_VINCULADO");
-        return avisoFalha();
-      }
       if (!recursos.catalogoEquipe) throw new Error("CRM_SETORES_CREDENCIAL_AUSENTE");
       const menu = opcoesSetor.montar(await recursos.catalogoEquipe.listarSetores());
       if (!menu) return indisponivel();
@@ -329,22 +322,16 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           return;
         }
         try {
-          if (setorId) exigirRodizioRestritoAoSetor(parametros ?? await distribuicao.listarParametros());
           await garantirLote();
           const chaveTransferencia = chave + ":transferencia";
           const confirmado = await transferencias.transferir(atendimento, destino, chaveTransferencia,setorId,
             recursos.handoffCrm);
-          // Em rodizio, o CRM decide. Nunca use o nome sugerido pelo modelo.
+          // O CRM prioriza o vinculado elegivel, depois aplica o setor ao rodizio.
           transferidoPara = { nome: confirmado.nome ?? nomeConfirmado ??
             equipe.find(a => a.usuarioId === confirmado.id)?.nome ?? "" };
           chaveTransferenciaConfirmada = chaveTransferencia;
           registrar?.("TRANSFERENCIA_CONFIRMADA_NO_CRM");
         } catch (e) {
-          if (recursos.handoffCrm && conflitoSetor(e)) {
-            registrar?.("TRIAGEM_SETOR_CONFLITO_ATENDENTE_VINCULADO");
-            resultadoTransferencia = await avisoFalha();
-            return;
-          }
           if (filaAtiva && destino===null && e instanceof FalhaIntegracao && e.status===409 &&
               e.codigo==="HTTP_409_SEM_ATENDENTE_ONLINE") {
             let fila;
@@ -478,12 +465,6 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       if (!setor) return "TRIAGEM_SETOR_OPCAO_INVALIDA_OU_EXPIRADA";
       const config = await distribuicao.listarParametros();
       if (!triagemPorSetorHabilitada(config)) return "TRIAGEM_SETOR_DESLIGADA";
-      try { exigirRodizioRestritoAoSetor(config); }
-      catch (e) {
-        if (!recursos.handoffCrm || !conflitoSetor(e)) throw e;
-        registrar?.("TRIAGEM_SETOR_CONFLITO_ATENDENTE_VINCULADO");
-        return avisoFalha();
-      }
       if (!recursos.catalogoEquipe) throw new Error("CRM_SETORES_CREDENCIAL_AUSENTE");
       if (!(await recursos.catalogoEquipe.listarSetores()).some(s => s.id===setor)) return "TRIAGEM_SETOR_INDISPONIVEL";
       const horario = usarExpediente(config,await executor.listarFaq());
@@ -533,12 +514,6 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       roteamentoSetor: {
         listar: async () => {
           if (!politicaFora) return [];
-          try { exigirRodizioRestritoAoSetor(parametros ?? []); }
-          catch (erro) {
-            if (!(erro instanceof Error) || erro.message!=="TRIAGEM_SETOR_CONFLITO_ATENDENTE_VINCULADO") throw erro;
-            registrar?.("TRIAGEM_SETOR_CONFLITO_ATENDENTE_VINCULADO");
-            return [];
-          }
           const setores = await recursos.catalogoEquipe?.listarSetores().catch(() => undefined);
           if (setores) return setores;
           registrar?.("TRANSFERENCIA_FORA_EXPEDIENTE_CATALOGO_INDISPONIVEL");

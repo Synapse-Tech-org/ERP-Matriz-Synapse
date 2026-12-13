@@ -76,8 +76,9 @@ fim da repeticao nos retornos do modelo.
   habilitada no CRM, aciona `aguardar-atendente` com o mesmo setor. O aviso
   sai uma vez conforme o contrato e nao confirma transferencia enquanto o
   atendimento estiver aguardando. Substituto de ferias so e aceito quando
-  confirmado pelo CRM. Como o CRM ainda pode priorizar alguem de outro setor,
-  a guarda de conflito permanece, mas a Automacao avisa o cliente.
+  confirmado pelo CRM. Com o vinculo ligado, o CRM pode priorizar um vinculado
+  elegivel de outro setor. O setor enviado limita o rodizio quando nao ha
+  vinculado elegivel; a Automacao nao bloqueia a combinacao.
 - Midia Z-API na Disbrel nao exige `AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI`.
   O download usa HTTPS, confirma IPs publicos e conecta no IP validado,
   sem seguir redirecionamentos, sem passar tokens do canal e com limites

@@ -33,7 +33,7 @@ test("vinculo usa o ID exato registrado por cada tradutor do CRM", () => {
 function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["buffer"],
   expediente?:{falharLembrete?:boolean; nominal?:"unico"|"ambiguo"|"id_inventado"; distribuiFora?:boolean;
     recusado?:boolean|"setor"; semEquipe?:boolean; catalogoSetores?:"ausente"|"falha";
-    escolhaSetor?:"valida"|"inventada"; configFora?:string}) {
+    escolhaSetor?:"valida"|"inventada"; configFora?:string; vinculado?:boolean}) {
   const passos: string[] = [];
   const registros: unknown[] = [];
   const semEquipe = opcao.startsWith("transferir sem equipe") || Boolean(expediente && (!expediente.distribuiFora || expediente.semEquipe));
@@ -66,6 +66,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     if (url.endsWith("/atendentes/disponiveis")) return semEquipe ? [] : [{usuarioId:atendente,nome:"Ana"}];
     if (url.endsWith("/automation-config")) return {parametros:[
       {chave:"transferencia.por_lista",valor:String(!rodizio)},
+      ...(expediente?.vinculado ? [{chave:"ia.distribuicao.atendente_vinculado",valor:"true"}] : []),
       ...(expediente?.distribuiFora || expediente?.configFora ? [{chave:"ia.distribuicao.fora_expediente",
         valor:expediente.configFora ?? '{"ativa":true}'}] : []),
       ...(expediente ? [{chave:"alerta.horario_cliente.inicio",valor:"08:00"},
@@ -379,9 +380,9 @@ test("fora do expediente o modelo escolhe pelo nome em texto livre sem regex; am
   assert.ok(falha.passos.includes("registro"),"confirma a transferencia apesar da falha de lembrete");
 });
 
-test("fora do expediente, a IA recebe o catalogo e a transferencia nao exige IDs nem termos configurados", async () => {
+test("fora do expediente, a IA recebe o catalogo e encaminha por setor com o vinculo ligado", async () => {
   const m:MensagemRecebida = {...mensagem!,conteudo:{tipo:"texto",texto:"Queria conversar com alguem sobre o valor antes de fechar"}};
-  const s = simular("transferir fora",undefined,{distribuiFora:true,escolhaSetor:"valida"});
+  const s = simular("transferir fora",undefined,{distribuiFora:true,escolhaSetor:"valida",vinculado:true});
   const etapas:string[] = [];
   assert.equal(await s.processar("job",m,e=>etapas.push(e)),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
   assert.ok(etapas.includes("TRANSFERENCIA_FORA_EXPEDIENTE_POR_SETOR"));
