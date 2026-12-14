@@ -1358,30 +1358,6 @@ export const CAPITULOS: Capitulo[] = [
           },
         ],
       },
-      {
-        codigo: "FS-08.07",
-        titulo: "Essas mensagens automáticas podem sair a qualquer hora?",
-        explicacao: "Vale para reativação e datas especiais.",
-        obrigatoria: true,
-        foco: "chat",
-        delegavel: true,
-        campos: [
-          {
-            tipo: "opcoes",
-            id: "FS-08.07",
-            opcoes: [
-              {
-                valor: "horario",
-                titulo: "Só no horário de atendimento",
-                descricao: "Ninguém recebe mensagem de vocês às 23h. Usamos o horário que você definiu.",
-                icone: "RiSunLine",
-                recomendado: true,
-              },
-              { valor: "qualquer", titulo: "A qualquer hora", descricao: "As mensagens saem assim que chegar a hora certa.", icone: "RiTimeLine" },
-            ],
-          },
-        ],
-      },
     ],
   },
 
@@ -1408,7 +1384,7 @@ export const CAPITULOS: Capitulo[] = [
             opcoes: [
               {
                 valor: "padrao",
-                titulo: "Padrão Synapse (azul)",
+                titulo: "Padrão Synapse",
                 descricao: "Limpo, testado e confortável para usar o dia todo.",
                 icone: "RiDropLine",
                 recomendado: true,
