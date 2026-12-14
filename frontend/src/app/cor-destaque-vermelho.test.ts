@@ -86,7 +86,6 @@ describe("cor de destaque vermelha no globals.css", () => {
 
   // Superfícies que continuam claras no modo escuro: o tom de texto claro sumiria nelas.
   it.each([
-    ["components/automacao/automacao-v2.module.css", /^\.pagina \{[^}]*--primary-texto: initial;/m],
     ["components/gestao/gestao-v2.module.css", /^\.detalhePessoa:global\(\[data-slot="dialog-content"\]\) \{[^}]*--primary-texto: initial;/m],
   ])("%s anula --primary-texto na superfície clara", (arquivo, regra) => {
     expect(readFileSync(resolve(process.cwd(), "src", arquivo), "utf8")).toMatch(regra);

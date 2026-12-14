@@ -13,84 +13,83 @@ import { useTextos } from "@/lib/config/textos-provider";
 import estilos from "./automacao-v2.module.css";
 
 const GRUPOS = [
-  { rotulo: "Assistente de IA", abas: ["geral", "conhecimento", "distribuicao"] },
-  { rotulo: "Mensagens automáticas", abas: ["sistema", "followUp", "fidelizacao"] },
+  { id: "grupoAssistente", abas: ["geral", "personalidade", "conhecimento", "distribuicao"] },
+  { id: "grupoMensagens", abas: ["sistema", "followUp", "fidelizacao", "finalizacao"] },
 ] as const;
 
-const ABAS = {
-  geral: { rotulo: "Parâmetros", titulo: "Parâmetros da IA", descricao: "Recursos de IA e ajustes técnicos do assistente.", icone: "sparkling-2-line" },
-  conhecimento: { rotulo: "Base de conhecimento", titulo: "Base de conhecimento", descricao: "Informações que o assistente consulta para responder.", icone: "table-line" },
-  distribuicao: { rotulo: "Distribuição", titulo: "Distribuição", descricao: "Para quem a IA transfere as conversas.", icone: "user-shared-line" },
-  sistema: { rotulo: "Mensagens do sistema", titulo: "Mensagens do sistema", descricao: "Mensagens automáticas configuradas nesta instância.", icone: "chat-settings-line" },
-  followUp: { rotulo: "Follow-up", titulo: "Follow-up", descricao: "Mensagens automáticas quando o lead para de responder durante uma negociação.", icone: "repeat-line" },
-  fidelizacao: { rotulo: "Fidelização", titulo: "Fidelização", descricao: "Mensagens para reativar clientes sem contato e celebrar datas especiais.", icone: "heart-3-line" },
-  observacoesConsultas: { icone: "calendar-line" },
-  confirmacoesConsultas: { icone: "calendar-line" },
+const ICONES = {
+  geral: "sparkling-2-line",
+  personalidade: "sparkling-2-line",
+  conhecimento: "table-line",
+  distribuicao: "user-shared-line",
+  sistema: "chat-settings-line",
+  followUp: "repeat-line",
+  fidelizacao: "heart-3-line",
+  finalizacao: "chat-settings-line",
+  avancado: "chat-settings-line",
+  observacoesConsultas: "calendar-line",
+  confirmacoesConsultas: "calendar-line",
 } as const;
 
-/** "Mensagens do sistema" ainda não tem efeito: fica no menu, desabilitada e com o selo "Em breve". */
-export type AbaAutomacaoV2 = Exclude<keyof typeof ABAS, "sistema">;
+export type AbaAutomacaoV2 = keyof typeof ICONES;
 
-export function MolduraAutomacaoV2({ aba, clinica = false, onSelecionar, resumo, children }: {
+export function MolduraAutomacaoV2({ aba, clinica = false, administrador = false, onSelecionar, resumo, children }: {
   aba: AbaAutomacaoV2;
   clinica?: boolean;
+  /** Só administrador vê a aba Avançado. */
+  administrador?: boolean;
   onSelecionar: (aba: AbaAutomacaoV2) => void;
   resumo: ReactNode;
   children: ReactNode;
 }) {
   const textos = useTextos();
+  const t = textos.automacao;
+  const v2 = t.v2;
   const capacidades = useCapacidades();
-  const pagina = aba === "observacoesConsultas" || aba === "confirmacoesConsultas"
-    ? textos.automacao[aba] ?? ABAS.geral : ABAS[aba];
+  const abaClinica = aba === "observacoesConsultas" || aba === "confirmacoesConsultas";
+  const rotuloClinico = abaClinica ? t[aba] : undefined;
+  const pagina = abaClinica
+    ? rotuloClinico ?? { rotulo: v2.menu.geral, ...v2.paginas.geral }
+    : { rotulo: v2.menu[aba], ...v2.paginas[aba] };
   const grupoAtual = GRUPOS.find(({ abas }) => abas.some((item) => item === aba));
+
+  const botao = (item: Exclude<AbaAutomacaoV2, "observacoesConsultas" | "confirmacoesConsultas">) => (
+    <button key={item} type="button" aria-current={aba === item ? "page" : undefined} onClick={() => onSelecionar(item)}>
+      <IconeFrontendV2 nome={ICONES[item]} />
+      {v2.menu[item]}
+      {item === "personalidade" && t.emBreve && <SeloEmBreve texto={t.emBreve.selo} className="ml-auto" />}
+    </button>
+  );
 
   return (
     <section data-layout="v2" className={lista.pagina + " " + estilos.pagina}>
       <CabecalhoListaV2 titulo={pagina.rotulo} grupo={textos.menu.grupoGestao}
-        trilha={[textos.automacao.titulo, grupoAtual?.rotulo ?? ""]} busca={textos.gestao.v2.buscaGlobal} />
+        trilha={grupoAtual ? [t.titulo, v2.menu[grupoAtual.id]] : [t.titulo]} busca={textos.gestao.v2.buscaGlobal} />
       <div className={estilos.grade}>
         <aside className={estilos.lateral}>
-          <p className={estilos.titulo}>{textos.automacao.titulo}</p>
+          <p className={estilos.titulo}>{t.titulo}</p>
           {resumo}
-          <nav aria-label={textos.automacao.titulo} className={estilos.menu}>
-            {GRUPOS.map(({ rotulo, abas }) => (
-              <div key={rotulo} className={estilos.grupo}>
-                <p>{rotulo}</p>
-                {abas.map((item) => item === "sistema" ? (
-                  <button key={item} type="button" disabled data-em-breve>
-                    <IconeFrontendV2 nome={ABAS[item].icone} />
-                    {ABAS[item].rotulo}
-                    {textos.automacao.emBreve && <SeloEmBreve texto={textos.automacao.emBreve.selo} className="ml-auto" />}
-                  </button>
-                ) : (
-                  <button key={item} type="button" aria-current={aba === item ? "page" : undefined}
-                    onClick={() => onSelecionar(item)}>
-                    <IconeFrontendV2 nome={ABAS[item].icone} />
-                    {ABAS[item].rotulo}
-                  </button>
-                ))}
-                {rotulo === GRUPOS[0].rotulo && textos.automacao.emBreve && (
-                  <button type="button" disabled data-em-breve>
-                    <IconeFrontendV2 nome="sparkling-2-line" />
-                    {textos.automacao.emBreve.personalidade}
-                    <SeloEmBreve texto={textos.automacao.emBreve.selo} className="ml-auto" />
-                  </button>
-                )}
+          <nav aria-label={t.titulo} className={estilos.menu}>
+            {GRUPOS.map(({ id, abas }) => (
+              <div key={id} className={estilos.grupo} role="group" aria-label={v2.menu[id]}>
+                <p>{v2.menu[id]}</p>
+                {abas.map(botao)}
               </div>
             ))}
             {clinica && (
               <div className={estilos.grupo}>
                 {(["confirmacoesConsultas", "observacoesConsultas"] as const).map((item) => {
-                  const rotulo = textos.automacao[item]?.rotulo;
+                  const rotulo = t[item]?.rotulo;
                   return rotulo && (
                     <button key={item} type="button" aria-current={aba === item ? "page" : undefined}
                       onClick={() => onSelecionar(item)}>
-                      <IconeFrontendV2 nome={ABAS[item].icone} />{rotulo}
+                      <IconeFrontendV2 nome={ICONES[item]} />{rotulo}
                     </button>
                   );
                 })}
               </div>
             )}
+            {administrador && <div className={`${estilos.grupo} ${estilos.grupoAvancado}`}>{botao("avancado")}</div>}
           </nav>
         </aside>
         <div className={estilos.conteudo}>
@@ -100,7 +99,7 @@ export function MolduraAutomacaoV2({ aba, clinica = false, onSelecionar, resumo,
               <p>{pagina.descricao}</p>
             </div>
             {aba === "distribuicao" && capacidades.pode("equipe.ver") && (
-              <Link href="/gestao">Ver equipe <IconeFrontendV2 nome="arrow-right-up-line" /></Link>
+              <Link href="/gestao">{v2.distribuicao.verEquipe} <IconeFrontendV2 nome="arrow-right-up-line" /></Link>
             )}
           </header>
           {children}
