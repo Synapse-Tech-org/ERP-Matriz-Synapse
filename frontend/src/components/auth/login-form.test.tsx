@@ -29,6 +29,7 @@ const TEXTOS = {
     campoEmail: "E-mail",
     campoSenha: "Senha",
     manterSessaoAtiva: "Manter sessão ativa neste dispositivo",
+    manterSessaoAtivaAjuda: "Você continua conectado ao fechar o navegador.",
     botaoEntrar: "Entrar no painel",
     entrando: "Entrando...",
     erroCredenciais: "E-mail ou senha inválidos.",
@@ -87,7 +88,7 @@ describe("LoginForm", () => {
     preencherCredenciais();
 
     const caixa = screen.getByLabelText("Manter sessão ativa neste dispositivo");
-    if (manterSessaoAtiva) fireEvent.click(caixa);
+    if (!manterSessaoAtiva) fireEvent.click(caixa);
     fireEvent.click(screen.getByRole("button", { name: "Entrar no painel" }));
 
     await waitFor(() => expect(navegar).toHaveBeenCalledWith("/"));
@@ -99,6 +100,49 @@ describe("LoginForm", () => {
     );
     expect(Object.values(window.localStorage)).not.toContain("access-token-sensível");
     expect(Object.values(window.sessionStorage)).not.toContain("access-token-sensível");
+  });
+
+  it("vem marcada na primeira visita e explica o que faz", () => {
+    renderizarFormulario();
+
+    const caixa = screen.getByLabelText("Manter sessão ativa neste dispositivo");
+    expect(caixa).toBeChecked();
+    expect(caixa).toHaveAccessibleDescription("Você continua conectado ao fechar o navegador.");
+  });
+
+  it("lembra a última escolha neste navegador", () => {
+    const { unmount } = renderizarFormulario();
+    fireEvent.click(screen.getByLabelText("Manter sessão ativa neste dispositivo"));
+    unmount();
+
+    renderizarFormulario();
+    expect(screen.getByLabelText("Manter sessão ativa neste dispositivo")).not.toBeChecked();
+  });
+
+  it("sem acesso ao armazenamento aparece marcada e ainda pode ser desmarcada", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => { throw new Error("bloqueado"); },
+      setItem: () => { throw new Error("bloqueado"); },
+    });
+    renderizarFormulario();
+
+    const caixa = screen.getByLabelText("Manter sessão ativa neste dispositivo");
+    expect(caixa).toBeChecked();
+    fireEvent.click(caixa);
+    expect(caixa).not.toBeChecked();
+  });
+
+  it("identifica os campos para o gerenciador de senhas e nunca os envia na URL", () => {
+    renderizarFormulario();
+
+    const email = screen.getByLabelText("E-mail");
+    expect(email).toHaveAttribute("type", "email");
+    expect(email).toHaveAttribute("name", "username");
+    expect(email).toHaveAttribute("autocomplete", "username");
+    const senha = screen.getByLabelText("Senha");
+    expect(senha).toHaveAttribute("name", "password");
+    expect(senha).toHaveAttribute("autocomplete", "current-password");
+    expect(email.closest("form")).toHaveAttribute("method", "post");
   });
 
   it("anuncia erro de credenciais e o associa aos campos", async () => {

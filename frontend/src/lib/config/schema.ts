@@ -277,6 +277,7 @@ export const TextosSchema = z.object({
     campoEmail: z.string(),
     campoSenha: z.string(),
     manterSessaoAtiva: z.string(),
+    manterSessaoAtivaAjuda: z.string().default("Você continua conectado ao fechar o navegador."),
     botaoEntrar: z.string(),
     entrando: z.string(),
     erroCredenciais: z.string(),
