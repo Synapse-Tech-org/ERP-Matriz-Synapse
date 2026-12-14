@@ -741,7 +741,7 @@ export const CAPITULOS: Capitulo[] = [
             tipo: "opcoes",
             id: "FS-05.12",
             opcoes: [
-              { valor: "na-hora", titulo: "Na hora", descricao: "Resposta instantânea.", icone: "RiFlashlightLine", demo: "ANIM-05G" },
+              { valor: "na-hora", titulo: "Na hora", descricao: "A resposta sai assim que a mensagem do cliente é processada, sem espera.", icone: "RiFlashlightLine", demo: "ANIM-05G" },
               {
                 valor: "pausa",
                 titulo: "Com uma pausa natural",
