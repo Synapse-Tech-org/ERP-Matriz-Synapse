@@ -634,32 +634,6 @@ export const CAPITULOS: Capitulo[] = [
         ],
       },
       {
-        codigo: "FS-05.05",
-        titulo: "Cumprimentar com bom dia, boa tarde ou boa noite?",
-        obrigatoria: true,
-        foco: "chat",
-        demo: "ANIM-05B",
-        campos: [
-          {
-            tipo: "interruptor",
-            id: "FS-05.05",
-            rotulo: "Cumprimentar conforme o horário",
-            ligado: "Ela abre com “Bom dia”, “Boa tarde” ou “Boa noite” conforme o horário.",
-            desligado: "Ela abre com “Olá”.",
-            padrao: true,
-          },
-          {
-            tipo: "texto",
-            id: "FS-05.05.texto",
-            rotulo: "Quer escrever a saudação exata?",
-            ajuda: "Opcional. Em branco, ela usa a saudação do tom que você escolheu.",
-            multilinha: true,
-            max: 300,
-            opcional: true,
-          },
-        ],
-      },
-      {
         codigo: "FS-05.06",
         titulo: "O que a assistente pode falar e o que ela não deve falar?",
         explicacao: "Arraste ou toque para mudar de lado. Já separamos do jeito mais comum.",
