@@ -418,15 +418,18 @@ export function MensagensSistema({ valor, definir, r }: PropsEspecial) {
 }
 
 /* ───────────────────────── Régua do follow-up (FS-08.01) */
+/** Intervalo máximo entre lembretes: 23 h (Lucas, 2026-12-14). */
+const LIMITE_INTERVALO = 23 * 60;
 const PRESETS: { nome: string; v: Regua; recomendado?: boolean }[] = [
-  { nome: "Leve", v: { primeira: 30, segunda: 1440, tentativas: 2 } },
+  { nome: "Leve", v: { primeira: 30, segunda: LIMITE_INTERVALO, tentativas: 2 } },
   { nome: "Recomendado", v: { primeira: 15, segunda: 120, tentativas: 3 }, recomendado: true },
   { nome: "Insistente", v: { primeira: 10, segunda: 60, tentativas: 4 } },
 ];
 const OPCOES_1 = [5, 10, 15, 30, 60];
-const OPCOES_2 = [30, 60, 120, 240, 1440];
+const OPCOES_2 = [30, 60, 120, 240, LIMITE_INTERVALO];
 export function ReguaFollowup({ valor, definir }: PropsEspecial) {
-  const v = valor as Regua;
+  const bruto = valor as Regua;
+  const v: Regua = { ...bruto, segunda: Math.min(bruto.segunda, LIMITE_INTERVALO) };
   const marcas = Array.from({ length: v.tentativas }, (_, i) => (i === 0 ? v.primeira : v.primeira + v.segunda * i));
   const total = marcas[marcas.length - 1] || 1;
   return (
