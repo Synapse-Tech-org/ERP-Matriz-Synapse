@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+/*
+ * Tokens do Formulário Synapse (ver formulario-synapse/01-conceito-e-experiencia.md, §7).
+ * Azul = CRM/Synapse. Roxo = a assistente de IA. Gradiente só na abertura, capas e "Enviado".
+ * O fundo é um off-white levemente quente para o formulário ficar acolhedor (ajuste permitido em §7).
+ */
+@theme {
+  --font-sans: var(--fonte-hanken), "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+
+  --color-azul: #1f74e0;
+  --color-azul-hover: #1862c4;
+  --color-azul-suave: #eaf2fd;
+  --color-azul-borda: #cfe1fa;
+  --color-azul-profundo: #0c2a43;
+  --color-roxo: #6e56f8;
+  --color-roxo-escuro: #5440d6;
+  --color-roxo-suave: #efebff;
+  --color-roxo-borda: #dcd4ff;
+  --color-fundo: #f7f5f1;
+  --color-fundo-2: #efece6;
+  --color-superficie: #ffffff;
+  --color-texto: #14213d;
+  --color-texto-suave: #5a6b7b;
+  --color-texto-fraco: #8a97a6;
+  --color-linha: #e8e4dc;
+  --color-linha-forte: #d9d3c8;
+  --color-sucesso: #17835a;
+  --color-sucesso-suave: #e4f4ec;
+  --color-atencao: #c98a12;
+  --color-atencao-suave: #fdf3dc;
+
+  --radius-cartao: 20px;
+  --ease-suave: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --shadow-cartao: 0 1px 2px rgb(20 33 61 / 0.04), 0 4px 16px -6px rgb(20 33 61 / 0.08);
+  --shadow-elevado: 0 2px 6px rgb(20 33 61 / 0.05), 0 24px 48px -20px rgb(20 33 61 / 0.22);
+  --shadow-foco-azul: 0 0 0 4px rgb(31 116 224 / 0.14);
+  --shadow-foco-roxo: 0 0 0 4px rgb(110 86 248 / 0.16);
+}
+
+:root {
+  color-scheme: light;
+  /* Acento do capítulo: azul no geral, roxo nos capítulos da assistente (05, 06, 08). */
+  --acento: var(--color-azul);
+  --acento-suave: var(--color-azul-suave);
+  --acento-borda: var(--color-azul-borda);
+  --gradiente-marca: linear-gradient(120deg, #1f74e0, #6e56f8);
+}
+
+[data-acento="roxo"] {
+  --acento: var(--color-roxo);
+  --acento-suave: var(--color-roxo-suave);
+  --acento-borda: var(--color-roxo-borda);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-fundo);
+  color: var(--color-texto);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+::selection {
+  background: rgb(110 86 248 / 0.18);
+}
+
+:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+/* Grão sutil no fundo: dá textura de papel, evita o "chapado" de template. */
+.grao::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.35;
+  background-image: radial-gradient(rgb(20 33 61 / 0.05) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(to bottom, black, transparent 70%);
+  z-index: 0;
+}
+
+.barra-rolagem-fina {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-linha-forte) transparent;
+}
+
+@keyframes pontinhos {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+.pontinho { animation: pontinhos 1.2s infinite var(--ease-suave); }
+.pontinho:nth-child(2) { animation-delay: 0.15s; }
+.pontinho:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes tremer {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
+}
+.tremer { animation: tremer 0.4s var(--ease-suave); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
