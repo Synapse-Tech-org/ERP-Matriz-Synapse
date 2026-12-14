@@ -667,23 +667,6 @@ export const CAPITULOS: Capitulo[] = [
         ],
       },
       {
-        codigo: "FS-05.08",
-        titulo: "Quer que a assistente preencha a ficha do cliente sozinha?",
-        obrigatoria: true,
-        foco: "ficha",
-        demo: "ANIM-05C",
-        campos: [
-          {
-            tipo: "interruptor",
-            id: "FS-05.08",
-            rotulo: "Preencher a ficha automaticamente",
-            ligado: "Ela anota nome, empresa, endereço e o que mais o cliente disser na conversa, sem ninguém digitar.",
-            desligado: "A equipe preenche a ficha à mão.",
-            padrao: true,
-          },
-        ],
-      },
-      {
         codigo: "FS-05.09",
         titulo: "Quer um resumo de cada atendimento?",
         obrigatoria: true,
