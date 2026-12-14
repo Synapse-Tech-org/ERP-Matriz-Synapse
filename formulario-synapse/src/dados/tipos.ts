@@ -30,6 +30,8 @@ export interface Opcao {
   recomendado?: boolean;
   /** Rótulo do selo de recomendado quando não é o padrão ("Recomendado para equipes até 4 pessoas"). */
   seloRecomendado?: string;
+  /** Continua sendo o padrão, mas sem mostrar o selo "Recomendado". */
+  semSelo?: boolean;
   demo?: DemoId;
 }
 

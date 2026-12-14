@@ -78,7 +78,7 @@ export function CampoOpcoes({ campo, valor, definir, r }: Props) {
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-[16.5px] font-semibold leading-snug">{texto(o.titulo, r)}</span>
-                    {(o.recomendado || (o.seloRecomendado && !o.recomendado)) && (
+                    {((o.recomendado && !o.semSelo) || (o.seloRecomendado && !o.recomendado)) && (
                       <span
                         className={cn(
                           "rounded-full px-2 py-0.5 text-[11.5px] font-semibold",

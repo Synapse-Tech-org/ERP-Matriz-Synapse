@@ -567,11 +567,12 @@ export const CAPITULOS: Capitulo[] = [
                 descricao: "Sem nome próprio. Simples e direto.",
                 icone: "RiRobot2Line",
                 recomendado: true,
+                semSelo: true,
               },
               {
                 valor: "nome",
                 titulo: "Com um nome próprio",
-                descricao: "Ela ganha nome e um avatar com a inicial, na cor do seu CRM.",
+                descricao: "Ela ganha um nome próprio, como Sofia ou Leo.",
                 icone: "RiUserSmileLine",
               },
             ],
