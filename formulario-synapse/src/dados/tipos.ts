@@ -112,6 +112,7 @@ export type ComponenteEspecial =
   | "regua"
   | "volume"
   | "dados-empresa"
+  | "detalhe-integracoes"
   | "profissionais"
   | "tipos-consulta"
   | "sidebar"

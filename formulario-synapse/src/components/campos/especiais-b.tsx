@@ -203,6 +203,39 @@ export function DadosEmpresa({ valor, definir }: PropsEspecial) {
   );
 }
 
+/* ───────────────────────── Detalhe de cada integração (FS-11.02) */
+const DICAS_INTEGRACAO: Record<string, string> = {
+  ERP: "Ex.: qual ERP vocês usam e o que precisa aparecer no CRM (pedidos, estoque, financeiro…)",
+  "Sistema de clínica/agenda": "Ex.: qual sistema vocês usam e se a assistente precisa consultar ou marcar horários nele",
+  "Loja virtual": "Ex.: qual plataforma (Shopify, Nuvemshop…) e o que você quer ver no CRM, como pedidos e carrinhos abandonados",
+  Planilha: "Ex.: o que tem na planilha e se é para importar os clientes uma vez ou manter tudo sincronizado",
+};
+export function DetalheIntegracoes({ valor, definir, r }: PropsEspecial) {
+  const v = (valor as Record<string, string> | undefined) ?? {};
+  const escolhidas = (r["FS-11.02"] as string[] | undefined) ?? [];
+  return (
+    <div className="space-y-3">
+      <AnimatePresence initial={false}>
+        {escolhidas.map((nome) => (
+          <motion.div key={nome} initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <label className="block rounded-[var(--radius-cartao)] border border-linha bg-superficie p-4 shadow-cartao">
+              <span className="mb-1 block text-[15px] font-semibold">O que você precisa integrar com {nome}?</span>
+              <span className="mb-2.5 block text-sm text-texto-suave">Conte do seu jeito. Quanto mais detalhe, melhor a gente planeja.</span>
+              <textarea
+                rows={3}
+                value={v[nome] ?? ""}
+                onChange={(e) => definir({ ...v, [nome]: e.target.value })}
+                placeholder={DICAS_INTEGRACAO[nome] ?? "Ex.: qual sistema é e o que precisa passar de um lado para o outro (clientes, pedidos, agenda…)"}
+                className={cn(classeEntrada, "resize-none")}
+              />
+            </label>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 /* ───────────────────────── Pode falar / Melhor deixar com a equipe (FS-05.06) */
 export function ColunasPodeFalar({ valor, definir }: PropsEspecial) {
   const v = valor as { pode: string[]; equipe: string[] };

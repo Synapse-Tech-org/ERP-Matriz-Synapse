@@ -6,7 +6,7 @@ import { useFormulario } from "@/store/formulario";
 import { CampoArquivo, CampoChips, CampoDeslizante, CampoInterruptor, CampoNota, CampoSegmentado, CampoTexto } from "./basicos";
 import { CampoOpcoes } from "./opcoes";
 import { Bolhas, ConstrutorSetores, GradeSemana, GravarAudio, ListaPessoas, ListaTexto, Profissionais, TiposConsulta, Volume, type PropsEspecial } from "./especiais-a";
-import { ColunasPodeFalar, ConstrutorFunil, DadosEmpresa, EditorFaq, EscolhaSidebar, Gatilhos, MensagensSistema, ReguaFollowup, SeletorCor } from "./especiais-b";
+import { ColunasPodeFalar, ConstrutorFunil, DadosEmpresa, DetalheIntegracoes, EditorFaq, EscolhaSidebar, Gatilhos, MensagensSistema, ReguaFollowup, SeletorCor } from "./especiais-b";
 
 const ESPECIAIS: Record<string, (p: PropsEspecial) => React.ReactNode> = {
   semana: GradeSemana,
@@ -22,6 +22,7 @@ const ESPECIAIS: Record<string, (p: PropsEspecial) => React.ReactNode> = {
   gatilhos: Gatilhos,
   faq: EditorFaq,
   "dados-empresa": DadosEmpresa,
+  "detalhe-integracoes": DetalheIntegracoes,
   colunas: ColunasPodeFalar,
   cor: SeletorCor,
   sidebar: EscolhaSidebar,

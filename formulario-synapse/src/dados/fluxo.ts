@@ -157,6 +157,8 @@ function resumoEspecial(componente: string, v: unknown): string {
       return `${(v as ItemFaq[]).filter((f) => f.resposta.trim()).length} perguntas respondidas`;
     case "bolhas":
       return (v as string[]).filter((b) => b.trim()).map((b) => `“${b}”`).join(" ");
+    case "detalhe-integracoes":
+      return Object.entries((v as Record<string, string> | undefined) ?? {}).filter(([, t]) => t.trim()).map(([k, t]) => `${k}: ${t}`).join(" · ");
     case "lista":
       return Array.isArray(v) ? (v as string[]).filter((x) => x.trim()).join(" · ") : String(v ?? "");
     case "colunas": {

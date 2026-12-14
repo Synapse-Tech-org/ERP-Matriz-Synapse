@@ -1587,6 +1587,13 @@ export const CAPITULOS: Capitulo[] = [
               { valor: "Planilha", icone: "RiFileExcel2Line" },
             ],
           },
+          {
+            tipo: "especial",
+            id: "FS-11.02.detalhe",
+            componente: "detalhe-integracoes",
+            opcional: true,
+            quando: (r) => Array.isArray(r["FS-11.02"]) && (r["FS-11.02"] as string[]).length > 0,
+          },
         ],
       },
       {
