@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowRight, Ban, ChevronRight, KeyRound, Pencil, ShieldCheck, Search, Star, UserCheck, UserRoundCog, Users, X } from "lucide-react";
+import { Activity, ArrowRight, Ban, ChevronRight, KeyRound, Pencil, ShieldCheck, Search, Star, TriangleAlert, UserCheck, UserRoundCog, Users, X } from "lucide-react";
 
 import { MiniDashboard, SenhaProvisoriaDialog } from "@/components/equipe/pagina-equipe";
 import { AvatarIniciais } from "@/components/ui/avatar-iniciais";
@@ -87,6 +87,8 @@ export function AbaEquipe({
   const funcionalidades = useFuncionalidadesHabilitadas();
   const setoresLigados = funcionalidades.data?.includes(FLAG_SETORES) === true;
   const setores = useSetores(setoresLigados);
+  const campoNovoSetor = useRef<HTMLInputElement>(null);
+  const [usuarioSemSetor, setUsuarioSemSetor] = useState(false);
   const setorPorUsuario = new Map((setores.data?.atribuicoes ?? []).map((a) => [a.usuarioId, a.setorId]));
   const cache = useQueryClient();
   const equipe = useEquipe();
@@ -207,6 +209,21 @@ export function AbaEquipe({
     );
   }
 
+  const podeEditarSetores = atorFixo && pode(minhas, "equipe.editar");
+  const integrantesPorSetor = new Map((setores.data?.setores ?? []).map((setor) => [
+    setor.id,
+    (equipe.data ?? []).filter((u) => u.ativo && setorPorUsuario.get(u.id) === setor.id),
+  ]));
+
+  /** O diálogo devolve o foco a quem o abriu ao fechar; só depois disso o campo de setor pode recebê-lo. */
+  function irParaSetores() {
+    onFecharNovo();
+    setTimeout(() => {
+      campoNovoSetor.current?.scrollIntoView({ block: "center" });
+      campoNovoSetor.current?.focus({ preventScroll: true });
+    });
+  }
+
   const ativos = integrantesOperacionais.filter((u) => u.ativo);
   const online = ativos.filter((u) => u.statusPresenca === "ONLINE");
   const personalizados = integrantesOperacionais.filter((u) => (excecoesPorId.get(u.id) ?? 0) > 0);
@@ -243,12 +260,14 @@ export function AbaEquipe({
         ))}
       </div>}
 
-      {setoresLigados && setores.data && (
-        <PainelDeSetores
-          textos={textosSetores}
-          setores={setores.data.setores}
-          podeEditar={atorFixo && pode(minhas, "equipe.editar")}
-        />
+      {usuarioSemSetor && (
+        <div role="alert" className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-3 text-sm text-foreground">
+          <TriangleAlert aria-hidden className="size-4 shrink-0 text-(--cor-atencao)" />
+          <p className="min-w-0 flex-1">{textosSetores.usuarioSemSetor}</p>
+          <Button type="button" size="icon" variant="ghost" className="size-8" aria-label={textosSetores.fecharAviso} onClick={() => setUsuarioSemSetor(false)}>
+            <X aria-hidden className="size-4" />
+          </Button>
+        </div>
       )}
 
       <div className={layoutV2 ? visual.painelEquipe : "overflow-hidden rounded-2xl border border-border bg-card"}>
@@ -406,6 +425,16 @@ export function AbaEquipe({
         </section>
       )}
 
+      {setoresLigados && setores.data && (
+        <PainelDeSetores
+          textos={textosSetores}
+          setores={setores.data.setores}
+          integrantes={integrantesPorSetor}
+          podeEditar={podeEditarSetores}
+          campoNovoRef={campoNovoSetor}
+        />
+      )}
+
       {layoutV2 && detalhe && <Dialog open onOpenChange={(aberto) => !aberto && fecharPessoa()}>
         <DialogContent className={visual.detalhePessoa} overlayClassName={visual.fundoDetalhe} showCloseButton={false}>
           <DialogHeader className={visual.topoDetalhe}>
@@ -463,7 +492,13 @@ export function AbaEquipe({
         </DialogContent>
       </Dialog>}
       {novoAberto && (
-        <DialogoUsuario layoutV2={layoutV2} textos={textos} funcoesPermitidas={funcoesPermitidas} podeAlterarFuncao podeClassificarTeste={adm} onFechar={onFecharNovo} />
+        <DialogoUsuario layoutV2={layoutV2} textos={textos} funcoesPermitidas={funcoesPermitidas} podeAlterarFuncao podeClassificarTeste={adm} onFechar={onFecharNovo}
+          onCriado={({ setorDefinido }) => setUsuarioSemSetor(!setorDefinido)}
+          setor={setoresLigados && setores.data && pode(minhas, "equipe.editar") ? {
+            textos: textosSetores,
+            ativos: setores.data.setores.filter((setor) => setor.ativo),
+            onCriarSetor: podeEditarSetores ? irParaSetores : undefined,
+          } : undefined} />
       )}
       {!layoutV2 && edicao && (
         <DialogoUsuario

@@ -16,5 +16,5 @@ export const NOME_COOKIE_REFRESH = "synapse_refresh";
  */
 export const NOME_COOKIE_PERSISTENCIA_SESSAO = "synapse_sessao_persistente";
 
-/** 7 dias — mesmo default de synapse.seguranca.validade-refresh-token no backend. */
+/** 7 dias — mesmo default de synapse.seguranca.validade-refresh-token no backend; ver `validadeDoCookieRefresh`. */
 export const MAX_AGE_COOKIE_REFRESH_SEGUNDOS = 60 * 60 * 24 * 7;

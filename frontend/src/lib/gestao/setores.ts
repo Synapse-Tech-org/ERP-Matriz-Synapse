@@ -76,6 +76,7 @@ export function useAtribuirSetor() {
   return useMutation({
     mutationFn: ({ usuarioId, setorId }: { usuarioId: string; setorId: string | null }) =>
       atribuirSetor(usuarioId, setorId),
-    onSuccess: () => cache.invalidateQueries({ queryKey: CHAVE_SETORES }),
+    // Também na falha: o setor pode ter sido desativado em outra aba.
+    onSettled: () => cache.invalidateQueries({ queryKey: CHAVE_SETORES }),
   });
 }

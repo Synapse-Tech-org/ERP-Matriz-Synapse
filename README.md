@@ -437,7 +437,7 @@ backlog e teste real precisam de autorização; 2xx não comprova envio de Whats
 |---|---:|---|
 | `SYNAPSE_APP_NAME` | `synapse-crm` | Nome técnico em telemetria. |
 | `SYNAPSE_ACCESS_TOKEN_VALIDADE` | `15m` | Curto de propósito — um token vazado tem pouca janela de uso. |
-| `SYNAPSE_REFRESH_TOKEN_VALIDADE` | `7d` | Revogável e rotativo a cada uso; ver `RenovarSessaoUseCase`. |
+| `SYNAPSE_REFRESH_TOKEN_VALIDADE` | `7d` | Revogável e rotativo a cada uso; ver `RenovarSessaoUseCase`. Para estender o login salvo, passe o **mesmo valor** ao backend e ao frontend (ex.: `30d`, `720h`). No frontend define a validade do cookie de "Manter sessão ativa"; ausente ou inválida vale 7 dias. Se o frontend for maior, o cookie sobrevive ao token já expirado e a pessoa volta para o login, sem erro. A `docker/dokploy-stack.yml` ainda não repassa a variável a nenhum dos dois serviços. |
 | `SYNAPSE_SENHA_TAMANHO_MINIMO` | `8` | Política de senha (E29): vale na troca, na criação de usuário e na senha provisória gerada pelo gestor. |
 | `SYNAPSE_PERMISSOES_REVALIDACAO` | `2s` | Gestão (docs/47): atraso máximo para uma alteração de acesso salva em outro nó valer neste; no mesmo nó é imediato. Limita também a vida de um JWT com papel antigo. Opcional. |
 | `MENSAGENS_PROGRAMADAS_LOTE` | `50` | Quantidade máxima de mensagens programadas vencidas reservadas por rodada do scheduler. |

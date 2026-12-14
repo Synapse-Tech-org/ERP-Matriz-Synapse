@@ -100,6 +100,35 @@ describe("Route Handlers de sessão", () => {
     expect(await resposta.json()).toEqual({ accessToken: "access-token", expiraEmSegundos: 900 });
   });
 
+  it.each([
+    ["30d", 30 * 86_400],
+    ["720h", 720 * 3_600],
+    [" 90M ", 90 * 60],
+    ["3600s", 3_600],
+    ["9999d", 400 * 86_400],
+    [undefined, MAX_AGE_COOKIE_REFRESH_SEGUNDOS],
+    ["", MAX_AGE_COOKIE_REFRESH_SEGUNDOS],
+    ["0d", MAX_AGE_COOKIE_REFRESH_SEGUNDOS],
+    ["-7d", MAX_AGE_COOKIE_REFRESH_SEGUNDOS],
+    ["30", MAX_AGE_COOKIE_REFRESH_SEGUNDOS],
+    ["trinta dias", MAX_AGE_COOKIE_REFRESH_SEGUNDOS],
+  ])("SYNAPSE_REFRESH_TOKEN_VALIDADE=%s vale %s segundos no login e na rotação", async (valor, segundos) => {
+    vi.stubEnv("SYNAPSE_REFRESH_TOKEN_VALIDADE", valor);
+    await login(requisicaoLogin(true) as never);
+    cookiesMock.mockResolvedValue({
+      get: (nome: string) => ({ value: nome === NOME_COOKIE_PERSISTENCIA_SESSAO ? "1" : "token-sintetico" }),
+      set,
+      delete: deleteCookie,
+    });
+    await refresh();
+    vi.unstubAllEnvs();
+
+    expect(set.mock.calls.map(([nome]) => nome)).toEqual([
+      NOME_COOKIE_REFRESH, NOME_COOKIE_PERSISTENCIA_SESSAO, NOME_COOKIE_REFRESH, NOME_COOKIE_PERSISTENCIA_SESSAO,
+    ]);
+    expect(set.mock.calls.map(([, , opcoes]) => opcoes.maxAge)).toEqual([segundos, segundos, segundos, segundos]);
+  });
+
   it("grava cookies de sessão quando a caixa fica desmarcada", async () => {
     await login(requisicaoLogin(false) as never);
 

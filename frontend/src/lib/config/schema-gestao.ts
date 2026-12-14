@@ -471,6 +471,10 @@ export const GestaoTextosSchema = z.object({
       "fechar": z.string().default("Fechar"),
       "erro": z.string().default("Não foi possível salvar o usuário."),
       "emailEmUso": z.string().default("Este e-mail já está em uso."),
+      "emailInvalido": z.string().default("Informe um e-mail válido, como nome@empresa.com.br."),
+      "senhaCurta": z.string().default("A senha precisa ter pelo menos {minimo} caracteres."),
+      "criando": z.string().default("Criando…"),
+      "salvando": z.string().default("Salvando…"),
     }).prefault({}),
     "desativacao": z.object({
       "titulo": z.string().default("Desativar usuário"),
