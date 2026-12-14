@@ -1212,17 +1212,6 @@ export const CAPITULOS: Capitulo[] = [
             padrao: true,
             quando: (r) => r["FS-08.01"] !== false,
           },
-          {
-            tipo: "deslizante",
-            id: "FS-08.01.encerrarMin",
-            rotulo: "Encerrar depois de",
-            min: 10,
-            max: 240,
-            passo: 10,
-            padrao: 30,
-            formatar: (v) => (v >= 60 ? `${Math.floor(v / 60)} h${v % 60 ? ` ${v % 60} min` : ""}` : `${v} minutos`),
-            quando: (r) => r["FS-08.01"] !== false && r["FS-08.01.encerrar"] !== false,
-          },
         ],
       },
       {
