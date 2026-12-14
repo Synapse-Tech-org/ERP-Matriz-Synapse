@@ -373,7 +373,7 @@ export const CAPITULOS: Capitulo[] = [
               {
                 valor: "encerrar",
                 titulo: "Encerrar sozinho no fim do expediente",
-                descricao: "Conversa sem mensagem desde o fim do expediente é finalizada. Negociação em andamento nunca é encerrada.",
+                descricao: "Conversa sem mensagem desde o fim do expediente é finalizada.",
                 icone: "RiMoonClearLine",
                 demo: "ANIM-03A",
               },

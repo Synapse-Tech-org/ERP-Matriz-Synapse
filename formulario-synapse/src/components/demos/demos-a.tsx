@@ -103,35 +103,29 @@ export function Demo02B({ compacta }: PropsDemo) {
 export function Demo03A({ compacta }: PropsDemo) {
   const { quadro, reiniciar } = useQuadros([1400, 1600, 2000]);
   const fechou = quadro >= 1;
-  const linhas: { quem: "maria" | "joao" | "lucia"; texto: string; negociacao?: boolean }[] = [
+  const linhas: { quem: "maria" | "joao" | "lucia"; texto: string }[] = [
     { quem: "maria", texto: "ok, obrigada" },
     { quem: "joao", texto: "vou ver e te falo" },
-    { quem: "lucia", texto: "fecha em 3x?", negociacao: true },
+    { quem: "lucia", texto: "amanhã eu passo aí" },
   ];
   return (
-    <MolduraDemo titulo="Como funciona: fim do expediente" legenda="Conversas paradas se encerram. Negociação em andamento nunca." quadro={quadro} reiniciar={reiniciar} compacta={compacta}>
+    <MolduraDemo titulo="Como funciona: fim do expediente" legenda="No fim do expediente, as conversas paradas se encerram sozinhas." quadro={quadro} reiniciar={reiniciar} compacta={compacta}>
       <motion.div className="flex h-full flex-col gap-2.5 p-4" animate={{ backgroundColor: fechou ? "#eef0f5" : "#fbfaf7" }} transition={{ duration: 0.8 }}>
         <Relogio hora={fechou ? "18:00" : "17:59"} escuro={fechou} className="self-center" />
         {linhas.map((l, i) => {
-          const finalizada = fechou && !l.negociacao;
+          const finalizada = fechou;
           return (
             <motion.div
               key={l.quem}
               animate={{ opacity: finalizada && quadro === 2 ? 0.45 : 1, scale: finalizada && quadro === 2 ? 0.97 : 1 }}
               transition={{ delay: i * 0.15, duration: 0.5 }}
-              className={cn("flex items-center gap-2 rounded-xl bg-white p-2.5 ring-1", l.negociacao && fechou ? "ring-azul shadow-[0_0_0_4px_rgb(31_116_224/0.1)]" : "ring-[#ece6dc]")}
+              className="flex items-center gap-2 rounded-xl bg-white p-2.5 ring-1 ring-[#ece6dc]"
             >
               <CartaoConversa quem={l.quem} texto={l.texto} className="flex-1 shadow-none ring-0" />
-              {l.negociacao && <span className="rounded-full bg-atencao-suave px-2 py-0.5 text-[10.5px] font-bold text-[#7a5408]">Negociação</span>}
               <AnimatePresence>
                 {quadro === 2 && finalizada && (
                   <motion.span initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} className="rounded-full bg-fundo-2 px-2 py-0.5 text-[10.5px] font-bold text-texto-suave">
                     Finalizada
-                  </motion.span>
-                )}
-                {quadro === 2 && l.negociacao && (
-                  <motion.span initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} className="text-azul">
-                    <Icone nome="RiShieldCheckFill" size={18} />
                   </motion.span>
                 )}
               </AnimatePresence>
