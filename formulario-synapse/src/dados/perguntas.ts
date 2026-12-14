@@ -21,9 +21,9 @@ export const CAPITULOS: Capitulo[] = [
     id: "00",
     titulo: "Boas-vindas",
     chamada: "Quem é você?",
-    capa: "Três perguntas rápidas para a gente se conhecer.",
+    capa: "Quatro perguntas rápidas para a gente se conhecer.",
     icone: "RiHandHeartLine",
-    tempo: "1 min",
+    tempo: "2 min",
     peca: "sidebar",
     perguntas: [
       {
@@ -49,6 +49,20 @@ export const CAPITULOS: Capitulo[] = [
             mandoDepois: "Mando depois",
             opcional: true,
           },
+        ],
+      },
+      {
+        codigo: "FS-00.05",
+        titulo: "Onde e como os clientes encontram vocês?",
+        explicacao: "A assistente usa esses dados para responder sozinha quando alguém pergunta o endereço, o telefone ou o e-mail.",
+        obrigatoria: true,
+        foco: "chat",
+        campos: [
+          { tipo: "texto", id: "FS-00.05.endereco", rotulo: "Endereço", placeholder: "Ex.: Rua das Flores, 120 · Asa Sul, Brasília-DF" },
+          { tipo: "texto", id: "FS-00.05.telefone", rotulo: "Telefone", placeholder: "(61) 3555-0100", mascara: "telefone" },
+          { tipo: "texto", id: "FS-00.05.email", rotulo: "E-mail", placeholder: "contato@suaempresa.com.br" },
+          { tipo: "texto", id: "FS-00.05.site", rotulo: "Site", placeholder: "www.suaempresa.com.br", opcional: true },
+          { tipo: "texto", id: "FS-00.05.instagram", rotulo: "Instagram", placeholder: "@suaempresa", opcional: true },
         ],
       },
       {
@@ -650,7 +664,6 @@ export const CAPITULOS: Capitulo[] = [
         foco: "chat",
         campos: [
           { tipo: "especial", id: "FS-05.07", componente: "faq" },
-          { tipo: "especial", id: "FS-05.07.dados", componente: "dados-empresa", opcional: true },
         ],
       },
       {
