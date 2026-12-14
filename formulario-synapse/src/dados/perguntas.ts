@@ -179,7 +179,7 @@ export const CAPITULOS: Capitulo[] = [
               { valor: "Cadastro manual toma tempo" },
               { valor: "Cliente fica sem resposta" },
               { valor: "Não sei o que cada um está falando" },
-              { valor: "Perco o histórico quando alguém sai" },
+              { valor: "Perco os clientes quando alguém sai" },
               { valor: "Não tenho números/relatórios" },
               { valor: "Muitas perguntas repetidas" },
             ],
