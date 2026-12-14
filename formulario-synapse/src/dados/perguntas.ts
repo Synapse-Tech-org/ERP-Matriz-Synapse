@@ -1427,7 +1427,7 @@ export const CAPITULOS: Capitulo[] = [
     id: "10",
     titulo: "Como vocês atendem hoje",
     chamada: "Ensine a assistente com exemplos reais",
-    capa: "Esse é o capítulo mais valioso para a assistente. Quanto mais real, melhor ela fica.",
+    capa: "Esse é o capítulo mais valioso para a assistente. Quanto mais detalhado, melhor ela fica.",
     icone: "RiGraduationCapLine",
     tempo: "8 min",
     microfrase: "Essa parte é ouro para a assistente. Obrigado!",
@@ -1456,7 +1456,6 @@ export const CAPITULOS: Capitulo[] = [
               max: 15,
             },
           },
-          { tipo: "especial", id: "FS-10.01.audio", componente: "gravar-audio", opcional: true },
         ],
       },
       {
