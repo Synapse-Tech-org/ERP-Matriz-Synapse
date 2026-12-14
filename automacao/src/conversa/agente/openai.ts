@@ -7,5 +7,6 @@ export function modeloOpenAI(env:NodeJS.ProcessEnv, http:TransporteJson = new Ht
   contextoCrmNoPrompt = false, cardChatbot = false) {
   const chave = env.OPENAI_API_KEY?.trim();
   if (!chave) throw new Error("OPENAI_API_KEY_AUSENTE");
-  return new ModeloDeAtendimento(http,"https://api.openai.com/v1",chave,contextoCrmNoPrompt,cardChatbot);
+  return new ModeloDeAtendimento(http,"https://api.openai.com/v1",chave,contextoCrmNoPrompt,cardChatbot,
+    env.SYNAPSE_TENANT_CODIGO === "disbrel");
 }

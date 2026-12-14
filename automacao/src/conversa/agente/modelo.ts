@@ -1,5 +1,6 @@
 import type { ObservacaoHttp, TransporteJson } from '../../followup/http.js';
 import { objeto, texto } from '../json.js';
+import { lerSaidaResponses } from './responses.js';
 import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
 import { instrucoesPerfil } from './perfil.js';
 import { destinoDaFerramenta, ferramentaTransferencia, ferramentaTransferenciaSetor, setorDaFerramenta,
@@ -37,7 +38,8 @@ export interface ConfiguracaoModelo {
 }
 export class ModeloDeAtendimento {
   constructor(private readonly http: TransporteJson, private readonly urlBase: string, private readonly token: string,
-    private readonly contextoCrmNoPrompt = false, private readonly cardChatbot = false) {}
+    private readonly contextoCrmNoPrompt = false, private readonly cardChatbot = false,
+    private readonly triagemResponses = false) {}
 
   async responderComBanco(repositorio: { listarPrompts(): Promise<Parametro[]> },
     modelos: Pick<ConfiguracaoModelo, 'modeloRouter'|'modeloInstitucional'|'modeloTriagem'>,
@@ -72,7 +74,15 @@ export class ModeloDeAtendimento {
       : sistema;
     const falaContexto: Fala[] = contextoCrmEm === 'user' && dados !== undefined ? [{role:'user',content:dados}] : [];
     const falas = [...falaContexto, ...historico, entrada];
-    const corpo = {model,messages:[{role:'system',content:promptFinal},...falas],
+    const usarResponses = this.triagemResponses && etapa === 'OPENAI_TRIAGEM';
+    const rota = usarResponses ? '/responses' : '/chat/completions';
+    const messages = [{role:'system',content:promptFinal},...falas];
+    const corpo = usarResponses ? {
+      model, input:messages, store:false,
+      ...(transferir ? {tools:ferramentasBase.map(f=>({type:f.type,...f.function})),
+        tool_choice:'auto',parallel_tool_calls:false} : {}),
+      ...(raciocinio.reasoning_effort ? {reasoning:{effort:raciocinio.reasoning_effort}} : {}),
+    } : {model,messages,
       ...ferramentas,...raciocinio,...(etapa === 'OPENAI_ROUTER' ? {response_format:formatoIntencao} : {})};
     if (diagnostico) {
       const chaveEntrada = normalizarFala(entrada.content);
@@ -83,7 +93,7 @@ export class ModeloDeAtendimento {
         caracteresEntrada: entrada.content.length, caracteresSistema: promptFinal.length,
         caracteresContexto: dados?.length ?? 0, ferramentas: ferramentasBase.length,
       }, { caminho: etapa, pedido: {
-        endpoint:"/v1/chat/completions",modelo:model,instrucoes:sistema,
+        endpoint:`/v1${rota}`,modelo:model,instrucoes:sistema,
         ...(contextoCrmEm ? {contextoCrmEm} : {}),
         mensagens:[{papel:"system",origem:"sistema",caracteres:promptFinal.length},
           ...falaContexto.map(f => ({papel:f.role,origem:"contexto_crm" as const,caracteres:f.content.length})),
@@ -96,12 +106,12 @@ export class ModeloDeAtendimento {
     }
     const observar = diagnostico && (({ requisicao, ...medidas }: ObservacaoHttp) =>
       diagnostico.registrar("MODELO_HTTP", medidas, { caminho:etapa, ...(requisicao ? { requisicaoOpenAi:requisicao } : {}) }));
-    const r = objeto(await diagnosticarHttp(etapa, () => this.http.chamar(this.urlBase.replace(/\/$/,'') + '/chat/completions',
+    const r = objeto(await diagnosticarHttp(etapa, () => this.http.chamar(this.urlBase.replace(/\/$/,'') + rota,
       {Authorization:'Bearer '+this.token},corpo,observar)));
-    const primeira = objeto(Array.isArray(r.choices)?r.choices[0]:null);
+    const primeira = usarResponses ? lerSaidaResponses(r) : objeto(Array.isArray(r.choices)?r.choices[0]:null);
     const mensagem = objeto(primeira.message);
     const resposta = texto(mensagem.content);
-    diagnostico?.resultadoModelo(etapa, Array.isArray(r.choices) ? r.choices.length : 0,
+    diagnostico?.resultadoModelo(etapa, usarResponses ? 1 : Array.isArray(r.choices) ? r.choices.length : 0,
       primeira.finish_reason === 'tool_calls', resposta, r.id);
     if (primeira.finish_reason === 'tool_calls') {
       const chamadas = mensagem.tool_calls;

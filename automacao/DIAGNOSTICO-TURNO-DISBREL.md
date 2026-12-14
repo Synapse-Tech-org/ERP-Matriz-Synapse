@@ -84,6 +84,14 @@ fim da repeticao nos retornos do modelo.
   sem seguir redirecionamentos, sem passar tokens do canal e com limites
   de tempo e tamanho. O mesmo comportamento antigo fica nos outros filhos.
 
+## Triagem via Responses
+
+Na Disbrel, somente OPENAI_TRIAGEM usa POST /v1/responses, com store:false
+e historico explicito em input. Com ferramentas, tool_choice:auto e
+parallel_tool_calls:false. O painel mascara as falas e preserva o ID resp_.
+Router e institucional continuam em Chat Completions. Nao ha segunda
+tentativa em outro endpoint. O teste isolado nao garante o fim da repeticao.
+
 ## Card interno depois da transferencia
 
 No painel da Disbrel, em **Prompts da IA**, o toggle **Enviar resumo na

@@ -24,9 +24,11 @@ function limparJson(valor: unknown, profundidade = 0): unknown {
 
 export function corpoModeloMascarado(valor: unknown, origens: readonly {origem:string}[]):
   Record<string,unknown> | undefined {
-  if (!valor || typeof valor !== "object" || !("model" in valor) || typeof valor.model !== "string" ||
-      !("messages" in valor) || !Array.isArray(valor.messages)) return undefined;
-  const mensagens = valor.messages.slice(0,103).flatMap((m,i) => {
+  if (!valor || typeof valor !== "object" || !("model" in valor) || typeof valor.model !== "string") return undefined;
+  const campo = "input" in valor ? "input" : "messages";
+  const entrada = (valor as Record<string,unknown>)[campo];
+  if (!Array.isArray(entrada)) return undefined;
+  const mensagens = entrada.slice(0,103).flatMap((m,i) => {
     if (!m || !["system","user","assistant"].includes(m.role)) return [];
     const publica = (i === 0 && m.role === "system" && origens[i]?.origem === "sistema") ||
       (m.role === "user" && origens[i]?.origem === "contexto_crm");
@@ -38,13 +40,13 @@ export function corpoModeloMascarado(valor: unknown, origens: readonly {origem:s
     return [{role:m.role, content:conteudo}];
   });
   const corpo = {
-    model:ocultarDados(valor.model,100), messages:mensagens,
+    model:ocultarDados(valor.model,100), [campo]:mensagens,
     ...Object.fromEntries(Object.entries(valor).filter(([chave]) =>
-      ["tools","parallel_tool_calls","reasoning_effort","response_format","max_completion_tokens"].includes(chave))
+      ["tools","parallel_tool_calls","reasoning_effort","response_format","max_completion_tokens","reasoning","store","tool_choice"].includes(chave))
       .map(([chave,item])=>[chave,limparJson(item)])),
   };
   if (JSON.stringify(corpo).length > maxCorpo)
-    return {...corpo,messages:mensagens.map(m => ({
+    return {...corpo,[campo]:mensagens.map(m => ({
       ...m,content:typeof m.content === "string" ? ocultarDados(m.content,32_000) : m.content,
     }))};
   return corpo;

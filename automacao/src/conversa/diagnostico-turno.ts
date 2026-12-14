@@ -23,7 +23,7 @@ const origensMensagem = ["sistema","contexto_crm","historico","mensagem_atual"] 
 type OrigemMensagem = typeof origensMensagem[number];
 const nomeFerramentas = ["transferir_atendimento","transferir_para_setor"] as const;
 export interface PedidoModeloDiagnostico {
-  endpoint: "/v1/chat/completions";
+  endpoint: "/v1/chat/completions" | "/v1/responses";
   modelo: string;
   instrucoes?: string;
   corpo?: Record<string,unknown>;
@@ -49,6 +49,7 @@ function lerPedido(bruto: unknown, incluirInstrucoes: boolean, incluirCorpo: boo
   if (!bruto || typeof bruto!=="object" || !("modelo" in bruto) || typeof bruto.modelo!=="string" ||
       !/^[a-z0-9][a-z0-9._-]{0,100}$/i.test(bruto.modelo)) return;
   const p: PedidoModeloDiagnostico = {endpoint:"/v1/chat/completions",modelo:bruto.modelo,mensagens:[],ferramentas:[]};
+  if ("endpoint" in bruto && bruto.endpoint === "/v1/responses") p.endpoint = bruto.endpoint;
   if ("contextoCrmEm" in bruto && (bruto.contextoCrmEm === "system" || bruto.contextoCrmEm === "user"))
     p.contextoCrmEm = bruto.contextoCrmEm;
   if ("mensagens" in bruto && Array.isArray(bruto.mensagens)) {
@@ -86,7 +87,7 @@ export function lerDiagnosticoTurno(valor: unknown, incluirInstrucoes = false, i
     if (fase === "MODELO_HTTP" && typeof bruto.requisicaoOpenAi === "string" &&
         /^req_[a-f0-9]{16,64}$/i.test(bruto.requisicaoOpenAi)) e.requisicaoOpenAi = bruto.requisicaoOpenAi;
     if (fase === "MODELO_RETORNO" && typeof bruto.conclusaoOpenAi === "string" &&
-        /^chatcmpl-[a-z0-9]{8,80}$/i.test(bruto.conclusaoOpenAi)) e.conclusaoOpenAi = bruto.conclusaoOpenAi;
+        /^(?:chatcmpl-|resp_)[a-z0-9]{8,80}$/i.test(bruto.conclusaoOpenAi)) e.conclusaoOpenAi = bruto.conclusaoOpenAi;
     return [e];
   });
 }
