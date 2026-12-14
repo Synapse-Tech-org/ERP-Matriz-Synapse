@@ -1,6 +1,7 @@
 import type { ConfiguracaoProvedor } from "../../followup/provedores/contratos.js";
 import type { MensagemRecebida } from "../entrada.js";
 import { baixarLimitado, lerJsonMidia } from "./transporte.js";
+import { clienteMidiaPublica, resolverMidiaPublica } from "./https-publico.js";
 
 export interface DownloadMidia {
   baixar(m:MensagemRecebida,limite:number):Promise<Buffer>;
@@ -17,7 +18,8 @@ function urlAutorizada(valor:unknown, permitir:(host:string)=>boolean): URL {
 }
 
 export function criarDownloadMidia(canal:ConfiguracaoProvedor, hostsZApi:ReadonlySet<string>,
-  fetchFn:typeof fetch = fetch): DownloadMidia {
+  fetchFn:typeof fetch = fetch, midiaPublica = false,
+  redePublica = { resolver:resolverMidiaPublica, cliente:clienteMidiaPublica }): DownloadMidia {
   return { async baixar(m,limite) {
     const midia = m.conteudo.tipo === "midia" ? m.conteudo.referencia : undefined;
     const instancia = canal.tipo==="meta" ? canal.numero : canal.instancia;
@@ -53,6 +55,17 @@ export function criarDownloadMidia(canal:ConfiguracaoProvedor, hostsZApi:Readonl
 
     if (midia.tipo==="z-api" && canal.tipo==="z-api") {
       // Nao encaminhar chaves da Z-API a um dominio informado no callback.
+      if (midiaPublica) {
+        const url = urlAutorizada(midia.url,()=>true);
+        let temporizador: ReturnType<typeof setTimeout> | undefined;
+        const ip = await Promise.race([redePublica.resolver(url),new Promise<never>((_resolve,rejeitar) => {
+          temporizador = setTimeout(() => rejeitar(new Error("MIDIA_Z_API_DOWNLOAD_TIMEOUT")),3000);
+        })]).catch((erro:unknown) => {
+          if (erro instanceof Error && ["MIDIA_URL_NAO_AUTORIZADA","MIDIA_Z_API_DOWNLOAD_TIMEOUT"].includes(erro.message)) throw erro;
+          throw new Error("MIDIA_Z_API_DOWNLOAD_INDISPONIVEL");
+        }).finally(() => clearTimeout(temporizador));
+        return baixarLimitado(redePublica.cliente(url,ip),url,{},limite,timeout,"MIDIA_Z_API_DOWNLOAD");
+      }
       const url = urlAutorizada(midia.url,host=>hostsZApi.has(host));
       return baixarLimitado(fetchFn,url,{},limite,timeout,"MIDIA_Z_API_DOWNLOAD");
     }

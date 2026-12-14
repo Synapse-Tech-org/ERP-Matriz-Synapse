@@ -32,7 +32,8 @@ test('agente institucional usa o modelo escolhido e nao injeta a equipe nem pape
   assert.ok('texto' in r);
   assert.deepEqual(chamadas.map(c=>c.model), ['router','faq']);
   assert.ok(chamadas.every(c=>!('tools' in c)));
-  assert.match(JSON.stringify(chamadas[0]),/Contrato de saida/);
+  assert.deepEqual(chamadas[0]?.messages,[{role:'system',content:'classifique'},{role:'user',content:'Horario?'}]);
+  assert.match(JSON.stringify(chamadas[0]?.response_format),/DUVIDA_INSTITUCIONAL/);
   assert.equal(r.texto,'Resposta');
   assert.match(JSON.stringify(chamadas[1]),/8h/);
   assert.doesNotMatch(JSON.stringify(chamadas[1]),/nao incluir/);

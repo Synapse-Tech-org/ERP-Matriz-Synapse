@@ -11,6 +11,7 @@ import {
   Inbox,
   Activity,
   MessageSquare,
+  SlidersHorizontal,
   ListOrdered,
 } from "lucide";
 import { podeGerenciarEtapas } from "../../src/operacao/funil-contrato";
@@ -143,6 +144,8 @@ function montarNavegacao(workspace: HTMLElement, usuario: Usuario) {
     { titulo: t.execucoes, icone: Activity, montar: () => execucoes },
     { titulo: t.prompts.titulo, icone: MessageSquare,
       montar: () => editorPrompts(usuario.papel === "ADMINISTRADOR") },
+    { titulo: t.regrasPrompt.titulo, icone: SlidersHorizontal,
+      montar: () => editorPrompts(usuario.papel === "ADMINISTRADOR","regras") },
     { titulo: t.funil.titulo, icone: ListOrdered,
       montar: () => editorFunil(podeGerenciarEtapas(usuario.papel)) },
   ].map(aba => ({ ...aba, botao: comando(aba.titulo, aba.icone), view: undefined as HTMLElement | undefined }));
@@ -174,6 +177,7 @@ function painel(usuario: Usuario): void {
   montarNavegacao(root.querySelector<HTMLElement>(".workspace")!, usuario);
   root.querySelector<HTMLSelectElement>("#flow")?.add(new Option("Conversa IA", "conversa-agente"));
   root.querySelector<HTMLSelectElement>("#flow")?.add(new Option("Classificação do funil", "classificacao-funil"));
+  root.querySelector<HTMLSelectElement>("#flow")?.add(new Option("Resumo e ficha do cliente", "resumo-manual"));
   for (const [id, label] of Object.entries({
     product: t.produto,
     user: usuario.nome,
@@ -461,11 +465,10 @@ function mostrarDetalhe(body: HTMLElement, data: DetalheExecucao): void {
     p.className = "muted";
     p.textContent = t.semDetalhes;
     body.append(p);
-    return;
   }
   const list = document.createElement("ol");
   list.className = "steps";
-  for (const etapa of data.etapas) {
+  for (const etapa of data.detalhesDisponiveis ? data.etapas : []) {
     const li = document.createElement("li");
     const mark = document.createElement("span");
     mark.className = etapa.status === "erro" ? "step-error" : "step-success";
@@ -490,7 +493,56 @@ function mostrarDetalhe(body: HTMLElement, data: DetalheExecucao): void {
     li.append(mark, name, duration);
     list.append(li);
   }
-  body.append(list);
+  if (list.childElementCount) body.append(list);
+  if (data.diagnosticoTurno?.length) {
+    const detalhes = document.createElement("details");
+    detalhes.className = "diagnostico-atendimento";
+    const resumo = document.createElement("summary");
+    resumo.textContent = "Diagnóstico do turno";
+    detalhes.append(resumo);
+    for (const evento of data.diagnosticoTurno) {
+      const titulo = document.createElement("p");
+      titulo.textContent = [evento.desdeInicioMs + " ms", evento.fase, evento.caminho].filter(Boolean).join(" · ");
+      const medidas = document.createElement("dl");
+      for (const [chave, valor] of Object.entries({ ...evento.medidas,
+        requisicaoOpenAi: evento.requisicaoOpenAi, conclusaoOpenAi: evento.conclusaoOpenAi })) {
+        if (valor === undefined) continue;
+        const dt = document.createElement("dt");
+        dt.textContent = chave.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+        const dd = document.createElement("dd");
+        dd.textContent = String(valor);
+        medidas.append(dt,dd);
+      }
+      detalhes.append(titulo,medidas);
+      if (evento.pedido) {
+        const pedido = document.createElement("details");
+        const resumoPedido = document.createElement("summary");
+        resumoPedido.textContent = "Requisição ao modelo";
+        const formato = document.createElement("pre");
+        formato.className = "modelo-pedido";
+        const {instrucoes,corpo,...estrutura} = evento.pedido;
+        formato.textContent = JSON.stringify(estrutura,null,2);
+        pedido.append(resumoPedido,formato);
+        if (corpo) {
+          const bloco = document.createElement("details");
+          const nome = document.createElement("summary");
+          nome.textContent = "Body enviado à OpenAI (mascarado)";
+          const json = document.createElement("pre");
+          json.className = "modelo-pedido";
+          json.textContent = JSON.stringify(corpo,null,2);
+          bloco.append(nome,json);
+          pedido.append(bloco);
+        } else if (instrucoes) {
+          const regras = document.createElement("pre");
+          regras.className = "modelo-pedido";
+          regras.textContent = instrucoes;
+          pedido.append(regras);
+        }
+        detalhes.append(pedido);
+      }
+    }
+    body.append(detalhes);
+  }
 }
 window.addEventListener("sessao-expirada", () => login());
 async function abrirSessao() {

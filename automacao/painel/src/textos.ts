@@ -52,6 +52,7 @@ export const t = {
   prompts: {
     titulo: "Prompts da IA",
     selecionarCampo: "Campo de edi\u00e7\u00e3o",
+    resumoTransferencia: "Enviar resumo na transfer\u00eancia",
     instrucoes: "Instru\u00e7\u00f5es e contexto",
     perfil: "Personalidade",
     global: "Prompt global",
@@ -60,11 +61,17 @@ export const t = {
     triagem: "Triagem",
     contexto: "Contexto da triagem",
     contextoInstitucional: "Contexto institucional",
+    ev05: "Resumo e ficha do cliente",
     padrao: "Usar padr\u00e3o do atendimento",
     naoPreenchido: "N\u00e3o preenchido",
     naoSalvo: "Altera\u00e7\u00f5es n\u00e3o salvas",
     salvo: "Salvo na automa\u00e7\u00e3o.",
     caracteres: "caracteres",
+  },
+  regrasPrompt: {
+    titulo: "Regras do prompt",
+    condicao: "Quando entra no prompt",
+    semTexto: "Sem instru\u00e7\u00e3o adicional",
   },
   funil: {
     titulo: "Etapas do funil",

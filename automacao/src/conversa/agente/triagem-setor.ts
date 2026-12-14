@@ -6,13 +6,6 @@ export function triagemPorSetorHabilitada(parametros: ParametrosConversa) {
   return parametros.some(p => p.chave === "ia.distribuicao.por_setor" && p.valor === "true");
 }
 
-export function exigirRodizioRestritoAoSetor(parametros: ParametrosConversa) {
-  // Mesmo com setorId, o CRM atual pode escolher um vinculado de outro setor.
-  // Nao tente desfazer depois: a primeira transferencia ja teria sido gravada.
-  if (parametros.some(p => p.chave === "ia.distribuicao.atendente_vinculado" && p.valor !== "false"))
-    throw new Error("TRIAGEM_SETOR_CONFLITO_ATENDENTE_VINCULADO");
-}
-
 export function opcoesTriagemSetor(segredo: string, escopo: readonly string[], agora: number) {
   const opcoes = opcoesTransferencia(segredo, escopo, agora, prefixoOpcaoSetor);
   return {

@@ -3,6 +3,7 @@ import { objeto, texto } from "../json.js";
 import { extrairTextoPdf } from "../documento-pdf.js";
 import type { DownloadMidia } from "./download.js";
 import { baixarLimitado, lerJsonMidia } from "./transporte.js";
+import type { DiagnosticoTurno } from "../diagnostico-turno.js";
 
 export const MAX_TEXTO_MIDIA = 6000;
 const MB = 1024*1024;
@@ -23,14 +24,11 @@ const formatoDeAudio = (b: Buffer) => {
   throw new Error("MIDIA_AUDIO_FORMATO_INVALIDO");
 };
 
-const instrucaoImagem = "Descreva de forma objetiva tudo que aparece na imagem. Se houver texto, medidas, nomes ou numeros, transcreva. Responda em portugues brasileiro.";
-
 export function criarProcessadorMidia(download:DownloadMidia, env:NodeJS.ProcessEnv,
-  fetchFn:typeof fetch = fetch, pdf = extrairTextoPdf) {
+  fetchFn:typeof fetch = fetch, pdf = extrairTextoPdf, lerPromptImagem?: () => Promise<string|undefined>) {
   const auth = "Bearer " + env.OPENAI_API_KEY?.trim();
   const audioModel = env.AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO?.trim() || "gpt-transcribe";
   const imagemModel = env.AUTOMACAO_CONVERSA_MODELO_IMAGEM?.trim() || "gpt-4o-mini";
-  const promptImagem = env.AUTOMACAO_CONVERSA_PROMPT_IMAGEM?.trim() || instrucaoImagem;
 
   async function openai(rota:string,body:BodyInit,etapa:string,json=false) {
     return lerJsonMidia(await baixarLimitado(fetchFn,new URL("https://api.openai.com/v1/"+rota),
@@ -38,7 +36,7 @@ export function criarProcessadorMidia(download:DownloadMidia, env:NodeJS.Process
       128*1024,25_000,etapa),etapa);
   }
 
-  return async (m:MensagemRecebida):Promise<string> => {
+  return async (m:MensagemRecebida, diagnostico?:DiagnosticoTurno):Promise<string> => {
     if (m.conteudo.tipo !== "midia" || m.conteudo.formato==="video") throw new Error("MIDIA_TIPO_NAO_SUPORTADO");
     const {formato,legenda}:ConteudoMidia = m.conteudo;
     const bytes = await download.baixar(m,formato==="audio" ? 16*MB : formato==="documento" ? 8*MB : 5*MB);
@@ -50,10 +48,16 @@ export function criarProcessadorMidia(download:DownloadMidia, env:NodeJS.Process
       form.set("file",new Blob([Uint8Array.from(bytes)],{type:mime}),"audio."+ext);
       resultado = texto((await openai("audio/transcriptions",form,"MIDIA_TRANSCRICAO")).text);
     } else if (formato==="imagem") {
+      const prompt = (await lerPromptImagem?.())?.trim();
       const tipo = formatoDeImagem(bytes);
-      const r = await openai("chat/completions",JSON.stringify({model:imagemModel,max_completion_tokens:1000,
-        messages:[{role:"user",content:[{type:"text",text:promptImagem},
-          {type:"image_url",image_url:{url:"data:"+tipo+";base64,"+bytes.toString("base64")}}]}]}),"MIDIA_DESCRICAO",true);
+      const corpo = {model:imagemModel,max_completion_tokens:1000,
+        messages:[...(prompt ? [{role:"system",content:prompt}] : []),{role:"user",content:[
+          {type:"image_url",image_url:{url:"data:"+tipo+";base64,"+bytes.toString("base64")}}]}]};
+      diagnostico?.registrar("MODELO_PEDIDO",{mensagens:corpo.messages.length,caracteresSistema:prompt?.length ?? 0,ferramentas:0},
+        {caminho:"OPENAI_IMAGEM",pedido:{endpoint:"/v1/chat/completions",modelo:imagemModel,...(prompt ? {instrucoes:prompt} : {}),corpo,
+          ferramentas:[],mensagens:[...(prompt ? [{papel:"system",origem:"sistema",caracteres:prompt.length} as const] : []),
+            {papel:"user",origem:"mensagem_atual",caracteres:0}]}});
+      const r = await openai("chat/completions",JSON.stringify(corpo),"MIDIA_DESCRICAO",true);
       resultado = texto(objeto(objeto(Array.isArray(r.choices) ? r.choices[0] : null).message).content);
     } else resultado = await pdf(bytes);
     if (!resultado?.trim()) throw new Error("MIDIA_SEM_TEXTO");

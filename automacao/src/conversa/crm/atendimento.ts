@@ -58,14 +58,29 @@ export class TransferenciaCrm {
     if (resultado.atendimentoId !== atendimentoId || resultado.leadId !== leadId || resultado.status !== "FINALIZADO")
       throw new Error("SAIR_FINALIZACAO_NAO_CONFIRMADA");
   }
-  async transferir(atendimentoId: string, atendenteId: string | null, chave: string, setorId?: string) {
+  async transferir(atendimentoId: string, atendenteId: string | null, chave: string, setorId?: string, aceitarFerias = false) {
     const url = this.base + '/internal/v1/atendimentos/' + encodeURIComponent(textoObrigatorio(atendimentoId));
     const resultado = objeto(await this.http.chamar(url + (atendenteId ? '/transferir' : '/transferir-proximo-humano'),
       { 'X-Synapse-Token': this.token, 'Idempotency-Key': chave }, atendenteId ? { atendenteId } : setorId ? { setorId } : {}));
+    const substituido = aceitarFerias && resultado.redirecionadoPorFerias===true && resultado.destinoOriginalId===atendenteId;
     if (resultado.atendimentoId !== atendimentoId || resultado.status !== 'EM_ATENDIMENTO' ||
         typeof resultado.atendenteId !== 'string' || !resultado.atendenteId ||
-        (atendenteId && resultado.atendenteId !== atendenteId)) throw new Error('TRANSFERENCIA_NAO_CONFIRMADA');
+        (atendenteId && resultado.atendenteId !== atendenteId && !substituido)) throw new Error('TRANSFERENCIA_NAO_CONFIRMADA');
     return { id: resultado.atendenteId, nome: texto(resultado.atendenteNome) };
+  }
+  async aguardar(atendimentoId:string, chave:string, setorId?:string) {
+    const rota = this.base + "/internal/v1/atendimentos/" + encodeURIComponent(atendimentoId) + "/aguardar-atendente";
+    let statusHttp = 0;
+    const r = objeto(await this.http.chamar(rota,{"X-Synapse-Token":this.token,"Idempotency-Key":chave},setorId ? {setorId} : {},
+      evento => { statusHttp=evento.http; }));
+    if (r.atendimentoId===atendimentoId && typeof r.dentroDoExpediente==="boolean") {
+      if (statusHttp===200 && r.resultado==="TRANSFERIDO" && r.status==="EM_ATENDIMENTO" && typeof r.atendenteId==="string" && r.atendenteId)
+        return {resultado:r.resultado,id:r.atendenteId,nome:texto(r.atendenteNome)} as const;
+      if (statusHttp===202 && r.resultado==="AGUARDANDO" && typeof r.primeiraVez==="boolean" && typeof r.aguardandoDesde==="string" &&
+          Number.isFinite(Date.parse(r.aguardandoDesde)) && !r.atendenteId)
+        return {resultado:r.resultado,primeiraVez:r.primeiraVez,dentroDoExpediente:r.dentroDoExpediente} as const;
+    }
+    throw new Error("TRANSFERENCIA_FILA_NAO_CONFIRMADA");
   }
   lembrete(atendimentoId:string, chave:string, texto:string, dataHora:Date) {
     return this.http.chamar(this.base+"/internal/v1/atendimentos/"+encodeURIComponent(atendimentoId)+"/lembretes",

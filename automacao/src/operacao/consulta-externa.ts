@@ -1,16 +1,18 @@
 import type { FastifyInstance } from "fastify";
 import { chavesPrompt, type Parametro } from "../conversa/agente/prompts.js";
 import { camposPerfil } from "../conversa/agente/perfil.js";
+import { lerDiagnosticoTurno } from "../conversa/diagnostico-turno.js";
 import type { CrmFunil } from "../funil/contratos.js";
 import type { ExecucaoResumo, FiltroExecucoes, RepositorioExecucoes } from "./contratos.js";
 import { autorizarTokenConsulta, autorizarTokenConsultaConfiguracaoDisbrel } from "./token-consulta.js";
 
-const fluxos = ["conversa-agente", "followup-typescript", "mensagens-sistematicas", "classificacao-funil"] as const;
+const fluxos = ["conversa-agente", "followup-typescript", "mensagens-sistematicas", "classificacao-funil", "resumo-manual"] as const;
 const prefixos: Record<string, string> = {
   "conversa-agente": "ia_", "followup-typescript": "fu_", "mensagens-sistematicas": "ms_",
   "classificacao-funil": "fn_",
+  "resumo-manual": "ev_",
 };
-const formatoId = "^(ia|fu|ms|fn)_[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$";
+const formatoId = "^(ia|fu|ms|fn|ev)_[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$";
 const idValido = new RegExp(formatoId);
 const codigoEtapa = /^(?:[A-Z_][A-Z0-9_]{1,110}(?: \([0-9]+\))?|PADRAO_UTILIZADO: [a-z0-9_.]{1,96})$/;
 const limite = { rateLimit: { max: 60, timeWindow: "1 minute" } };
@@ -54,8 +56,10 @@ export function registrarConsultaExterna(app: FastifyInstance, segredo: string, 
         const detalhe = await repositorio!.detalhar(req.params.id);
         const resumo = detalhe && resumoSeguro(detalhe);
         if (!detalhe || !resumo) return reply.code(404).send({ codigo:"EXECUCAO_NAO_ENCONTRADA" });
+        const diagnosticoTurno = resumo.fluxoId === "conversa-agente" ? lerDiagnosticoTurno(detalhe.diagnosticoTurno) : [];
         // O DTO completo do painel pode conter IDs e comprovantes de clientes.
-        return { ...resumo, etapas:detalhe.etapas.map(({ nome, status, duracaoMs }) => ({
+        return { ...resumo, ...(diagnosticoTurno.length ? { diagnosticoTurno } : {}),
+          etapas:detalhe.etapas.map(({ nome, status, duracaoMs }) => ({
           nome:codigoEtapa.test(nome) ? nome : "ETAPA_SEM_CODIGO_PUBLICO", status, duracaoMs,
         })) };
       } catch { return reply.code(503).send({ codigo:"BANCO_INDISPONIVEL" }); }
@@ -66,6 +70,7 @@ export function registrarConsultaExterna(app: FastifyInstance, segredo: string, 
 interface FontesConfiguracaoDisbrel {
   prompts?: { listarPrompts(): Promise<Parametro[]> } | undefined;
   funil?: Pick<CrmFunil, "catalogo"> | undefined;
+  execucoes?: RepositorioExecucoes | undefined;
 }
 
 const chavesConfiguracao = [...Object.values(chavesPrompt), ...Object.keys(camposPerfil)];
@@ -91,6 +96,17 @@ export function registrarConsultaConfiguracaoDisbrel(app: FastifyInstance, segre
         const etapas = await fontes.funil.catalogo();
         return { itens:etapas.map(({nome,ordem,resultado,descricao}) => ({nome,ordem,resultado,descricao:descricao ?? null})) };
       } catch { return reply.code(503).send({codigo:"CATALOGO_ETAPAS_INDISPONIVEL"}); }
+    });
+    scope.get<{Params:{id:string}}>("/execucoes/:id/pedido-modelo", {
+      config:limite, schema:{params:{type:"object",required:["id"],properties:{id:{type:"string",pattern:"^ia_[a-f0-9-]{36}$"}}}},
+    }, async (req,reply) => {
+      try {
+        if (fontes.execucoes?.estado()!=="PRONTO") return reply.code(503).send({codigo:"BANCO_NAO_PRONTO"});
+        const execucao = await fontes.execucoes.detalhar(req.params.id);
+        if (execucao?.fluxoId!=="conversa-agente") return reply.code(404).send({codigo:"EXECUCAO_NAO_ENCONTRADA"});
+        return {itens:lerDiagnosticoTurno(execucao.diagnosticoTurno,true)
+          .flatMap(e => e.pedido ? [{caminho:e.caminho,...e.pedido}] : [])};
+      } catch { return reply.code(503).send({codigo:"BANCO_INDISPONIVEL"}); }
     });
   }, {prefix:prefixo});
 }

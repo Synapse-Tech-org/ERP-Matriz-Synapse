@@ -1,5 +1,8 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { registrarEv05, RuntimeEv05 } from "./ev05/runtime.js";
+import { ProcessarEv05 } from "./ev05/processar.js";
+import { ModeloEv05 } from "./ev05/modelo.js";
 import { criarAplicacao } from "./app.js";
 import { carregarConfiguracao } from "./config.js";
 import { carregarBanco } from "./operacao/configuracao.js";
@@ -77,12 +80,26 @@ const app = criarAplicacao(
   },
   ativarConversa ? () => conversa?.entrada : undefined,
 );
+let ev05: RuntimeEv05 | undefined;
+const tokenResumo = process.env.AUTOMACAO_RESUMO_IA_TOKEN?.trim();
+const chaveIA = process.env.OPENAI_API_KEY?.trim();
+if (configuracao.automacaoHabilitada && tokenResumo) {
+  registrarEv05(app, tokenResumo, process.env.AUTOMACAO_RESUMO_IA_AUTH_HEADER?.trim() || "CRM-Synapse-RES",
+    () => ev05);
+}
 let novaTentativa: NodeJS.Timeout | undefined;
 let encerrando = false;
 async function prepararBanco(): Promise<void> {
   if (!repositorio || encerrando) return;
   try {
     await repositorio.preparar();
+    if (configuracao.automacaoHabilitada && tokenResumo && tokenCrm && chaveIA && banco && !ev05 && !encerrando) {
+      const modelo = new ModeloEv05(new HttpJson(120000), chaveIA,
+        process.env.AUTOMACAO_CONVERSA_MODELO_ATENDIMENTO?.trim() || "gpt-5.6-luna");
+      const url = (process.env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/, "");
+      ev05 = new RuntimeEv05(banco, new ProcessarEv05(new HttpJson(5000), url, tokenCrm, modelo),
+        () => app.log.warn({ codigo: "EV05_FILA_INDISPONIVEL" }));
+    }
     if (followupConfig && banco && !encerrando && !followup) {
       const candidato = new RuntimeFollowup(banco, followupConfig, (codigo) =>
         app.log.warn({ codigo }),
@@ -109,7 +126,9 @@ async function prepararBanco(): Promise<void> {
     }
     if (ativarConversa && banco && !conversa && !encerrando) {
       try {
-        const candidato = await iniciarConversa(process.env, banco, repositorio, codigo => app.log.warn({ codigo }));
+        const candidato = await iniciarConversa(process.env, banco, repositorio, codigo => app.log.warn({ codigo }),
+          tenant === "disbrel"
+            ? {diagnostico:true,midiaPublica:true,handoffCrm:true,contextoCrmNoPrompt:true,cardChatbot:true} : undefined);
         if (encerrando) await candidato.fechar();
         else conversa = candidato;
       } catch (e) {
@@ -151,6 +170,7 @@ app.addHook("onClose", async () => {
   sessoesRedis?.fechar();
   encerrando = true;
   if (novaTentativa) clearTimeout(novaTentativa);
+  await ev05?.fechar();
   await conversa?.fechar();
   await followup?.fechar();
   await sistematicas?.fechar();

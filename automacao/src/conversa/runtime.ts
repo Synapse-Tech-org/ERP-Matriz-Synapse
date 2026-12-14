@@ -10,11 +10,12 @@ import { canalLista } from "./envio-lista.js";
 import { MemoriaAgente } from "./agente/memoria.js";
 import { modeloOpenAI } from "./agente/openai.js";
 import { criarTurnoWebhook } from "./agente/turno-webhook.js";
-import { lerPrompts, type Parametro } from "./agente/prompts.js";
+import { chavesPrompt, lerPrompts, type Parametro } from "./agente/prompts.js";
 import type { MensagemRecebida } from "./entrada.js";
 import type { EntradaConversa } from "./webhook.js";
 import { diagnosticoHttpConversa } from "./diagnostico-http.js";
 import type { DecisaoConversa } from "./decisoes.js";
+import { DiagnosticoTurno, normalizarFala, repeticoes } from "./diagnostico-turno.js";
 import { PendenciasAtendentePostgres } from "./agente/pendencia-atendente.js";
 import type { Descartes } from "./descartes.js";
 import { RespostasFollowupPostgres } from "./agente/resposta-followup.js";
@@ -27,6 +28,9 @@ import { criarDownloadMidia } from "./midia/download.js";
 import { criarProcessadorMidia } from "./midia/processar.js";
 import { criarCatalogoEquipe } from "./crm/equipe.js";
 import { carregarPublicoConversa, numeroNoPublico } from "./publico.js";
+import { CardChatbotCrm, causaInformacoesChatbot } from "./crm/informacoes-chatbot.js";
+import { InformacoesChatbotPendentes } from "./agente/informacoes-chatbot-pendentes.js";
+import { resumoTransferenciaHabilitado } from "./agente/configuracao-resumo-transferencia.js";
 
 const fila = "conversa-agente-texto";
 const filaAvaliacao = "conversa-avaliacao-finalizada";
@@ -40,7 +44,9 @@ export function codigoSeguro(e: unknown) {
 }
 
 export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: ConfiguracaoBanco,
-  prompts: { listarPrompts(): Promise<Parametro[]> }, avisar: (codigo: string) => void) {
+  prompts: { listarPrompts(): Promise<Parametro[]> }, avisar: (codigo: string) => void,
+  perfil: {diagnostico?:boolean; midiaPublica?:boolean; handoffCrm?:boolean; contextoCrmNoPrompt?:boolean;
+    cardChatbot?:boolean} = {}) {
   const { restricao: publico, numeros } = carregarPublicoConversa(env);
   if (env.AUTOMACAO_CONVERSA_MODO !== "AGENTE_IA") throw new Error("MODO_CONVERSA_NAO_IMPLEMENTADO");
   const token = textoObrigatorio(env.AUTOMACAO_WEBHOOK_REPASSE_TOKEN);
@@ -55,7 +61,8 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     throw new Error("BUFFER_JANELA_INVALIDA");
   const http = new HttpJson(10000);
   const catalogoEquipe = criarCatalogoEquipe(env,new HttpJson(10000));
-  const agente = { prompts, modelo: modeloOpenAI(env), canal: canalDeConversa(canal, http, publico) };
+  const agente = { prompts, modelo: modeloOpenAI(env,undefined,perfil.contextoCrmNoPrompt,perfil.cardChatbot),
+    canal: canalDeConversa(canal, http, publico) };
   lerPrompts(await prompts.listarPrompts());
   const pool = new Pool({ ...banco, max: 2, connectionTimeoutMillis: 5000, statement_timeout: 15000 });
   pool.on("error", () => avisar("BANCO_CONVERSA_INDISPONIVEL"));
@@ -65,9 +72,16 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     JSON.stringify([env.SYNAPSE_TENANT_CODIGO,env.AUTOMACAO_CRM_URL,banco.database,banco.user]),janelaBuffer,
     () => avisar("BUFFER_REDIS_INDISPONIVEL")).catch(async e => { await pool.end(); throw e; });
   const hostsZApi = new Set((env.AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI ?? "").split(",").map(h=>h.trim().toLowerCase()).filter(Boolean));
-  const processarMidia = criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi),env);
+  const processarMidia = criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi,fetch,perfil.midiaPublica),env,
+    undefined,undefined,async () => (await prompts.listarPrompts()).find(p=>p.chave===chavesPrompt.imagem)?.valor);
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
   const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);
+  const cardChatbot = perfil.cardChatbot ? {
+    habilitado:async () => resumoTransferenciaHabilitado(await prompts.listarPrompts()),
+    crm:new CardChatbotCrm((env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/,""),
+      textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO),new HttpJson(1500,fetch,causaInformacoesChatbot)),
+    pendentes:new InformacoesChatbotPendentes(pool),
+  } : undefined;
   const avaliacao = new FluxoAvaliacao({
     base:(env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/,""),
     token:textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO),http,pendencias:pendenciasAvaliacao,
@@ -77,6 +91,8 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   const tokenAvaliacao = env.AUTOMACAO_AVALIACAO_TOKEN;
   const headerAvaliacao = env.AUTOMACAO_AVALIACAO_AUTH_HEADER?.trim().toLowerCase();
   const processar = criarTurnoWebhook(env, { agente, modelos, http, memoria: new MemoriaAgente(pool),
+    ...(perfil.handoffCrm ? {handoffCrm:true} : {}),
+    ...(cardChatbot ? {cardChatbot} : {}),
     pendencias:new PendenciasAtendentePostgres(pool),
     respostasFollowup:new RespostasFollowupPostgres(pool),
     avaliacao,buffer,suprimirAvaliacao:atendimento => pendenciasAvaliacao.suprimir(atendimento),
@@ -88,12 +104,12 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
       provedor.validar(pedido);
       return provedor.enviar(pedido);
     }} : {}) });
-  async function registrarDescartes(descartes: Descartes) {
+  async function registrarDescartes(descartes: Descartes, diagnostico?: DiagnosticoTurno) {
     // Um registro por repasse, sem guardar telefone, texto ou identidade da mensagem.
     await pool.query(`INSERT INTO automacao_infra.followup_rodada
       (id,fluxo,status,finalizado_em,resultados)
       VALUES ($1,'conversa-agente','discarded',now(),$2)`,
-      [randomUUID(), JSON.stringify({ descartes })]);
+      [randomUUID(), JSON.stringify({ descartes, ...(diagnostico ? { diagnosticoTurno:diagnostico.eventos() } : {}) })]);
   }
   let limpeza: NodeJS.Timeout | undefined;
   let relogioBuffer: NodeJS.Timeout | undefined;
@@ -107,40 +123,50 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     }
     finally { buffer.fechar(); await pool.end(); }
   }
-  async function executar(id:string, trabalho:(registrar:(d:DecisaoConversa) => void) => Promise<string>) {
+  async function executar(id:string, trabalho:(registrar:(d:DecisaoConversa) => void, diagnostico?:DiagnosticoTurno) => Promise<string>,
+    filaMeta?:{ retryCount:number; retryLimit:number }) {
+    const diagnostico = perfil.diagnostico ? new DiagnosticoTurno() : undefined;
+    if (filaMeta) diagnostico?.registrar("FILA", filaMeta);
     // A chave primaria do painel continua protegendo depois da limpeza dos jobs.
     const nova = await pool.query("INSERT INTO automacao_infra.followup_rodada(id,fluxo) VALUES($1,'conversa-agente') ON CONFLICT DO NOTHING RETURNING id", [id]);
     if (!nova.rowCount) {
-      try { await registrarDescartes({ DUPLICADO:1 }); }
+      diagnostico?.registrar("REEXECUCAO_BLOQUEADA", {});
+      try { await registrarDescartes({ DUPLICADO:1 },diagnostico); }
       catch { avisar("DESCARTE_DUPLICADO_NAO_PERSISTIDO"); }
       return;
     }
     let status = "success", motivo: string;
     const decisoes: DecisaoConversa[] = [];
-    try { motivo = await trabalho(decisao => decisoes.push(decisao)); }
+    try { motivo = await trabalho(decisao => decisoes.push(decisao),diagnostico); }
     catch (e) { motivo = codigoSeguro(e); status = "error"; }
-    // Os codigos registram a fase sem guardar telefone, prompt ou corpo da resposta.
+    const diagnosticoTurno = diagnostico?.eventos();
+    // O trace registra contagens e IDs tecnicos, nao o conteudo do turno.
     await pool.query("UPDATE automacao_infra.followup_rodada SET finalizado_em=now(),status=$2,motivo=$3,resultados=$4 WHERE id=$1",
-      [id,status,motivo,JSON.stringify({decisoes})]);
+      [id,status,motivo,JSON.stringify({decisoes,...(diagnosticoTurno?.length ? {diagnosticoTurno} : {})})]);
     if (status === "error") throw new Error(motivo);
   }
   async function processarLote() {
     const lote = await buffer.retirar();
     if (!lote) return;
     try {
-      await executar(lote.id,async registrar => {
+      await executar(lote.id,async (registrar,diagnostico) => {
         const ancora = lote.itens.at(-1);
         if (!ancora) return "BUFFER_VAZIO";
         if (!numeroNoPublico(numeros,ancora.telefone) || ancora.provedor!==canal.tipo || ancora.instancia!==instancia)
           return "FORA_DO_PUBLICO";
+        if (diagnostico) diagnostico.registrar("LOTE", {
+          itens:lote.itens.length, idsRepetidos:repeticoes(lote.itens.map(m => m.mensagemId)),
+          textosRepetidos:repeticoes(lote.itens.flatMap(m => m.conteudo.tipo==="texto"
+            ? [normalizarFala(m.conteudo.texto)] : [])),
+        });
         return processar(lote.id,ancora,registrar,{
           vigente:atendimento => buffer.vigente(lote,atendimento,ancora),
           prepararTexto:async () => {
-            const agrupada = await agruparMensagens(lote.itens,processarMidia,registrar);
+            const agrupada = await agruparMensagens(lote.itens,m=>processarMidia(m,diagnostico),registrar);
             if (agrupada.conteudo.tipo!=="texto") throw new Error("BUFFER_SEM_CONTEUDO");
             return agrupada.conteudo.texto;
           },
-        });
+        },diagnostico);
       });
     } catch { /* executar ja registra o erro no painel. */ }
     finally { await buffer.concluir(lote); }
@@ -149,10 +175,11 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     await pendenciasAvaliacao.expirar();
     await boss.start();
     await boss.createQueue(fila, { retryLimit: 0, expireInSeconds: 180, retentionSeconds: 600, deleteAfterSeconds: 3600 });
-    await boss.work<MensagemRecebida>(fila, { localConcurrency: 1 }, async jobs => {
-      for (const { id, data } of jobs) await executar(id, registrar =>
+    const opcoesWorker = { localConcurrency:1, includeMetadata:true } as const;
+    await boss.work<MensagemRecebida, void, typeof opcoesWorker>(fila, opcoesWorker, async jobs => {
+      for (const { id, data, retryCount, retryLimit } of jobs) await executar(id, (registrar,diagnostico) =>
         numeroNoPublico(numeros,data.telefone) && data.provedor === canal.tipo && data.instancia === instancia
-          ? processar(id,data,registrar) : Promise.resolve("FORA_DO_PUBLICO"));
+          ? processar(id,data,registrar,undefined,diagnostico) : Promise.resolve("FORA_DO_PUBLICO"), { retryCount, retryLimit });
     });
     if (tokenAvaliacao?.trim() && headerAvaliacao && /^[a-z0-9-]+$/.test(headerAvaliacao)) {
       await boss.createQueue(filaAvaliacao, {retryLimit:0,expireInSeconds:180,retentionSeconds:600,deleteAfterSeconds:3600});
@@ -162,6 +189,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     }
     limpeza = setInterval(() => {
       void pendenciasAvaliacao.expirar().catch(() => avisar("AVALIACAO_LIMPEZA_PENDENTE"));
+      void cardChatbot?.pendentes.expirar().catch(() => avisar("CARD_CHATBOT_LIMPEZA_PENDENTE"));
     },60_000);
     limpeza.unref();
     relogioBuffer = setInterval(() => {

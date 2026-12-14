@@ -1,6 +1,8 @@
 import cookie from "@fastify/cookie";
 import { chavesPrompt, type Parametro } from "../conversa/agente/prompts.js";
+import { conjuntoChavesRegraPrompt, limiteRegraPrompt } from "../conversa/agente/regras-prompt.js";
 import { camposPerfil, validarPerfil } from "../conversa/agente/perfil.js";
+import { chaveResumoTransferencia, resumoTransferenciaHabilitado } from "../conversa/agente/configuracao-resumo-transferencia.js";
 import rateLimit from "@fastify/rate-limit";
 import arquivos from "@fastify/static";
 import type { FastifyInstance } from "fastify";
@@ -51,7 +53,7 @@ export function registrarPainel(
   if (deps.token) {
     registrarConsultaExterna(app, deps.token, deps.repositorio);
     if (painel.tenant === "disbrel") registrarConsultaConfiguracaoDisbrel(app, deps.token,
-      { prompts:painel.prompts, funil:painel.funilDiagnostico });
+      { prompts:painel.prompts, funil:painel.funilDiagnostico, execucoes:deps.repositorio });
   }
   app.get("/", async (_req, reply) => reply.redirect("/painel/"));
   if (painel.raizArquivos && existsSync(painel.raizArquivos))
@@ -147,25 +149,39 @@ export function registrarPainel(
         reply.clearCookie("synapse_automacao", { path: "/painel" });
         return { encerrada: true };
       });
-      registrarConsultasOperacao(scope, config, deps);
+      registrarConsultasOperacao(scope,config,deps,req=>req.usuarioPainel?.papel==="ADMINISTRADOR");
       if (painel.funil && sessoes)
         registrarRotasFunil(scope, painel.funil, id => sessoes.tokenParaCrm(id));
-      const permitidas = new Set<string>([...Object.values(chavesPrompt), ...Object.keys(camposPerfil)]);
-      scope.get("/prompts", async (req, reply) => {
+      const regras = conjuntoChavesRegraPrompt;
+      const permitidas = new Set<string>([...Object.values(chavesPrompt), ...Object.keys(camposPerfil), ...regras]);
+      const admiteResumoTransferencia = painel.tenant === "disbrel";
+      scope.get("/prompts", async (_req, reply) => {
         if (!painel.prompts) return reply.code(503).send();
-        const salvos = new Map((await painel.prompts.listarPrompts()).map(p=>[p.chave,p.valor]));
-        return Array.from(permitidas,chave=>({chave,valor:salvos.get(chave)??""}));
+        const parametros = await painel.prompts.listarPrompts();
+        const salvos = new Map(parametros.map(p=>[p.chave,p.valor]));
+        const campos = Array.from(permitidas,chave=>({chave,valor:salvos.get(chave)??""}));
+        if (admiteResumoTransferencia) campos.push({
+          chave:chaveResumoTransferencia,valor:String(resumoTransferenciaHabilitado(parametros)),
+        });
+        return campos;
       });
       scope.put<{Params:{chave:string}; Body:{valor:string}}>("/prompts/:chave", {
         bodyLimit:131072, schema:{body:{type:"object",required:["valor"],additionalProperties:false,
-          properties:{valor:{type:"string",maxLength:32000}}}}
+          properties:{valor:{type:"string",maxLength:limiteRegraPrompt}}}}
       }, async (req, reply) => {
-        if (!permitidas.has(req.params.chave)) return reply.code(404).send();
-        if (Object.hasOwn(camposPerfil,req.params.chave)
-          ? !validarPerfil(req.params.chave,req.body.valor.trim()) : !req.body.valor.trim()) return reply.code(400).send();
+        const {chave} = req.params;
+        const {valor} = req.body;
+        if (chave === chaveResumoTransferencia) {
+          if (!admiteResumoTransferencia) return reply.code(404).send();
+          if (valor !== "true" && valor !== "false") return reply.code(400).send();
+        } else {
+          if (!permitidas.has(chave)) return reply.code(404).send();
+          if (Object.hasOwn(camposPerfil,chave) ? !validarPerfil(chave,valor.trim()) : !regras.has(chave) && !valor.trim())
+            return reply.code(400).send();
+        }
         if (req.usuarioPainel?.papel !== "ADMINISTRADOR") return reply.code(403).send();
         if (!painel.prompts) return reply.code(503).send();
-        await painel.prompts.salvarPrompt(req.params.chave, req.body.valor, req.usuarioPainel.id);
+        await painel.prompts.salvarPrompt(chave,valor,req.usuarioPainel.id);
         return reply.code(204).send();
       });
     },

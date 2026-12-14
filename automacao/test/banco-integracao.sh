@@ -47,7 +47,11 @@ provisionar
 [ "$(consulta automacao_fixture 'SELECT count(*) FROM credentials_entity')" = 0 ]
 [ "$(consulta automacao_fixture 'SELECT count(*) FROM execution_entity')" = 0 ]
 [ "$(consulta automacao_fixture 'SELECT count(*) FROM public.faq')" = 0 ]
-[ "$(consulta automacao_fixture 'SELECT count(*) FROM automacao_infra.migracao')" = 17 ]
+[ "$(consulta automacao_fixture 'SELECT count(*) FROM automacao_infra.migracao')" = 22 ]
+[ "$(consulta automacao_fixture "SELECT count(*) FROM automacao_infra.prompt_conversa WHERE chave='conversa.ia.prompt.imagem' AND valor IS NOT NULL")" = 1 ]
+[ "$(consulta automacao_fixture "SELECT count(*) FROM automacao_infra.prompt_conversa WHERE chave LIKE 'conversa.ia.regra.%' AND valor IS NOT NULL")" = 12 ]
+[ "$(consulta automacao_fixture "SELECT strpos(valor,'OUTRO') = 0 FROM automacao_infra.prompt_conversa WHERE chave='conversa.ia.regra.router'")" = t ]
+[ "$(consulta automacao_fixture "SELECT to_regclass('automacao_infra.informacoes_chatbot_pendentes') IS NOT NULL")" = t ]
 [ "$(consulta n8n_fixture 'SELECT count(*) FROM credentials_entity')" = 1 ]
 [ "$(consulta automacao_fixture "SELECT count(*) FROM pg_type WHERE typname='fixture_enum'")" = 1 ]
 [ "$(consulta automacao_fixture "SELECT to_regclass('public.fixture_status_idx') IS NOT NULL")" = t ]
@@ -96,7 +100,7 @@ docker run --rm --network "container:$container" \
   -w /app node:22-alpine node test/funil-integracao.mjs
 
 # Simula o banco de homologacao com V1/V2 e FAQ ja cadastrada.
-# O preparador atualizado deve aplicar V3-V9 sem reclonar nem perder registros.
+# O preparador atualizado deve aplicar as migracoes restantes sem reclonar nem perder registros.
 consulta postgres 'CREATE DATABASE legado_fixture OWNER automacao_fixture_app' >/dev/null
 consulta legado_fixture "SET ROLE automacao_fixture_app;
 CREATE SCHEMA automacao_infra;
@@ -118,7 +122,8 @@ INSERT INTO public.faq (nome,pergunta,resposta) VALUES ('legado','Preservar?','S
 provisionar legado_fixture
 [ "$(consulta legado_fixture 'SELECT count(*) FROM public.faq')" = 1 ]
 [ "$(consulta legado_fixture 'SELECT count(*) FROM public.n8n_chat_histories')" = 0 ]
-[ "$(consulta legado_fixture 'SELECT count(*) FROM automacao_infra.migracao')" = 17 ]
+[ "$(consulta legado_fixture 'SELECT count(*) FROM automacao_infra.migracao')" = 22 ]
+[ "$(consulta legado_fixture "SELECT to_regclass('automacao_infra.informacoes_chatbot_pendentes') IS NOT NULL")" = t ]
 [ "$(consulta legado_fixture 'SELECT count(*) FROM preservar')" = 1 ]
 consulta legado_fixture "UPDATE automacao_infra.migracao SET checksum='adulterado' WHERE versao=1" >/dev/null
 if provisionar legado_fixture; then echo 'ERRO: aceitou checksum alterado' >&2; exit 1; fi

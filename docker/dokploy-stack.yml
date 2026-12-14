@@ -451,7 +451,6 @@ services:
       AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS: ${AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS:-10}
       AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO: ${AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO:-gpt-transcribe}
       AUTOMACAO_CONVERSA_MODELO_IMAGEM: ${AUTOMACAO_CONVERSA_MODELO_IMAGEM:-gpt-4o-mini}
-      AUTOMACAO_CONVERSA_PROMPT_IMAGEM: ${AUTOMACAO_CONVERSA_PROMPT_IMAGEM:-}
       AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI: ${AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI:-}
       AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO: ${AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO:-}
       AUTOMACAO_CRM_EQUIPE_EMAIL: ${AUTOMACAO_CRM_EQUIPE_EMAIL:-}
@@ -460,6 +459,8 @@ services:
       AUTOMACAO_AVALIACAO_TOKEN: ${AUTOMACAO_AVALIACAO_TOKEN:-}
       AUTOMACAO_AVALIACAO_AUTH_HEADER: ${AUTOMACAO_AVALIACAO_AUTH_HEADER:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AUTOMACAO_RESUMO_IA_TOKEN: ${AUTOMACAO_RESUMO_IA_TOKEN:-}
+      AUTOMACAO_RESUMO_IA_AUTH_HEADER: ${AUTOMACAO_RESUMO_IA_AUTH_HEADER:-CRM-Synapse-RES}
       AUTOMACAO_REDIS_URL: ${AUTOMACAO_REDIS_URL:-redis://redis:6379}
       SYNAPSE_TENANT_CODIGO: ${SYNAPSE_TENANT_CODIGO:-}
       AUTOMACAO_SISTEMATICAS_HABILITADAS: ${AUTOMACAO_SISTEMATICAS_HABILITADAS:-false}
@@ -641,6 +642,16 @@ services:
         target: /opt/automacao/migrations/V16__buffer_conversa.sql
       - source: automacao-migracao-v17
         target: /opt/automacao/migrations/V17__classificacao_funil.sql
+      - source: automacao-migracao-v18
+        target: /opt/automacao/migrations/V18__informacoes_chatbot_pendentes.sql
+      - source: automacao-migracao-v19
+        target: /opt/automacao/migrations/V19__prompt_editavel_de_imagem.sql
+      - source: automacao-migracao-v20
+        target: /opt/automacao/migrations/V20__regras_editaveis_de_prompt.sql
+      - source: automacao-migracao-v21
+        target: /opt/automacao/migrations/V21__ajustar_regra_do_router_a_duas_categorias.sql
+      - source: automacao-migracao-v22
+        target: /opt/automacao/migrations/V22__resumo_manual.sql
     networks:
       - synapse-internal
     deploy:
@@ -858,3 +869,13 @@ configs:
     file: ../automacao/banco/migrations/V16__buffer_conversa.sql
   automacao-migracao-v17:
     file: ../automacao/banco/migrations/V17__classificacao_funil.sql
+  automacao-migracao-v18:
+    file: ../automacao/banco/migrations/V18__informacoes_chatbot_pendentes.sql
+  automacao-migracao-v19:
+    file: ../automacao/banco/migrations/V19__prompt_editavel_de_imagem.sql
+  automacao-migracao-v20:
+    file: ../automacao/banco/migrations/V20__regras_editaveis_de_prompt.sql
+  automacao-migracao-v21:
+    file: ../automacao/banco/migrations/V21__ajustar_regra_do_router_a_duas_categorias.sql
+  automacao-migracao-v22:
+    file: ../automacao/banco/migrations/V22__resumo_manual.sql

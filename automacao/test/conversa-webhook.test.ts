@@ -33,7 +33,7 @@ test("vinculo usa o ID exato registrado por cada tradutor do CRM", () => {
 function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["buffer"],
   expediente?:{falharLembrete?:boolean; nominal?:"unico"|"ambiguo"|"id_inventado"; distribuiFora?:boolean;
     recusado?:boolean|"setor"; semEquipe?:boolean; catalogoSetores?:"ausente"|"falha";
-    escolhaSetor?:"valida"|"inventada"; configFora?:string}) {
+    escolhaSetor?:"valida"|"inventada"; configFora?:string; vinculado?:boolean}) {
   const passos: string[] = [];
   const registros: unknown[] = [];
   const semEquipe = opcao.startsWith("transferir sem equipe") || Boolean(expediente && (!expediente.distribuiFora || expediente.semEquipe));
@@ -66,6 +66,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     if (url.endsWith("/atendentes/disponiveis")) return semEquipe ? [] : [{usuarioId:atendente,nome:"Ana"}];
     if (url.endsWith("/automation-config")) return {parametros:[
       {chave:"transferencia.por_lista",valor:String(!rodizio)},
+      ...(expediente?.vinculado ? [{chave:"ia.distribuicao.atendente_vinculado",valor:"true"}] : []),
       ...(expediente?.distribuiFora || expediente?.configFora ? [{chave:"ia.distribuicao.fora_expediente",
         valor:expediente.configFora ?? '{"ativa":true}'}] : []),
       ...(expediente ? [{chave:"alerta.horario_cliente.inicio",valor:"08:00"},
@@ -120,7 +121,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     throw new Error("ROTA_INESPERADA");
   }};
   const modelo = new ModeloDeAtendimento({chamar:async (_url,_headers,corpo) => {
-    const triagem = opcao.startsWith("transferir");
+    const triagem = opcao.startsWith("transferir") || opcao === "triagem conversa";
     const resposta = passos.includes("modelo");
     const pedido = corpo as Record<string,unknown>;
     assert.equal(pedido.model, resposta ? "gpt-6-luna" : "router");
@@ -128,12 +129,14 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     assert.equal(pedido.reasoning_effort, triagem && resposta ? "none" : undefined);
     if (resposta) {
       const instrucoes = (pedido.messages as {content:string}[])[0]?.content ?? "";
-      assert.equal(instrucoes.includes("Na primeira resposta de texto, comece com esta saudacao"), !expediente);
+      assert.doesNotMatch(instrucoes,/Na primeira resposta de texto, comece com esta saudacao/);
+      const contextoCrm = (pedido.messages as {content:string}[])[1]?.content ?? "";
+      assert.match(contextoCrm,/"expediente_aberto":/);
     }
     const saida = resposta ? "resposta fixture" : triagem ? "TRIAGEM_OU_TRANSFERENCIA" :
-      opcao==="fallback" ? "OUTRO" : "DUVIDA_INSTITUCIONAL";
+      opcao==="categoria invalida" ? "SEM_CATEGORIA" : "DUVIDA_INSTITUCIONAL";
     passos.push("modelo");
-    if (triagem && resposta) {
+    if (triagem && resposta && opcao !== "triagem conversa") {
       if (expediente?.nominal) {
         const pedidoTexto = JSON.stringify(pedido.messages);
         assert.match(pedidoTexto,/LISTA_DE_ATENDENTES.*Ana Souza/);
@@ -260,13 +263,19 @@ test("repasse Evolution enfileira escolha do #sair e mantem o filtro do piloto",
   ]);
 });
 
-test("saida Outros responde pela triagem sem expor a ferramenta de transferencia", async () => {
-  const {passos,processar} = simular("fallback");
+test("triagem recebe a ferramenta e pode conversar sem aciona-la", async () => {
+  const {passos,processar} = simular("triagem conversa");
   const decisoes: string[] = [];
   assert.equal(await processar("job",mensagem!,d=>decisoes.push(d)),"ENVIADO_E_REGISTRADO");
-  assert.deepEqual(decisoes,["ROUTER_OUTRO","CAMINHO_TRIAGEM_SEM_FERRAMENTA",
+  assert.deepEqual(decisoes,["ROUTER_TRIAGEM_OU_TRANSFERENCIA","CAMINHO_TRIAGEM",
     "ENVIO_ACEITO_PELO_PROVEDOR","REGISTRO_CONCLUIDO_NO_CRM"]);
   assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
+});
+
+test("classificacao invalida nao aciona outro agente nem envia mensagem", async () => {
+  const {passos,processar} = simular("categoria invalida");
+  await assert.rejects(processar("job",mensagem!),/INTENCAO_NAO_RECONHECIDA/);
+  assert.deepEqual(passos,["modelo"]);
 });
 
 test("lote Meta contabiliza itens ignorados mesmo quando tem texto elegivel", async t => {
@@ -371,9 +380,9 @@ test("fora do expediente o modelo escolhe pelo nome em texto livre sem regex; am
   assert.ok(falha.passos.includes("registro"),"confirma a transferencia apesar da falha de lembrete");
 });
 
-test("fora do expediente, a IA recebe o catalogo e a transferencia nao exige IDs nem termos configurados", async () => {
+test("fora do expediente, a IA recebe o catalogo e encaminha por setor com o vinculo ligado", async () => {
   const m:MensagemRecebida = {...mensagem!,conteudo:{tipo:"texto",texto:"Queria conversar com alguem sobre o valor antes de fechar"}};
-  const s = simular("transferir fora",undefined,{distribuiFora:true,escolhaSetor:"valida"});
+  const s = simular("transferir fora",undefined,{distribuiFora:true,escolhaSetor:"valida",vinculado:true});
   const etapas:string[] = [];
   assert.equal(await s.processar("job",m,e=>etapas.push(e)),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
   assert.ok(etapas.includes("TRANSFERENCIA_FORA_EXPEDIENTE_POR_SETOR"));

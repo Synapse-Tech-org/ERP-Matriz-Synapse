@@ -13,6 +13,7 @@ import { FalhaIntegracao, type TransporteJson } from "../src/followup/http.js";
 const vendas = {id:"10000000-0000-4000-8000-000000000001",nome:"Vendas"};
 const suporte = {id:"10000000-0000-4000-8000-000000000002",nome:"Suporte"};
 const ana = {usuarioId:"20000000-0000-4000-8000-000000000001",nome:"Ana"};
+const bia = {usuarioId:"20000000-0000-4000-8000-000000000002",nome:"Bia",setorId:vendas.id};
 const entrada:MensagemRecebida = {
   provedor:"meta",instancia:"fixture",telefone:"5511999990001",mensagemId:"inicial",
   mensagemRespondidaId:null,
@@ -51,6 +52,7 @@ function fixture() {
   let setores = [vendas,suporte], vinculado = false, recusado = false, transferido = false;
   let triagemPorSetor = true;
   const transferencias:unknown[] = [], registros:unknown[] = [], botoes:PedidoMensagem[] = [];
+  const textos:string[] = [];
   const http:TransporteJson = {chamar:async(url,_headers,corpo)=>{
     if (url.includes("/mensagens-recebidas/atendimento?")) return {
       atendimentoId:"at1",ativo:true,status:transferido?"EM_ATENDIMENTO":"EM_IA",
@@ -63,14 +65,17 @@ function fixture() {
       {chave:"alerta.horario_cliente.fim",valor:"18:00"},
     ]};
     if (url.endsWith("/atendentes/disponiveis")) return [ana];
-    if (url.endsWith("/faq/ativas") || url.endsWith("/mensagens-sistema")) return [];
+    if (url.endsWith("/faq/ativas")) return [];
+    if (url.endsWith("/mensagens-sistema")) return vinculado ?
+      [{chave:"TRANSFERENCIA_PARA_ATENDENTE",texto:"Transferido para {atendente}."}] : [];
     if (url.endsWith("/envios-automacao/reservas")) return {atendimentoId:"at1",novaReserva:true,...corpo as object};
     if (url.endsWith("/mensagens-enviadas")) { registros.push(corpo); return {}; }
     if (url.endsWith("/transferir-proximo-humano")) {
       transferencias.push(corpo);
       if (recusado) throw new FalhaIntegracao("HTTP_409_SEM_ATENDENTE_ELEGIVEL",409);
       transferido = true;
-      return {atendimentoId:"at1",status:"EM_ATENDIMENTO",atendenteId:ana.usuarioId};
+      const destino = vinculado ? bia : ana;
+      return {atendimentoId:"at1",status:"EM_ATENDIMENTO",atendenteId:destino.usuarioId,atendenteNome:destino.nome};
     }
     throw new Error("ROTA_INESPERADA");
   }};
@@ -82,7 +87,7 @@ function fixture() {
   }},"http://modelo","fixture");
   const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"fixture"},{
     agente:{modelo,prompts:{listarPrompts:async()=>Object.values(chavesPrompt).map(chave=>({chave,valor:"teste"}))},
-      canal:{enviar:async()=>assert.fail("nao deve enviar texto neste teste")}},
+      canal:{enviar:async(_telefone,texto)=>{textos.push(texto);return "wamid.texto";}}},
     modelos:{modeloRouter:"router",modeloInstitucional:"institucional",modeloTriagem:"triagem"},
     memoria:{historico:async()=>[],registrarTurno:async()=>{},resetar:async()=>{}},
     http,agora:()=>new Date("2026-12-04T15:00:00Z"),
@@ -91,7 +96,7 @@ function fixture() {
   });
   const clique = (id:string):MensagemRecebida => ({...entrada,mensagemId:"clique",
     conteudo:{tipo:"clique",origem:"botao",opcaoId:id,rotulo:"rotulo nao confiavel"}});
-  return { processar,clique,botoes,transferencias,registros,
+  return { processar,clique,botoes,transferencias,registros,textos,
     desativarSuporte:()=>{setores=[vendas];},ligarVinculado:()=>{vinculado=true;},recusar:()=>{recusado=true;},
     desligarTriagem:()=>{triagemPorSetor=false;} };
 }
@@ -117,8 +122,23 @@ test("conta tecnica nao habilita triagem por setor; o toggle vem do CRM",async()
   assert.deepEqual(f.transferencias,[{}]);
 });
 
+test("com setores e vinculado ligados, o clique envia o setor e respeita o vinculado retornado pelo CRM",async()=>{
+  for (const vinculoAntesDoMenu of [true,false]) {
+    const f = fixture();
+    if (vinculoAntesDoMenu) f.ligarVinculado();
+    assert.equal(await f.processar("turno",entrada),"TRIAGEM_SETORES_ENVIADOS");
+    assert.deepEqual(f.botoes[0]?.botoes.map(b=>b.titulo),["Vendas","Suporte"]);
+    assert.deepEqual(f.transferencias,[]);
+    f.ligarVinculado();
+    const m = f.clique(f.botoes[0]!.botoes[1]!.id);
+    assert.equal(await f.processar("click",m),"TRANSFERIDO_COM_AVISO_REGISTRADO");
+    assert.deepEqual(f.transferencias,[{setorId:suporte.id}]);
+    assert.deepEqual(f.textos,["Transferido para Bia."]);
+  }
+});
+
 test("mudancas de configuracao e falta de atendente nao desviam a conversa para outro setor",async()=>{
-  for (const caso of ["setor removido","triagem desligada","vinculado","sem atendente"]) {
+  for (const caso of ["setor removido","triagem desligada","sem atendente"]) {
     const f = fixture();
     await f.processar("turno",entrada);
     const m = f.clique(f.botoes[0]!.botoes[1]!.id);
@@ -128,9 +148,6 @@ test("mudancas de configuracao e falta de atendente nao desviam a conversa para 
     } else if (caso==="triagem desligada") {
       f.desligarTriagem();
       assert.equal(await f.processar("click",m),"TRIAGEM_SETOR_DESLIGADA");
-    } else if (caso==="vinculado") {
-      f.ligarVinculado();
-      await assert.rejects(f.processar("click",m),/TRIAGEM_SETOR_CONFLITO_ATENDENTE_VINCULADO/);
     } else {
       f.recusar();
       assert.equal(await f.processar("click",m),"SEM_ATENDENTE_SEM_AVISO_CONFIGURADO");

@@ -1,37 +1,80 @@
 import { Save } from "lucide";
 import { camposPerfil } from "../../src/conversa/agente/perfil";
 import { chavesPrompt } from "../../src/conversa/agente/prompts";
+import { chaveResumoTransferencia } from "../../src/conversa/agente/configuracao-resumo-transferencia";
+import { limiteRegraPrompt } from "../../src/conversa/agente/regras-prompt";
 import { api } from "./api";
 import { aoCarregar, comando, elemento, falhaDeGravacao, mensagem, rotular } from "./controles";
 import { t } from "./textos";
+import { gruposRegras } from "./regras-prompt";
 
+type CampoEditor = readonly [chave: string, rotulo: string, condicao?: string];
+const { imagem: _imagem, ...chavesEditor } = chavesPrompt;
 const grupos = [
-  { titulo: t.prompts.instrucoes, campos: Object.entries(chavesPrompt).map(([nome, chave]) =>
-    [chave, t.prompts[nome as keyof typeof chavesPrompt]] as const) },
+  { titulo: t.prompts.instrucoes, campos: Object.entries(chavesEditor).map(([nome, chave]) =>
+    [chave, t.prompts[nome as keyof typeof chavesEditor]] as const) },
   { titulo: t.prompts.perfil, campos: Object.entries(camposPerfil).map(([chave, campo]) =>
     [chave, campo.rotulo] as const) },
 ];
 
-export function editorPrompts(podeEditar: boolean): HTMLElement {
+function resumirTransferencia(valor: string, podeEditar: boolean) {
+  const ajuste = elemento("div", "prompt-setting");
+  const campo = elemento("input", "prompt-switch");
+  campo.type = "checkbox";
+  campo.setAttribute("role", "switch");
+  campo.checked = valor === "true";
+  campo.disabled = !podeEditar;
+  const rotulo = elemento("label", "prompt-setting-label");
+  rotulo.append(elemento("span", "", t.prompts.resumoTransferencia), campo);
+  const aviso = elemento("p", "prompt-setting-status muted");
+  aviso.setAttribute("role", "status");
+  if (!podeEditar) mensagem(aviso,t.configuracao.somenteLeitura);
+  ajuste.append(rotulo, aviso);
+  campo.onchange = async () => {
+    const nova = campo.checked;
+    campo.disabled = true;
+    mensagem(aviso,t.configuracao.salvando);
+    try {
+      await api.salvarPrompt(chaveResumoTransferencia,String(nova));
+      mensagem(aviso,t.prompts.salvo);
+    } catch (erro) {
+      campo.checked = !nova;
+      mensagem(aviso,falhaDeGravacao(erro),true);
+    } finally {
+      campo.disabled = false;
+    }
+  };
+  return ajuste;
+}
+
+export function editorPrompts(podeEditar: boolean, modo: "prompts" | "regras" = "prompts"): HTMLElement {
+  const regras = modo === "regras";
+  const gruposEditor = regras ? gruposRegras : grupos;
+  const nomeAba = regras ? t.regrasPrompt.titulo : t.prompts.titulo;
   const secao = elemento("section", "config-page");
-  const titulo = elemento("h1", "", t.prompts.titulo);
+  const titulo = elemento("h1", "", nomeAba);
+  const cabecalho = elemento("header", "prompt-heading");
   const conteudo = elemento("div");
-  secao.append(titulo, conteudo);
+  cabecalho.append(titulo);
+  secao.append(cabecalho, conteudo);
   aoCarregar(conteudo, async () => {
     const salvos = new Map((await api.prompts()).map(item => [item.chave, item.valor]));
+    const resumo = salvos.get(chaveResumoTransferencia);
+    if (!regras && resumo !== undefined) cabecalho.replaceChildren(titulo,resumirTransferencia(resumo,podeEditar));
     const rascunhos = new Map<string, string>();
     const workspace = elemento("div", "prompt-layout");
-    const navegacao = elemento("div", "prompt-nav");
+    const navegacao = elemento("nav", "prompt-nav");
+    navegacao.setAttribute("aria-label", nomeAba);
     const seletor = elemento("select");
     const seletorMobile = rotular(t.prompts.selecionarCampo, seletor);
     seletorMobile.classList.add("prompt-mobile-choice");
-    const rotulos = new Map<string, string>();
+    const campos = new Map<string, CampoEditor>();
     const editor = elemento("div", "prompt-editor");
     const botoes = new Map<string, HTMLButtonElement>();
     workspace.append(navegacao, seletorMobile, editor);
     conteudo.replaceChildren(workspace);
 
-    function abrir(chave: string, rotulo: string) {
+    function abrir([chave, rotulo, condicao]: CampoEditor) {
       seletor.value = chave;
       for (const [id, botao] of botoes)
         botao.setAttribute("aria-pressed", String(id === chave));
@@ -39,14 +82,15 @@ export function editorPrompts(podeEditar: boolean): HTMLElement {
       const perfil = camposPerfil[chave];
       const campo = perfil?.opcoes ? elemento("select") :
         perfil?.limite === 100 ? elemento("input") : elemento("textarea", "prompt-textarea");
-      const limite = perfil?.limite ?? 32000;
+      const limite = perfil?.limite ?? limiteRegraPrompt;
+      const aceitaVazio = regras || !!perfil;
       if (campo instanceof HTMLSelectElement) {
         campo.add(new Option(t.prompts.padrao, ""));
         for (const opcao of perfil?.opcoes ?? []) campo.add(new Option(opcao, opcao));
       } else {
         campo.maxLength = limite;
         campo.readOnly = !podeEditar;
-        campo.required = !perfil;
+        campo.required = !aceitaVazio;
         if (campo instanceof HTMLTextAreaElement) campo.rows = perfil ? 7 : 12;
       }
       campo.disabled = !podeEditar && campo instanceof HTMLSelectElement;
@@ -64,17 +108,26 @@ export function editorPrompts(podeEditar: boolean): HTMLElement {
       if (podeEditar) rodape.append(gravar);
       const label = rotular(rotulo, campo);
       label.firstElementChild?.classList.add("sr-only");
-      form.append(titulo, tecnico, label, rodape);
+      const identificacao = elemento("header", "prompt-editor-header");
+      identificacao.append(titulo, tecnico);
+      form.append(identificacao);
+      if (condicao) {
+        const uso = elemento("dl", "prompt-condition");
+        uso.append(elemento("dt", "", t.regrasPrompt.condicao), elemento("dd", "", condicao));
+        form.append(uso);
+        if (campo instanceof HTMLTextAreaElement) campo.placeholder = t.regrasPrompt.semTexto;
+      }
+      form.append(label, rodape);
       editor.replaceChildren(form);
       let ocupada = false;
       const mudar = (aviso?: string, erro = false) => {
         const alterado = campo.value !== (salvos.get(chave) ?? "");
-        gravar.disabled = ocupada || !alterado || (!perfil && !campo.value.trim());
+        gravar.disabled = ocupada || !alterado || (!aceitaVazio && !campo.value.trim());
         botoes.get(chave)?.classList.toggle("unsaved", alterado);
         contador.textContent = perfil?.opcoes ? "" : campo.value.length + " / " + limite + " " + t.prompts.caracteres;
         mensagem(estado, aviso ?? (alterado ? t.prompts.naoSalvo :
           !podeEditar ? t.configuracao.somenteLeitura :
-          !campo.value && !perfil ? t.prompts.naoPreenchido : ""), erro);
+          !campo.value && !perfil ? regras ? t.regrasPrompt.semTexto : t.prompts.naoPreenchido : ""), erro);
       };
       mudar();
       campo.oninput = () => {
@@ -93,8 +146,10 @@ export function editorPrompts(podeEditar: boolean): HTMLElement {
         let aviso = t.prompts.salvo;
         let erro = false;
         try {
-          await api.salvarPrompt(chave, campo.value);
-          salvos.set(chave, campo.value);
+          const valor = regras && !campo.value.trim() ? "" : campo.value;
+          await api.salvarPrompt(chave, valor);
+          campo.value = valor;
+          salvos.set(chave, valor);
           rascunhos.delete(chave);
         } catch (falha) {
           aviso = falhaDeGravacao(falha);
@@ -109,24 +164,29 @@ export function editorPrompts(podeEditar: boolean): HTMLElement {
       };
     }
 
-    for (const grupo of grupos) {
+    for (const grupo of gruposEditor) {
       const lista = elemento("div", "prompt-nav-group");
       const opcoes = elemento("optgroup");
       opcoes.label = grupo.titulo;
       lista.append(elemento("h3", "eyebrow", grupo.titulo));
-      for (const [chave, rotulo] of grupo.campos) {
+      for (const entrada of grupo.campos) {
+        const [chave, rotulo] = entrada;
         const botao = comando(rotulo, undefined, "prompt-choice");
-        botao.onclick = () => abrir(chave, rotulo);
+        botao.onclick = () => abrir(entrada);
         botoes.set(chave, botao);
-        rotulos.set(chave, rotulo);
+        campos.set(chave, entrada);
         opcoes.append(new Option(rotulo, chave));
         lista.append(botao);
       }
       navegacao.append(lista);
       seletor.append(opcoes);
     }
-    seletor.onchange = () => abrir(seletor.value, rotulos.get(seletor.value)!);
-    abrir(chavesPrompt.global, t.prompts.global);
+    seletor.onchange = () => {
+      const escolhido = campos.get(seletor.value);
+      if (escolhido) abrir(escolhido);
+    };
+    const primeiro = campos.values().next().value;
+    if (primeiro) abrir(primeiro);
   });
   return secao;
 }

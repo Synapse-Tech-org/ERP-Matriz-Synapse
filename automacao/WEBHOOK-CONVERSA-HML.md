@@ -118,10 +118,10 @@ conta, o agente so conhece os atendentes retornados pela lista de disponiveis.
 A selecao ocorre por botoes quando ha duas ou tres opcoes com nomes curtos, ou por lista.
 O executor revalida o setor ao receber o clique e manda somente `setorId` ao rodizio interno.
 
-No CRM atual, mantenha `ia.distribuicao.atendente_vinculado=false` para esse teste:
-com a chave ligada, o executor bloqueia o rodizio por setor em vez de permitir uma
-transferencia para fora do setor. Isso so pode ser liberado quando o CRM tratar o
-setor tambem na escolha do vinculado. Um 409 por falta de atendente nao vira rodizio global.
+Com `ia.distribuicao.atendente_vinculado=true`, o CRM tenta primeiro o vinculado
+elegivel, mesmo que esteja em outro setor. Na falta dele, o setor escolhido
+restringe o rodizio. O executor nao bloqueia a combinacao nem substitui o destino
+confirmado pelo CRM. Um 409 por falta de atendente nao vira rodizio global.
 
 A distribuicao fora do expediente nasce desligada. Para ativar, salve
 `{"ativa":true}` em `ia.distribuicao.fora_expediente` no CRM. Nao se cadastram
@@ -134,8 +134,8 @@ Pedidos por atendente nominal continuam usando a ferramenta existente.
 Pode-se informar `avisoFallback` para personalizar o aviso que acompanha a lista.
 Sem setor claro, catalogo indisponivel ou setor sem atendente elegivel, oferecemos
 a lista de atendentes disponiveis; se estiver vazia, enviamos apenas o aviso.
-Nao se usa rodizio global como fallback. O rodizio por setor continua bloqueado
-quando o vinculado esta ligado e o CRM nao garante que ele esteja no setor.
+Nao se usa rodizio global como fallback. Vale a mesma precedencia do vinculado
+elegivel sobre o rodizio por setor.
 Um JSON invalido desliga apenas esse roteamento e gera uma etapa de diagnostico.
 O backend atual ainda exige presenca online nessa operacao automatica. Atribuir
 ao vinculado ou ao setor sem exigir presenca depende de contrato novo no CRM.

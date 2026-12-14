@@ -15,6 +15,9 @@ import { aplicarMigracoes } from "../src/operacao/migracoes.js";
 import { autorizarTokenConsulta, emitirTokenConsulta } from "../src/operacao/token-consulta.js";
 import type { Pool } from "pg";
 import type { RepositorioExecucoes } from "../src/operacao/contratos.js";
+import { chaveResumoTransferencia } from "../src/conversa/agente/configuracao-resumo-transferencia.js";
+import { chavesRegrasPrompt } from "../src/conversa/agente/regras-prompt.js";
+import { chavesPrompt } from "../src/conversa/agente/prompts.js";
 
 const usuario = { id: "gestor-teste", nome: "Gestor", papel: "GESTOR" };
 const permissoes = () => ({
@@ -33,6 +36,70 @@ const identidade: ProvedorIdentidade = {
     return usuario;
   },
 };
+
+test("resumo na transferencia nasce desligado, apenas admin muda e a preferencia e da Disbrel", async t => {
+  for (const tenant of ["disbrel","femina"]) {
+    const opcoes = new Map<string,string>();
+    const logado = (papel: string) => ({id:"fixture",nome:"Teste",papel});
+    const a = criarAplicacao(carregarConfiguracao({}),{repositorio:repositorio()},{
+      tenant,cookieSeguro:true,
+      identidade:{
+        async autenticar(email){
+          return {token:"fixture",validadeSegundos:120,usuario:logado(email.startsWith("admin")?"ADMINISTRADOR":"GESTOR")};
+        },
+        async validar(){return logado("ADMINISTRADOR");},
+      },
+      prompts:{
+        async listarPrompts(){return [...opcoes].map(([chave,valor])=>({chave,valor}));},
+        async salvarPrompt(chave,valor,id){
+          assert.equal(id,"fixture");
+          opcoes.set(chave,valor);
+        },
+      },
+    });
+    t.after(()=>a.close());
+    const login = async (conta: string) => {
+      const r = await a.inject({method:"POST",url:"/painel/api/sessao",payload:{email:conta+"@example.test",senha:"fixture"}});
+      assert.equal(r.statusCode,200);
+      return {cookie:String(r.headers["set-cookie"]).split(";")[0]!};
+    };
+    const admin = await login("admin");
+    const gestor = await login("gestor");
+    const url = "/painel/api/prompts";
+    const escrever = (valor: string, headers=admin) =>
+      a.inject({method:"PUT",url:url+"/"+chaveResumoTransferencia,headers,payload:{valor}});
+    const ler = async () => {
+      const r = await a.inject({url,headers:admin});
+      assert.equal(r.statusCode,200);
+      return (r.json() as {chave:string;valor:string}[]).find(p=>p.chave===chaveResumoTransferencia)?.valor;
+    };
+    const regra = chavesRegrasPrompt.foraComEncaminhamento;
+    assert.equal((await escreverRegra(regra,"Nova instrucao",gestor)).statusCode,403);
+    assert.equal((await escreverRegra(regra,"Nova instrucao",admin)).statusCode,204);
+    assert.equal(opcoes.get(regra),"Nova instrucao");
+    assert.equal((await escreverRegra(regra,"",admin)).statusCode,204);
+    assert.equal(opcoes.get(regra),"");
+    assert.equal((await escreverRegra(chavesPrompt.global,"",admin)).statusCode,400);
+    opcoes.clear();
+    function escreverRegra(chave: string, valor: string, headers: typeof admin) {
+      return a.inject({method:"PUT",url:url+"/"+chave,headers,payload:{valor}});
+    }
+    if (tenant !== "disbrel") {
+      assert.equal(await ler(),undefined);
+      assert.equal((await escrever("true")).statusCode,404);
+      assert.equal(opcoes.size,0);
+      continue;
+    }
+    assert.equal(await ler(),"false");
+    assert.equal((await escrever("true",gestor)).statusCode,403);
+    assert.equal((await escrever("ligado")).statusCode,400);
+    assert.equal(opcoes.size,0);
+    assert.equal((await escrever("true")).statusCode,204);
+    assert.equal(await ler(),"true");
+    assert.equal((await escrever("false")).statusCode,204);
+    assert.equal(await ler(),"false");
+  }
+});
 
 test("migracoes registram checksum, nao reaplicam e recusam historico alterado", async () => {
   const checksums = new Map<number, string>();
@@ -63,8 +130,8 @@ test("migracoes registram checksum, nao reaplicam e recusam historico alterado",
   } as unknown as Pool;
   await aplicarMigracoes(pool);
   await aplicarMigracoes(pool);
-  assert.equal(aplicacoes, 17);
-  assert.deepEqual([...checksums.keys()], Array.from({ length: 17 }, (_, i) => i + 1));
+  assert.equal(aplicacoes, 22);
+  assert.deepEqual([...checksums.keys()], Array.from({ length: 22 }, (_, i) => i + 1));
   checksums.set(1, "checksum-adulterado");
   await assert.rejects(
     aplicarMigracoes(pool),
@@ -245,7 +312,9 @@ test("API externa usa token temporario separado e nao retorna dados de atendimen
         return {itens:[item],total:1,pagina,tamanho};
       },
       async detalhar() {
-        return {...item,detalhesDisponiveis:true,totalAtendimentos:7,etapas:[
+        return {...item,detalhesDisponiveis:true,totalAtendimentos:7,diagnosticoTurno:[
+          {fase:"MODELO_HTTP",desdeInicioMs:42,caminho:"OPENAI_TRIAGEM",medidas:{http:200, tentativas:1, cpf:123}},
+        ],etapas:[
           {nome:"PROVEDOR_LISTA_HTTP_400",status:"erro",duracaoMs:12,tentativas:1},
           {nome:"texto do provedor com dados privados",status:"erro",duracaoMs:0,tentativas:1},
         ]};
@@ -267,10 +336,60 @@ test("API externa usa token temporario separado e nao retorna dados de atendimen
   const detalhe = (await app.inject({url:url+"/"+id,headers})).json();
   assert.equal(detalhe.etapas[0].nome,"PROVEDOR_LISTA_HTTP_400");
   assert.equal(detalhe.etapas[1].nome,"ETAPA_SEM_CODIGO_PUBLICO");
+  assert.deepEqual(detalhe.diagnosticoTurno,[
+    {fase:"MODELO_HTTP",desdeInicioMs:42,caminho:"OPENAI_TRIAGEM",medidas:{http:200, tentativas:1}},
+  ]);
   assert.ok(!Object.hasOwn(detalhe,"totalAtendimentos"));
   const expirado = emitirTokenConsulta(segredo,60,100);
   assert.equal(autorizarTokenConsulta("Bearer "+expirado,segredo,160),false);
   assert.equal(autorizarTokenConsulta("Bearer "+expirado,segredo+"diferente",159),false);
+});
+
+test("somente a sessao de administrador do painel ve o body mascarado", async t => {
+  const id = "ia_11111111-1111-1111-1111-111111111111";
+  const segredo = "uma-chave-ficticia-de-teste-com-32-caracteres";
+  const conta = (email: string) => ({
+    id:email,nome:"Teste",papel:email.startsWith("admin") ? "ADMINISTRADOR" : "GESTOR",
+  });
+  const app = criarAplicacao(carregarConfiguracao({}), {
+    token:segredo,repositorio:{
+      ...repositorio(),
+      async detalhar() {
+        return {id,fluxoId:"conversa-agente",fluxoNome:"Conversa IA",status:"success",modo:"webhook",
+          iniciadoEm:null,finalizadoEm:null,detalhesDisponiveis:true,etapas:[],diagnosticoTurno:[{
+            fase:"MODELO_PEDIDO",desdeInicioMs:2,caminho:"OPENAI_TRIAGEM",medidas:{},
+            pedido:{endpoint:"/v1/chat/completions",modelo:"triagem",ferramentas:[],mensagens:[
+              {papel:"system",origem:"sistema",caracteres:16},
+              {papel:"user",origem:"mensagem_atual",caracteres:17},
+            ],corpo:{model:"triagem",messages:[
+              {role:"system",content:"Contexto efetivo"},
+              {role:"user",content:"CPF 529.982.247-25"},
+            ]}},
+          }]};
+      },
+    },
+  }, {cookieSeguro:true,identidade:{
+    async autenticar(email){ return {token:email,validadeSegundos:120,usuario:conta(email)}; },
+    async validar(token){ return conta(token); },
+  }});
+  t.after(()=>app.close());
+  async function lerPainel(email: string) {
+    const login = await app.inject({method:"POST",url:"/painel/api/sessao",payload:{email,senha:"fixture"}});
+    assert.equal(login.statusCode,200);
+    return app.inject({url:"/painel/api/execucoes/"+id,headers:{cookie:String(login.headers["set-cookie"]).split(";")[0]!}});
+  }
+  const admin = await lerPainel("admin@example.test");
+  assert.equal(admin.statusCode,200);
+  assert.equal(admin.headers["cache-control"],"no-store");
+  assert.match(admin.body,/Contexto efetivo/);
+  assert.doesNotMatch(admin.body,/529\.982/);
+  const gestor = await lerPainel("gestor@example.test");
+  assert.equal(gestor.statusCode,200);
+  assert.doesNotMatch(gestor.body,/"corpo"|Contexto efetivo/);
+  const api = await app.inject({url:"/painel/diagnostico/v1/execucoes/"+id,
+    headers:{authorization:"Bearer "+emitirTokenConsulta(segredo,60)}});
+  assert.equal(api.statusCode,200);
+  assert.doesNotMatch(api.body,/"corpo"|Contexto efetivo/);
 });
 
 test("API privada exige token, valida filtros e nao inventa execucoes", async () => {

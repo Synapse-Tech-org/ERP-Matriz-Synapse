@@ -1,3 +1,5 @@
+import type { EventoDiagnosticoTurno } from "../conversa/diagnostico-turno.js";
+
 export type EstadoBanco =
   | "PRONTO"
   | "BANCO_NAO_CONFIGURADO"
@@ -21,6 +23,7 @@ export interface EtapaExecucao {
 export interface DetalheExecucao extends ExecucaoResumo {
   etapas: EtapaExecucao[];
   detalhesDisponiveis: boolean;
+  diagnosticoTurno?: EventoDiagnosticoTurno[];
   atendimentos?: AtendimentoExecucao[];
   totalAtendimentos?: number;
 }
