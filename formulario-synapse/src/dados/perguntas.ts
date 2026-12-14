@@ -882,7 +882,7 @@ export const CAPITULOS: Capitulo[] = [
         codigo: "FS-06.04",
         titulo: "A assistente deve descobrir o assunto e mandar para o setor certo?",
         obrigatoria: true,
-        quando: (r) => temSetores(r) && setoresMarcados(r).length >= 2,
+        quando: (r) => distribuiSozinha(r) && temSetores(r) && setoresMarcados(r).length >= 2,
         foco: "chat",
         demo: "ANIM-06E",
         campos: [
