@@ -408,14 +408,9 @@ function NomeAssistente({ valor, definir }: { valor: unknown; definir: (v: unkno
   const v = (valor as string) ?? "";
   return (
     <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="rounded-[var(--radius-cartao)] border border-roxo-borda bg-roxo-suave/60 p-4">
-      <div className="flex items-center gap-4">
-        <motion.div key={v.charAt(0)} initial={{ scale: 0.6, rotate: -10 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 400, damping: 18 }}>
-          <Avatar nome={v || "?"} ia tamanho={52} />
-        </motion.div>
-        <div className="flex-1">
-          <label className="mb-1.5 block text-sm font-semibold" htmlFor="nome-assistente">Nome da assistente</label>
-          <input id="nome-assistente" value={v} onChange={(e) => definir(e.target.value)} placeholder="Ex.: Sofia" className={entradaPequena} />
-        </div>
+      <div>
+        <label className="mb-1.5 block text-sm font-semibold" htmlFor="nome-assistente">Nome da assistente</label>
+        <input id="nome-assistente" value={v} onChange={(e) => definir(e.target.value)} placeholder="Ex.: Sofia" className={entradaPequena} />
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {SUGESTOES_NOME.map((n) => (
@@ -424,7 +419,6 @@ function NomeAssistente({ valor, definir }: { valor: unknown; definir: (v: unkno
           </button>
         ))}
       </div>
-      <p className="mt-2.5 text-xs text-texto-suave">O avatar é a inicial em círculo, sem foto de pessoa real.</p>
     </motion.div>
   );
 }
