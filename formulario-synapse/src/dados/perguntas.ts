@@ -667,23 +667,6 @@ export const CAPITULOS: Capitulo[] = [
         ],
       },
       {
-        codigo: "FS-05.09",
-        titulo: "Quer um resumo de cada atendimento?",
-        obrigatoria: true,
-        foco: "ficha",
-        demo: "ANIM-05D",
-        campos: [
-          {
-            tipo: "interruptor",
-            id: "FS-05.09",
-            rotulo: "Resumir cada atendimento",
-            ligado: "Ao final, a assistente escreve um resumo para quem pegar esse cliente depois não precisar ler tudo.",
-            desligado: "Quem pegar o cliente lê a conversa inteira.",
-            padrao: true,
-          },
-        ],
-      },
-      {
         codigo: "FS-05.10",
         titulo: "Quando a assistente deve passar a conversa para uma pessoa?",
         obrigatoria: true,
