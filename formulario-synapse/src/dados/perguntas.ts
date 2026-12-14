@@ -872,7 +872,7 @@ export const CAPITULOS: Capitulo[] = [
             tipo: "interruptor",
             id: "FS-06.03",
             rotulo: "Voltar para o mesmo atendente",
-            ligado: "Se o cliente já tem um atendente e ele está disponível, a conversa volta para ele. Se não estiver, segue a regra normal e o novo atendente passa a ser o dele.",
+            ligado: "A conversa volta para ele.",
             desligado: "Toda conversa nova segue a regra de vez, mesmo de cliente conhecido.",
             padrao: true,
           },
