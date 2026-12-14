@@ -174,7 +174,7 @@ export function Demo07A({ r, compacta }: PropsDemo) {
 
 /* ANIM-08A · Follow-up */
 export function Demo08A({ r, compacta }: PropsDemo) {
-  const regua = (r["FS-08.01.regua"] as Regua | undefined) ?? { primeira: 15, segunda: 120, tentativas: 3 };
+  const regua = (r["FS-08.01.regua"] as Regua | undefined) ?? { primeira: 45, segunda: 180, tentativas: 3 };
   const ligado = r["FS-08.01"] !== false;
   const { quadro, reiniciar } = useQuadros([1300, 1500, 1500, 2200], JSON.stringify(regua));
   const marcas = Array.from({ length: regua.tentativas }, (_, i) => (i === 0 ? regua.primeira : regua.primeira + regua.segunda * i));

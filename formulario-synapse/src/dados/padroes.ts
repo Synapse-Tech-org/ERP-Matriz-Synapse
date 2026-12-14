@@ -135,7 +135,7 @@ function padraoEspecial(componente: string, id: string, r: Respostas): unknown {
     case "sidebar":
       return "escura";
     case "regua":
-      return { primeira: 15, segunda: 120, tentativas: 3 } satisfies Regua;
+      return { primeira: 45, segunda: 180, tentativas: 3 } satisfies Regua;
     case "volume":
       return { dia: 20, mes: 440 };
     case "mensagens":

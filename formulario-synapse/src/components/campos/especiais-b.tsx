@@ -422,11 +422,11 @@ export function MensagensSistema({ valor, definir, r }: PropsEspecial) {
 const LIMITE_INTERVALO = 23 * 60;
 const PRESETS: { nome: string; v: Regua; recomendado?: boolean }[] = [
   { nome: "Leve", v: { primeira: 30, segunda: LIMITE_INTERVALO, tentativas: 2 } },
-  { nome: "Recomendado", v: { primeira: 15, segunda: 120, tentativas: 3 }, recomendado: true },
+  { nome: "Recomendado", v: { primeira: 45, segunda: 180, tentativas: 3 }, recomendado: true },
   { nome: "Insistente", v: { primeira: 10, segunda: 60, tentativas: 4 } },
 ];
-const OPCOES_1 = [5, 10, 15, 30, 60];
-const OPCOES_2 = [30, 60, 120, 240, LIMITE_INTERVALO];
+const OPCOES_1 = [5, 10, 15, 30, 45, 60];
+const OPCOES_2 = [30, 60, 120, 180, 240, LIMITE_INTERVALO];
 export function ReguaFollowup({ valor, definir }: PropsEspecial) {
   const bruto = valor as Regua;
   const v: Regua = { ...bruto, segunda: Math.min(bruto.segunda, LIMITE_INTERVALO) };
