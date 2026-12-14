@@ -12,14 +12,13 @@ import type { PropsDemo } from "./demos-a";
 export function Demo05E({ r, valor, compacta }: PropsDemo) {
   const modo = valor === "depois-de-tentar" || valor === "assim-que-entender" ? valor : ((r["FS-05.10"] as string) ?? "assim-que-entender");
   const tentar = modo === "depois-de-tentar";
-  const max = (r["FS-05.10.max"] as number) ?? 8;
   const { quadro, reiniciar } = useQuadros(tentar ? [1500, 1500, 1500, 2200] : [1500, 1500, 2200], modo);
   const ia = nomeAssistente(r);
   const fim = quadro === (tentar ? 3 : 2);
   return (
     <MolduraDemo
       titulo="Como funciona: passar para uma pessoa"
-      legenda={tentar ? ["Ela tira as dúvidas simples", `Contador sobe (máx. ${max})`, "Assunto de negociação", "Passa para a Ana"] : ["Maria diz o que quer", "Ela entende o assunto", "Passa para a Ana na hora"]}
+      legenda={tentar ? ["Ela tira as dúvidas simples", "Ela continua ajudando", "Assunto de negociação", "Passa para a Ana"] : ["Maria diz o que quer", "Ela entende o assunto", "Passa para a Ana na hora"]}
       quadro={quadro}
       reiniciar={reiniciar}
       compacta={compacta}
@@ -47,11 +46,6 @@ export function Demo05E({ r, valor, compacta }: PropsDemo) {
             <div className="flex flex-col items-center gap-1">
               <Assistente tamanho={40} nome={ia} />
               <span className="text-[11px] font-semibold">{ia === "Assistente virtual" ? "Assistente" : ia}</span>
-              {tentar && (
-                <motion.span key={quadro} initial={{ scale: 1.4 }} animate={{ scale: 1 }} className="rounded-full bg-roxo-suave px-2 py-0.5 text-[11px] font-bold tabular-nums text-roxo">
-                  {[2, 4, 5, 5][quadro]}/{max}
-                </motion.span>
-              )}
               {!fim && <motion.span layoutId="bastao05e" transition={MOLA} className="mt-1 flex size-8 items-center justify-center rounded-full bg-roxo text-white shadow-cartao"><Icone nome="RiChat3Fill" size={15} /></motion.span>}
             </div>
             <div className="flex flex-col items-center gap-1">

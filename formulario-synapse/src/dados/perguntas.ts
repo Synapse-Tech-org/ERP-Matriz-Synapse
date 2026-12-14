@@ -695,16 +695,6 @@ export const CAPITULOS: Capitulo[] = [
               },
             ],
           },
-          {
-            tipo: "deslizante",
-            id: "FS-05.10.max",
-            rotulo: "No máximo, antes de chamar alguém",
-            min: 2,
-            max: 15,
-            padrao: 8,
-            formatar: (v) => `${v} mensagens`,
-            quando: (r) => r["FS-05.10"] === "depois-de-tentar",
-          },
         ],
       },
       {
