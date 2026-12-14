@@ -60,12 +60,14 @@ export class ProcessarEv05 {
       if (ciclo.solicitacaoId !== solicitacaoId || ciclo.atendimentoId !== atendimentoId ||
           ciclo.leadId !== leadId || ciclo.status !== "PROCESSANDO") return ["FALHA_CICLO"];
       fase = "CONFIGURACAO";
-      const config = await this.crm("automation-config/ev05");
+      const config = await this.crm("automation-config");
       const resumo = objeto(config.resumo).habilitado === true;
       const ficha = objeto(config.preenchimentoAutomatico);
       if (!resumo && ficha.habilitado !== true) return falhar("EV05_DESABILITADO");
-      const limite = config.limiteDiario;
-      if (typeof limite !== "number" || !Number.isSafeInteger(limite) || limite < 0)
+      const parametros = lista(config.parametros).map(objeto).filter(p => p.chave === "resumo.limite_diario");
+      const valor = parametros.length === 1 ? parametros[0]?.valor : undefined;
+      const limite = typeof valor === "string" && /^\d+$/.test(valor) ? Number(valor) : NaN;
+      if (!Number.isSafeInteger(limite))
         return falhar("FALHA_LIMITE_DIARIO");
       if (!limite) return falhar("LIMITE_DIARIO_ATINGIDO");
       if (!prompt.trim()) return falhar("FALHA_PROMPT_AUSENTE");

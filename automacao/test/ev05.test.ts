@@ -34,7 +34,7 @@ test("EV05: exige token, UUID e aceita somente uma reserva por pedido", async ()
 
 function ambiente() {
   const config = { resumo:{habilitado:true}, preenchimentoAutomatico:{habilitado:true,intervaloHoras:24},
-    limiteDiario: 3 as unknown };
+    parametros: [{ chave: "resumo.limite_diario", valor: "3" }] };
   const ctx = { ...p, contextoAte:corte, conteudoSuficiente:true, mensagens:[{remetente:"Lead",conteudo:"Olá"}] };
   const ocupado = {preenchido:true};
   const ficha = { leadId:p.leadId, email:ocupado, empresa:ocupado, cpf:ocupado, localizacao:{preenchido:false},
@@ -43,7 +43,7 @@ function ambiente() {
   const http: TransporteJson = { async chamar(url, headers, corpo) {
     chamadas.push({url, headers, corpo});
     if (url.endsWith("/resumo-status")) return {...p,status:"PROCESSANDO"};
-    if (url.endsWith("/ev05")) return config;
+    if (url.endsWith("/automation-config")) return config;
     if (url.endsWith("/contexto")) return ctx;
     if (url.endsWith("/preenchimento")) return ficha;
     if (url.endsWith("/resumo")) return {leadId:p.leadId,aplicado:true};
@@ -62,6 +62,8 @@ test("EV05: uma Responses, apenas campos vazios, mesmo corte e chaves distintas"
   const a = ambiente();
   assert.deepEqual(await a.executar(),["ANALISE_REALIZADA","RESUMO_SALVO","FICHA_AVALIADA"]);
   assert.equal(a.modelo().length,1);
+  assert.equal(a.chamadas.filter(c => c.url.includes("automation-config")).length,1);
+  assert.ok(a.chamadas.some(c => c.url.endsWith("/automation-config")));
   const body = a.modelo()[0]!.corpo;
   assert.equal(body.store,false);
   assert.equal(body.input[0].content,"instrução editável");
@@ -99,8 +101,10 @@ test("EV05: ficha isolada nao declara resumo concluido", async () => {
 
 test("EV05: bloqueios antes do gasto", async () => {
   for (const alterar of [
-    (a:ReturnType<typeof ambiente>) => { a.config.limiteDiario = undefined; },
-    (a:ReturnType<typeof ambiente>) => { a.config.limiteDiario = 0; },
+    (a:ReturnType<typeof ambiente>) => { a.config.parametros = []; },
+    (a:ReturnType<typeof ambiente>) => { a.config.parametros[0]!.valor = "0"; },
+    (a:ReturnType<typeof ambiente>) => { a.config.parametros[0]!.valor = "1.5"; },
+    (a:ReturnType<typeof ambiente>) => { a.config.parametros.push({ chave: "resumo.limite_diario", valor: "3" }); },
     (a:ReturnType<typeof ambiente>) => { a.ctx.conteudoSuficiente = false; },
     (a:ReturnType<typeof ambiente>) => { a.ctx.leadId = randomUUID(); },
     (a:ReturnType<typeof ambiente>) => { a.config.resumo.habilitado = a.config.preenchimentoAutomatico.habilitado = false; },
