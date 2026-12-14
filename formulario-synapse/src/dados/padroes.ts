@@ -133,7 +133,7 @@ function padraoEspecial(componente: string, id: string, r: Respostas): unknown {
     case "cor":
       return "#B4232F";
     case "sidebar":
-      return "escura";
+      return "clara";
     case "regua":
       return { primeira: 45, segunda: 180, tentativas: 3 } satisfies Regua;
     case "volume":

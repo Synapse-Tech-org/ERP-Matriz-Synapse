@@ -1419,13 +1419,6 @@ export const CAPITULOS: Capitulo[] = [
           { tipo: "especial", id: "FS-09.02", componente: "cor" },
         ],
       },
-      {
-        codigo: "FS-09.03",
-        titulo: "Barra lateral escura ou clara?",
-        obrigatoria: true,
-        foco: "tema",
-        campos: [{ tipo: "especial", id: "FS-09.03", componente: "sidebar" }],
-      },
     ],
   },
 

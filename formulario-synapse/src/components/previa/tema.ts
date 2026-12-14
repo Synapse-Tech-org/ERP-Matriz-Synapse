@@ -17,7 +17,8 @@ export function temaDe(r: Respostas): TemaCRM {
   const marcaPropria = r["FS-09.01"] === "marca";
   const bruta = marcaPropria ? ((r["FS-09.02"] as string) ?? "#B4232F") : "#1F74E0";
   const cor = /^#[0-9a-f]{6}$/i.test(bruta) ? tomLegivel(bruta) : "#1F74E0";
-  const sidebarEscura = r["FS-09.03"] !== "clara";
+  // Barra lateral sempre clara (decisão do Lucas, 2026-12-14): a pergunta FS-09.03 foi removida.
+  const sidebarEscura = false;
   return {
     cor,
     corSuave: `${cor}1a`,
