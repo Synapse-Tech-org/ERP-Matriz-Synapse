@@ -188,7 +188,7 @@ export const CAPITULOS: Capitulo[] = [
           {
             tipo: "texto",
             id: "FS-01.04.ferramenta",
-            rotulo: "Que ferramenta seus atendentes gostariam de ter?",
+            rotulo: "Que ferramenta você e seus atendentes gostariam de ter?",
             opcional: true,
             placeholder: "Ex.: ver o histórico do cliente antes de responder",
           },
