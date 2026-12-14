@@ -152,6 +152,28 @@ class ContratoAutomacaoIT extends PostgresIT {
         }
 
         @Test
+        void mensagensDaFilaDeEspera_saoAceitasEEntreguesAAutomacao() throws Exception {
+            var mapper = new ObjectMapper();
+            try {
+                atualizarComoGestor("automacao.mensagens_sistema", """
+                        [{"chave":"TRANSFERENCIA_INDISPONIVEL","texto":"Ainda não consegui.","ativo":true},
+                         {"chave":"TRANSFERENCIA_AGUARDANDO_ATENDENTE","texto":"{{nome}}, você está na fila.","ativo":true},
+                         {"chave":"TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE","texto":"Voltamos amanhã.","ativo":true}]
+                        """);
+
+                var resposta = comToken(TOKEN_VALIDO, "/internal/v1/mensagens-sistema");
+
+                assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
+                assertThat(mapper.readTree(resposta.getBody()).findValuesAsText("chave")).containsExactly(
+                        "TRANSFERENCIA_INDISPONIVEL",
+                        "TRANSFERENCIA_AGUARDANDO_ATENDENTE",
+                        "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE");
+            } finally {
+                atualizarComoGestor("automacao.mensagens_sistema", "[]");
+            }
+        }
+
+        @Test
         void conteudoDoAgente_requerTokenEFiltraItensInativos() throws Exception {
             String faq = "/internal/v1/faq/ativas";
             String mensagens = "/internal/v1/mensagens-sistema";

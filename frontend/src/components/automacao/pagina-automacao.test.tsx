@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { definirCapacidadesDeTeste } from "@/test/capacidades-de-teste";
 import { useTelemetriaAutomacao } from "@/lib/automacao/use-automacao";
+import { TEXTOS_AUTOMACAO_V2_PADRAO } from "@/lib/config/textos-automacao-v2.padrao";
 
 const atualizarParametro = vi.fn();
 const atualizarDisponibilidade = vi.fn();
@@ -43,6 +44,7 @@ const TEXTOS = {
     disponibilidadeIa: { rotulo: "Disponibilidade IA", disponivel: "Disponível", indisponivel: "Fora", naoAplicavel: "N/A" },
   },
   automacao: {
+    v2: TEXTOS_AUTOMACAO_V2_PADRAO,
     confirmacoesConsultas: { rotulo: "Confirmações e lembretes", titulo: "Confirmações e lembretes de consultas",
       descricao: "Configure os horários.", janela: "Janela de envio", inicio: "Início", fim: "Fim",
       antecedencia: "Horas de antecedência", mensagens: "Mensagens", confirmacao: "Confirmação inicial",

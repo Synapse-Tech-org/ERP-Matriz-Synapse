@@ -13,55 +13,45 @@ const parametros = vi.hoisted(() => ({ data: [] as unknown[] }));
 vi.mock("@/lib/config/textos-provider", () => ({ useTextos: () => TextosSchema.parse(JSON.parse(readFileSync(resolve(process.cwd(), "../backend/crm-app/src/main/resources/textos.json"), "utf8"))) }));
 vi.mock("@/lib/auth/auth-store", () => ({ useAuthStore: (seletor: (s: unknown) => unknown) => seletor({ papel: "GESTOR" }) }));
 vi.mock("@/components/shell/cabecalho-lista-v2", () => ({ CabecalhoListaV2: () => null }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
-vi.mock("./descricoes-das-etapas", () => ({ DescricoesDasEtapas: () => null }));
-vi.mock("@/lib/equipe/use-equipe", () => ({
-  useEquipe: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
-  useAtualizarDisponibilidadeParaIa: () => ({ mutate: vi.fn(), isPending: false }),
-}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams("aba=sistema") }));
 vi.mock("@/lib/automacao/use-automacao", () => ({
   useConfiguracaoAutomacao: () => ({ data: parametros.data, isLoading: false, isError: false, refetch: vi.fn() }),
   useAtualizarParametroAutomacao: () => ({ mutate: atualizarParametro, isPending: false, isError: false }),
   useTelemetriaAutomacao: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
-  useRecursosIa: () => ({ data: undefined, isLoading: true, isError: false, refetch: vi.fn() }),
-  useAtualizarResumoIa: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 const textos = TextosSchema.parse(JSON.parse(readFileSync(resolve(process.cwd(), "../backend/crm-app/src/main/resources/textos.json"), "utf8")));
-const t = textos.automacao.respostaDeAvaliacao;
 const CHAVE = "atendimento.resposta_avaliacao_no_finalizado";
-const DESCRICAO = "Resposta de avaliacao no finalizado (descricao do parametro)";
+const t = textos.automacao.v2.chaves[CHAVE];
 
 beforeEach(() => {
   atualizarParametro.mockReset();
   parametros.data = [{ chave: CHAVE, valor: "false", unidade: null, tipo: "BOOLEAN", valorMin: null, valorMax: null,
-    descricao: DESCRICAO, atualizadoEm: "2026-01-01T00:00:00Z" }];
+    descricao: "Descricao do parametro", atualizadoEm: "2026-01-01T00:00:00Z" }];
 });
 
 describe("toggle Resposta de avaliação no atendimento encerrado", () => {
-  it("aparece nas regras de comportamento, desligado, com a linha de ajuda", () => {
+  it("fica em Mensagens do sistema, no cartão de avaliação, desligado", () => {
     render(<PaginaAutomacao visualV2 />);
 
-    expect(screen.getByText(t.titulo)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: textos.automacao.v2.grupos.avaliacao.titulo })).toBeInTheDocument();
     expect(screen.getByText(t.ajuda)).toBeInTheDocument();
-    // Um lugar só: a chave não se repete nos parâmetros avançados.
-    expect(screen.getAllByRole("switch", { name: DESCRICAO })).toHaveLength(1);
-    expect(screen.getByRole("switch", { name: DESCRICAO })).not.toBeChecked();
+    expect(screen.getAllByRole("switch", { name: t.rotulo })).toHaveLength(1);
+    expect(screen.getByRole("switch", { name: t.rotulo })).not.toBeChecked();
   });
 
-  it("liga a chave pelo mesmo salvar das outras regras", () => {
+  it("grava na hora", () => {
     render(<PaginaAutomacao visualV2 />);
 
-    fireEvent.click(screen.getByRole("switch", { name: DESCRICAO }));
-    fireEvent.click(screen.getByRole("button", { name: textos.automacao.salvar }));
+    fireEvent.click(screen.getByRole("switch", { name: t.rotulo }));
 
-    expect(atualizarParametro).toHaveBeenCalledWith({ chave: CHAVE, valor: "true" });
+    expect(atualizarParametro).toHaveBeenCalledWith({ chave: CHAVE, valor: "true" }, expect.anything());
   });
 
   it("não aparece quando o backend não tem a chave", () => {
     parametros.data = [];
     render(<PaginaAutomacao visualV2 />);
 
-    expect(screen.queryByText(t.titulo)).not.toBeInTheDocument();
+    expect(screen.queryByText(t.rotulo)).not.toBeInTheDocument();
   });
 });

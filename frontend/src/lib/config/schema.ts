@@ -11,6 +11,7 @@ import { RelatoriosTextosSchema } from "./schema-relatorios";
 import { CancelamentosTextosSchema, TEXTOS_CANCELAMENTOS } from "./schema-cancelamentos";
 import { AgendaConsultasTextosSchema } from "./schema-agenda-consultas";
 import { TelefoniaTextosSchema, TEXTOS_TELEFONIA } from "./schema-telefonia";
+import { TextosAutomacaoV2Schema } from "./textos-automacao-v2";
 
 /**
  * Espelha tema.json (backend/crm-app/src/main/resources/tema.json), gerado a partir de
@@ -1939,6 +1940,7 @@ export const TextosSchema = z.object({
     }),
   }),
   automacao: z.object({
+    v2: TextosAutomacaoV2Schema,
     filaAguardandoHumano: z.object({
       quando: z.string().default("Quando ninguém está online para receber"),
       titulo: z.string().default("Fila aguardando atendente"),
