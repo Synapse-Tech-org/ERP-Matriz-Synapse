@@ -1243,38 +1243,6 @@ export const CAPITULOS: Capitulo[] = [
         ],
       },
       {
-        codigo: "FS-08.03",
-        titulo: "Mandar mensagem de aniversário?",
-        obrigatoria: true,
-        foco: "ficha",
-        campos: [
-          {
-            tipo: "interruptor",
-            id: "FS-08.03",
-            rotulo: "Parabenizar no aniversário",
-            ligado: "No dia, o cliente recebe uma mensagem carinhosa.",
-            desligado: "Sem mensagem de aniversário.",
-            padrao: true,
-          },
-          {
-            tipo: "nota",
-            id: "FS-08.03.aviso",
-            tom: "atencao",
-            icone: "RiCake2Line",
-            texto: "Para isso, a ficha precisa da data de nascimento. Adicionamos esse campo para você.",
-            quando: (r) => r["FS-08.03"] !== false && !lista(r, "FS-04.04").includes("Data de nascimento"),
-          },
-          {
-            tipo: "texto",
-            id: "FS-08.03.texto",
-            rotulo: "Mensagem",
-            multilinha: true,
-            padrao: (r) => `Feliz aniversário, [nome]! A equipe da ${nomeEmpresa(r)} deseja um ótimo dia.`,
-            quando: (r) => r["FS-08.03"] !== false,
-          },
-        ],
-      },
-      {
         codigo: "FS-08.04",
         titulo: "Mandar mensagens em datas especiais?",
         obrigatoria: false,
@@ -1373,7 +1341,7 @@ export const CAPITULOS: Capitulo[] = [
       {
         codigo: "FS-08.07",
         titulo: "Essas mensagens automáticas podem sair a qualquer hora?",
-        explicacao: "Vale para reativação, datas especiais e aniversário.",
+        explicacao: "Vale para reativação e datas especiais.",
         obrigatoria: true,
         foco: "chat",
         delegavel: true,
