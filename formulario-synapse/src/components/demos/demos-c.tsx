@@ -275,20 +275,30 @@ function Contador({ ate }: { ate: number }) {
 }
 
 /* ANIM-08C · Avaliação */
-export function Demo08C({ r, compacta }: PropsDemo) {
+export function Demo08C({ r, valor, compacta }: PropsDemo) {
   const { quadro, reiniciar } = useQuadros([1500, 1300, 1900, 1800]);
-  const pergunta = ((r["FS-08.05.pergunta"] as string) ?? `De 0 a 10, quanto você recomendaria a ${nomeEmpresa(r)} para um amigo?`).trim();
+  const tipo = valor && ["nota", "emojis", "palavras"].includes(valor) ? valor : ((r["FS-08.08"] as string) ?? "nota");
+  const resposta = tipo === "emojis" ? "😍" : tipo === "palavras" ? "Excelente" : "9";
+  const escala = tipo === "emojis" ? ["😡", "😕", "😐", "🙂", "😍"] : tipo === "palavras" ? ["Ruim", "Mediano", "Bom", "Excelente"] : null;
+  const pergunta = ((r["FS-08.05.pergunta"] as string) ?? `Como você avalia o atendimento da ${nomeEmpresa(r)}?`).trim();
   const variante = quadro === 3;
   return (
-    <MolduraDemo titulo="Como funciona: avaliação" legenda={["Atendimento finalizado, ela pergunta", "Maria responde 9", "A nota vai para o painel", "Não respondeu? Ela nunca insiste"]} quadro={quadro} reiniciar={reiniciar} compacta={compacta}>
+    <MolduraDemo titulo="Como funciona: avaliação" legenda={["Atendimento finalizado, ela pergunta", `Maria responde ${tipo === "nota" ? "9" : tipo === "emojis" ? "com um emoji" : "Excelente"}`, "A nota vai para o painel", "Não respondeu? Ela nunca insiste"]} quadro={quadro} reiniciar={reiniciar} compacta={compacta}>
       <LayoutGroup>
         <div className="flex h-full gap-3 p-4">
           <div className="flex flex-1 flex-col justify-end gap-1.5">
             <Bolha lado="ia">{preencherEtiquetas(pergunta, r)}</Bolha>
-            {quadro === 1 && (
-              <motion.div layoutId="nota08c" className="self-start rounded-2xl rounded-bl-md bg-white px-4 py-2 text-xl font-bold shadow-cartao">9</motion.div>
+            {escala && (
+              <div className="flex flex-wrap gap-1.5">
+                {escala.map((e) => (
+                  <span key={e} className={cn("rounded-full bg-white px-2.5 py-1 text-[12px] shadow-cartao ring-1", quadro >= 1 && e === resposta ? "ring-roxo" : "ring-[#ece6dc]")}>{e}</span>
+                ))}
+              </div>
             )}
-            {quadro === 2 && <Bolha lado="ia">{preencherEtiquetas((r["FS-08.05.agradecimento"] as string) ?? "Obrigado pela nota, [nome]!", r)}</Bolha>}
+            {quadro === 1 && (
+              <motion.div layoutId="nota08c" className="self-start rounded-2xl rounded-bl-md bg-white px-4 py-2 text-xl font-bold shadow-cartao">{resposta}</motion.div>
+            )}
+            {quadro === 2 && <Bolha lado="ia">{preencherEtiquetas((r["FS-08.05.agradecimento"] as string) ?? "Obrigado pela avaliação, [nome]!", r)}</Bolha>}
             {variante && <span className="self-center rounded-full bg-white px-3 py-1 text-[11px] text-texto-suave shadow-cartao">Maria não respondeu · nada acontece</span>}
           </div>
           <div className="flex w-36 flex-col justify-center gap-2 rounded-2xl bg-white p-3 shadow-cartao ring-1 ring-[#ece6dc]">
@@ -300,7 +310,7 @@ export function Demo08C({ r, compacta }: PropsDemo) {
                 {quadro >= 2 ? "9,4" : "9,3"}
               </motion.span>
             </div>
-            <div className="h-6">{quadro === 2 && <motion.div layoutId="nota08c" transition={MOLA} className="mx-auto w-fit rounded-full bg-roxo px-2 text-xs font-bold text-white">+9</motion.div>}</div>
+            <div className="h-6">{quadro === 2 && <motion.div layoutId="nota08c" transition={MOLA} className="mx-auto w-fit rounded-full bg-roxo px-2 text-xs font-bold text-white">{tipo === "nota" ? "+9" : "+1"}</motion.div>}</div>
           </div>
         </div>
       </LayoutGroup>
