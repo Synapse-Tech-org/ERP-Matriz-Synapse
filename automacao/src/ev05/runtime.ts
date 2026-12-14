@@ -84,7 +84,8 @@ export class RuntimeEv05 {
         const prompt = await db.query("SELECT valor FROM automacao_infra.prompt_conversa WHERE chave='conversa.ia.prompt.ev05'");
         const etapas = p.iniciado ? await this.fluxo.interromper(p) :
           await this.fluxo.executar(p, prompt.rows[0]?.valor ?? "", limite => this.consumir(db,id,limite));
-        const sucesso = etapas.includes("RESUMO_SALVO") && !etapas.some(c => c.startsWith("FALHA"));
+        const sucesso = (etapas.includes("RESUMO_SALVO") || etapas.includes("RESUMO_REAPROVEITADO")) &&
+          !etapas.some(c => c.startsWith("FALHA"));
         await db.query(`WITH fim AS (UPDATE automacao_infra.followup_rodada SET status=$2,finalizado_em=now(),
           resultados=$3 WHERE id=$1 AND fluxo='resumo-manual')
           UPDATE public.ev05_solicitacoes_automacao SET estado=$4,atualizado_em=now() WHERE solicitacao_id=$1`,

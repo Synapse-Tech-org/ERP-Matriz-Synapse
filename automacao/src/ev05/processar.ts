@@ -5,15 +5,23 @@ import { campos, type Campo, type ModeloEv05 } from "./modelo.js";
 
 export interface Pedido { solicitacaoId: string; atendimentoId: string; leadId: string }
 
+function intervaloEmMs(horas: unknown) {
+  if (typeof horas !== "number" || !Number.isInteger(horas) || horas < 1 || horas > 720)
+    throw new Error("INTERVALO_INVALIDO");
+  return horas * 3600000;
+}
+
+function intervaloAtivo(data: unknown, intervalo: number) {
+  const instante = typeof data === "string" ? Date.parse(data) : NaN;
+  if (!Number.isFinite(instante)) throw new Error("DATA_INVALIDA");
+  return Date.now() - instante < intervalo;
+}
+
 function elegiveis(estado: Record<string, unknown>, id: string, horas: unknown) {
-  if (estado.leadId !== id || typeof horas !== "number" || !Number.isInteger(horas) || horas < 1 ||
-      campos.some(c => typeof objeto(estado[c]).preenchido !== "boolean"))
+  const intervalo = intervaloEmMs(horas);
+  if (estado.leadId !== id || campos.some(c => typeof objeto(estado[c]).preenchido !== "boolean"))
     throw new Error("FICHA_INVALIDA");
-  if (estado.ultimaAvaliacaoEm != null) {
-    const ultima = Date.parse(String(estado.ultimaAvaliacaoEm));
-    if (!Number.isFinite(ultima)) throw new Error("DATA_INVALIDA");
-    if (Date.now() - ultima < horas * 3600000) return [];
-  }
+  if (estado.ultimaAvaliacaoEm !== null && intervaloAtivo(estado.ultimaAvaliacaoEm, intervalo)) return [];
   return campos.filter(c => objeto(estado[c]).preenchido === false);
 }
 
@@ -61,9 +69,20 @@ export class ProcessarEv05 {
           ciclo.leadId !== leadId || ciclo.status !== "PROCESSANDO") return ["FALHA_CICLO"];
       fase = "CONFIGURACAO";
       const config = await this.crm("automation-config");
-      const resumo = objeto(config.resumo).habilitado === true;
+      const politicaResumo = objeto(config.resumo);
+      const resumo = politicaResumo.habilitado === true;
       const ficha = objeto(config.preenchimentoAutomatico);
       if (!resumo && ficha.habilitado !== true) return falhar("EV05_DESABILITADO");
+      if (resumo) {
+        fase = "LEITURA_RESUMO";
+        const intervalo = intervaloEmMs(politicaResumo.intervaloHoras);
+        const anterior = await this.crm(lead + "/resumo");
+        if (anterior.leadId !== leadId || typeof anterior.existe !== "boolean")
+          return falhar("FALHA_LEITURA_RESUMO");
+        // O CRM nao aceita CONCLUIDO sem nova escrita. Preservar o resumo e sua data.
+        if (anterior.existe && intervaloAtivo(anterior.atualizadoEm, intervalo))
+          return falhar("RESUMO_REAPROVEITADO");
+      }
       const parametros = lista(config.parametros).map(objeto).filter(p => p.chave === "resumo.limite_diario");
       const valor = parametros.length === 1 ? parametros[0]?.valor : undefined;
       const limite = typeof valor === "string" && /^\d+$/.test(valor) ? Number(valor) : NaN;

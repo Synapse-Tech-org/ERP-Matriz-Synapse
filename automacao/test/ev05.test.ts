@@ -33,8 +33,10 @@ test("EV05: exige token, UUID e aceita somente uma reserva por pedido", async ()
 });
 
 function ambiente() {
-  const config = { resumo:{habilitado:true}, preenchimentoAutomatico:{habilitado:true,intervaloHoras:24},
+  const config = { resumo:{habilitado:true,intervaloHoras:24}, preenchimentoAutomatico:{habilitado:true,intervaloHoras:24},
     parametros: [{ chave: "resumo.limite_diario", valor: "3" }] };
+  const anterior = {leadId:p.leadId, existe:false, atualizadoEm:null as string | null};
+  let reservas = 0;
   const ctx = { ...p, contextoAte:corte, conteudoSuficiente:true, mensagens:[{remetente:"Lead",conteudo:"Olá"}] };
   const ocupado = {preenchido:true};
   const ficha = { leadId:p.leadId, email:ocupado, empresa:ocupado, cpf:ocupado, localizacao:{preenchido:false},
@@ -46,16 +48,19 @@ function ambiente() {
     if (url.endsWith("/automation-config")) return config;
     if (url.endsWith("/contexto")) return ctx;
     if (url.endsWith("/preenchimento")) return ficha;
-    if (url.endsWith("/resumo")) return {leadId:p.leadId,aplicado:true};
+    if (url.endsWith("/resumo")) return corpo === undefined ? anterior : {leadId:p.leadId,aplicado:true};
     if (url === "https://api.openai.com/v1/responses") return {status:"completed",output:[
       {type:"message",role:"assistant",content:[{type:"output_text",text:JSON.stringify({
         resumo:"Resumo",localizacao:"Brasília",cpf:"ignorar"})}]}]};
     throw new Error("rota inesperada");
   }};
   const fluxo = new ProcessarEv05(http,"http://crm","interno",new ModeloEv05(http,"key","modelo"));
-  const executar = (disponivel = true) => fluxo.executar(p,"instrução editável",async limite => disponivel && limite === 3);
+  const executar = (disponivel = true) => fluxo.executar(p,"instrução editável",async limite => {
+    reservas++;
+    return disponivel && limite === 3;
+  });
   const modelo = () => chamadas.filter(c => c.url.endsWith("/responses"));
-  return {config,ctx,ficha,chamadas,executar,modelo,http};
+  return {config,ctx,ficha,chamadas,executar,modelo,http,anterior,reservas: () => reservas};
 }
 
 test("EV05: uma Responses, apenas campos vazios, mesmo corte e chaves distintas", async () => {
@@ -83,6 +88,30 @@ test("EV05: CPF invalido nao impede gravar outro campo", async () => {
   assert.deepEqual(a.chamadas.at(-1)!.corpo,{leadId:p.leadId,localizacao:"Brasília",cpf:null});
 });
 
+test("EV05: preserva resumo dentro do intervalo mesmo com ficha elegivel e teto cheio", async () => {
+  const a = ambiente();
+  a.anterior.existe = true;
+  a.anterior.atualizadoEm = new Date(Date.now() - 8 * 3600000).toISOString();
+  assert.deepEqual(await a.executar(false), ["RESUMO_REAPROVEITADO"]);
+  assert.equal(a.reservas(), 0);
+  assert.equal(a.modelo().length, 0);
+  assert.ok(!a.chamadas.some(c => c.corpo && c.url.endsWith("/resumo")));
+  assert.equal(a.chamadas.at(-1)!.corpo.erroCodigo, "RESUMO_REAPROVEITADO");
+
+  a.config.resumo.intervaloHoras = 6;
+  assert.ok((await a.executar()).includes("RESUMO_SALVO"));
+  assert.equal(a.reservas(), 1);
+  assert.equal(a.modelo().length, 1);
+});
+
+test("EV05: resumo existente com data invalida nao gasta cota", async () => {
+  const a = ambiente();
+  a.anterior.existe = true;
+  assert.deepEqual(await a.executar(), ["FALHA_LEITURA_RESUMO"]);
+  assert.equal(a.reservas(), 0);
+  assert.equal(a.modelo().length, 0);
+});
+
 test("EV05: ficha em intervalo nao bloqueia resumo manual", async () => {
   const a = ambiente();
   a.ficha.ultimaAvaliacaoEm = new Date().toISOString();
@@ -95,7 +124,7 @@ test("EV05: ficha isolada nao declara resumo concluido", async () => {
   const a = ambiente();
   a.config.resumo.habilitado = false;
   assert.ok((await a.executar()).includes("FICHA_AVALIADA"));
-  assert.ok(!a.chamadas.some(c=>c.url.endsWith("/resumo")));
+  assert.ok(!a.chamadas.some(c=>c.corpo && c.url.endsWith("/resumo")));
   assert.equal(a.chamadas.at(-1)!.corpo.erroCodigo,"RESUMO_DESABILITADO");
 });
 
@@ -125,11 +154,11 @@ test("EV05: 5xx no CRM repete so a escrita com a mesma chave", async () => {
   let tentativas = 0;
   a.http.chamar = async (...args) => {
     const r = await original(...args);
-    if (args[0].endsWith("/resumo") && !tentativas++) throw new FalhaIntegracao("HTTP_503",503);
+    if (args[2] && args[0].endsWith("/resumo") && !tentativas++) throw new FalhaIntegracao("HTTP_503",503);
     return r;
   };
   assert.ok((await a.executar()).includes("RESUMO_SALVO"));
   assert.equal(a.modelo().length,1);
-  assert.deepEqual(a.chamadas.filter(c=>c.url.endsWith("/resumo")).map(c=>c.headers["Idempotency-Key"]),
+  assert.deepEqual(a.chamadas.filter(c=>c.corpo && c.url.endsWith("/resumo")).map(c=>c.headers["Idempotency-Key"]),
     [p.solicitacaoId,p.solicitacaoId]);
 });
