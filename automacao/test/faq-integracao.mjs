@@ -4,6 +4,7 @@ import {Pool} from 'pg';
 import {aplicarMigracoes} from '../dist/src/operacao/migracoes.js';
 import {RepositorioExecucoesPostgres} from '../dist/src/operacao/postgres.js';
 import {chavesRegrasPrompt} from '../dist/src/conversa/agente/regras-prompt.js';
+import {RuntimeEv05} from '../dist/src/ev05/runtime.js';
 import {verificarAuxiliares} from './auxiliares-integracao.mjs';
 
 // Este teste e chamado somente dentro do container isolado de banco-integracao.sh.
@@ -46,4 +47,24 @@ try {
   await aplicarMigracoes(pool);
   await verificarPreservacao();
   console.log('OK: historico de migracoes, auxiliares sem seed, colunas, defaults, unicidade e repeticao preservando dados');
+  // Duas replicas e duas solicitacoes, mas somente uma vaga no dia.
+  await pool.query(`INSERT INTO public.ev05_solicitacoes_automacao
+    (solicitacao_id,lead_id,atendimento_id,execucao_id,estado)
+    SELECT gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'teste','TS_PENDENTE'
+    FROM generate_series(1,2)`);
+  let chamadas = 0;
+  const erros = [];
+  const fluxo = {async executar(p, prompt, consumir) {
+    assert.ok(prompt.length);
+    if (!await consumir(1)) return ['LIMITE_DIARIO_ATINGIDO'];
+    chamadas++;
+    return ['RESUMO_SALVO'];
+  }};
+  for (let i=0; i<2; i++) {
+    const replicas = [1,2].map(() => new RuntimeEv05(config,fluxo,()=>erros.push('erro')));
+    await Promise.all(replicas.map(r=>r.fechar()));
+  }
+  assert.deepEqual(erros,[]);
+  assert.equal(chamadas,1);
+  assert.equal((await pool.query("SELECT 1 FROM public.ev05_solicitacoes_automacao WHERE estado='TS_ERRO'")).rowCount,1);
 } finally { await repositorio.fechar(); await pool.end(); }

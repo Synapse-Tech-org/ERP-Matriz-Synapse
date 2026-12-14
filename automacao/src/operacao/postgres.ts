@@ -123,10 +123,12 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
     // sem simular serializacao interna de nodes ou depender da versao do n8n.
     return `SELECT ${s.campos} FROM ${this.schema}.execution_entity e${s.join}
       UNION ALL SELECT (CASE fluxo WHEN 'mensagens-sistematicas' THEN 'ms_' WHEN 'conversa-agente' THEN 'ia_'
+        WHEN 'resumo-manual' THEN 'ev_'
         WHEN 'classificacao-funil' THEN 'fn_' ELSE 'fu_' END)||id::text,fluxo,
         CASE fluxo WHEN 'mensagens-sistematicas' THEN 'Mensagens sistematicas' WHEN 'conversa-agente' THEN 'Conversa IA'
+        WHEN 'resumo-manual' THEN 'Resumo e ficha do cliente'
         WHEN 'classificacao-funil' THEN 'Classifica\u00e7\u00e3o do funil' ELSE 'Follow-up TypeScript' END,
-        status,iniciado_em,finalizado_em,CASE WHEN fluxo='conversa-agente' THEN 'webhook' ELSE 'schedule' END FROM automacao_infra.followup_rodada`;
+        status,iniciado_em,finalizado_em,CASE WHEN fluxo IN ('conversa-agente','resumo-manual') THEN 'webhook' ELSE 'schedule' END FROM automacao_infra.followup_rodada`;
   }
   async resumo(): Promise<{
     total: number;
@@ -202,6 +204,15 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
           ...(r.motivo && r.finalizado_em ? [{ nome:r.motivo, status:r.status==="error"?"erro" as const:"sucesso" as const,
             tentativas:1, duracaoMs:r.finalizado_em.getTime()-r.iniciado_em.getTime() }] : []),
         ] };
+    }
+    if (/^ev_[a-f0-9-]{36}$/i.test(id)) {
+      const { rows: [r] } = await this.pool.query("SELECT status,iniciado_em,finalizado_em,resultados FROM automacao_infra.followup_rodada WHERE fluxo='resumo-manual' AND id=$1", [id.slice(3)]);
+      if (!r) return null;
+      return { id, fluxoId: "resumo-manual", fluxoNome: "Resumo e ficha do cliente", status: r.status,
+        iniciadoEm: r.iniciado_em.toISOString(), finalizadoEm: r.finalizado_em?.toISOString() ?? null,
+        modo: "webhook", detalhesDisponiveis: true,
+        etapas: Object.keys(r.resultados ?? {}).map(nome => ({ nome, duracaoMs: 0, tentativas: 1,
+          status: nome.startsWith("FALHA") ? "erro" : "sucesso" })) };
     }
     if (/^fn_[a-f0-9-]{36}$/i.test(id)) {
       const { rows: [r] } = await this.pool.query("SELECT status,iniciado_em AS inicio,finalizado_em AS fim,resultados FROM automacao_infra.followup_rodada WHERE fluxo='classificacao-funil' AND id=$1", [id.slice(3)]);

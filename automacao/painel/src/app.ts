@@ -177,6 +177,7 @@ function painel(usuario: Usuario): void {
   montarNavegacao(root.querySelector<HTMLElement>(".workspace")!, usuario);
   root.querySelector<HTMLSelectElement>("#flow")?.add(new Option("Conversa IA", "conversa-agente"));
   root.querySelector<HTMLSelectElement>("#flow")?.add(new Option("Classificação do funil", "classificacao-funil"));
+  root.querySelector<HTMLSelectElement>("#flow")?.add(new Option("Resumo e ficha do cliente", "resumo-manual"));
   for (const [id, label] of Object.entries({
     product: t.produto,
     user: usuario.nome,

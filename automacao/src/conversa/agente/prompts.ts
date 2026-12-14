@@ -6,6 +6,7 @@ export const chavesPrompt = {
   contexto: "conversa.ia.prompt.contexto",
   contextoInstitucional: "conversa.ia.prompt.contexto_institucional",
   imagem: "conversa.ia.prompt.imagem",
+  ev05: "conversa.ia.prompt.ev05",
 } as const;
 
 export interface Parametro { chave: string; valor: string }

@@ -61,6 +61,7 @@ export const t = {
     triagem: "Triagem",
     contexto: "Contexto da triagem",
     contextoInstitucional: "Contexto institucional",
+    ev05: "Resumo e ficha do cliente",
     padrao: "Usar padr\u00e3o do atendimento",
     naoPreenchido: "N\u00e3o preenchido",
     naoSalvo: "Altera\u00e7\u00f5es n\u00e3o salvas",

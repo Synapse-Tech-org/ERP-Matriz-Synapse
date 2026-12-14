@@ -67,6 +67,7 @@ def compose_base():
                     ("migracao-v19", "migrations/V19__prompt_editavel_de_imagem.sql"),
                     ("migracao-v20", "migrations/V20__regras_editaveis_de_prompt.sql"),
                     ("migracao-v21", "migrations/V21__ajustar_regra_do_router_a_duas_categorias.sql"),
+                    ("migracao-v22", "migrations/V22__resumo_manual.sql"),
                 )],
                 "deploy": {"replicas": 0, "restart_policy": {"condition": "none"}, "labels": {"traefik.enable": "false"}},
             },
