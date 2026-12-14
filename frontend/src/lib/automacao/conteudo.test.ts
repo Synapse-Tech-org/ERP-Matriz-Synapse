@@ -5,7 +5,7 @@ import {
 } from "./conteudo-expedientes";
 import { adicionarPergunta, alterarPergunta, buscarPerguntas, escreverFaq, excluirPergunta, lerFaq } from "./conteudo-faq";
 import {
-  escreverMensagens, gravarMensagem, lerMensagens, outrasMensagens, preverMensagem, variaveisNaoFornecidas,
+  escreverMensagens, gravarMensagem, lerMensagens, outrasMensagens, preverMensagem, variaveisNaoFornecidas, eventoDaChave,
 } from "./conteudo-mensagens";
 
 const FAQ = JSON.stringify([
@@ -65,6 +65,13 @@ describe("automacao.mensagens_sistema", () => {
     expect(outrasMensagens(BASE)).toEqual([BASE[0]]);
   });
 
+  it.each([
+    "TRANSFERENCIA_INDISPONIVEL", "TRANSFERENCIA_AGUARDANDO_ATENDENTE", "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE",
+  ])("%s é aceita, editável e só preenche o nome", (chave) => {
+    expect(lerMensagens(JSON.stringify([{ chave, texto: "Olá, {nome}", ativo: true }])).valido).toBe(true);
+    expect(eventoDaChave(chave)).toMatchObject({ variaveis: ["nome"], temTextoPadrao: true });
+  });
+
   it("acrescenta no fim o evento que ainda não existe", () => {
     expect(gravarMensagem(BASE, "PEDIDO_DE_AVALIACAO", { texto: "Como foi?", ativo: true }).at(-1))
       .toEqual({ chave: "PEDIDO_DE_AVALIACAO", texto: "Como foi?", ativo: true });
@@ -73,7 +80,7 @@ describe("automacao.mensagens_sistema", () => {
   it.each([
     ['[{"chave":"BOAS_VINDAS","texto":"","ativo":true}]', "semTexto"],
     ['[{"chave":"BOAS_VINDAS","texto":"a","ativo":true},{"chave":"BOAS_VINDAS","texto":"b","ativo":false}]', "chaveDuplicada"],
-    ['[{"chave":"TRANSFERENCIA_INDISPONIVEL","texto":"a","ativo":true}]', "chaveDesconhecida"],
+    ['[{"chave":"CHAVE_INEXISTENTE","texto":"a","ativo":true}]', "chaveDesconhecida"],
     ['[{"texto":"a","ativo":true}]', "semChave"],
   ])("recusa o que o backend recusaria: %s", (valor, motivo) => {
     expect(lerMensagens(valor)).toMatchObject({ valido: false, motivo });

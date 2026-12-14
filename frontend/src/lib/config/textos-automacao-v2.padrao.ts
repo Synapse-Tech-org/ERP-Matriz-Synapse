@@ -192,6 +192,9 @@ export const TEXTOS_AUTOMACAO_V2_PADRAO = {
       SEM_ATENDENTES_DISPONIVEIS: { nome: "Sem atendentes disponíveis", quando: "Quando não há ninguém para receber a conversa." },
       PEDIDO_DE_AVALIACAO: { nome: "Convite de avaliação", quando: "Depois de finalizar o atendimento, junto com os três botões de resposta." },
       AGRADECIMENTO_PELA_AVALIACAO: { nome: "Agradecimento pela avaliação", quando: "Depois que o cliente responde com uma nota." },
+      TRANSFERENCIA_INDISPONIVEL: { nome: "Encaminhamento não confirmado", quando: "Quando a transferência não pode ser confirmada, ou falta atendente e a mensagem “Sem atendentes disponíveis” não está ligada." },
+      TRANSFERENCIA_AGUARDANDO_ATENDENTE: { nome: "Cliente na fila de espera", quando: "Quando ninguém está disponível no horário de atendimento e o cliente entra na fila." },
+      TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE: { nome: "Fila de espera fora do expediente", quando: "Quando o cliente entra na fila com a empresa fechada." },
     },
     variaveis: {
       nome: "Nome do cliente",
@@ -205,6 +208,15 @@ export const TEXTOS_AUTOMACAO_V2_PADRAO = {
       horario: "seg 08:00-18:00; ter 08:00-18:00",
       nota: "5",
     },
+    textosPadrao: {
+      TRANSFERENCIA_INDISPONIVEL: "Ainda não consegui confirmar o encaminhamento. Posso continuar te ajudando por aqui.",
+      TRANSFERENCIA_AGUARDANDO_ATENDENTE: "Seu atendimento entrou na fila. A equipe continua assim que alguém estiver disponível.",
+      TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE: "Seu atendimento entrou na fila. A equipe continua no próximo horário de atendimento.",
+    },
+    semTextoProprio: "Sem texto próprio: a automação envia o padrão “{texto}”",
+    desligadaComPadrao: "Desligada: no lugar deste texto, a automação envia o padrão “{texto}”",
+    somenteFila: "Usada só pela automação com fila de espera. Nas outras instalações, não tem efeito.",
+    avisoNomeComPadrao: "Se o contato não tiver nome cadastrado no WhatsApp, vai o texto padrão no lugar deste.",
     outrosNomes: {
       BOAS_VINDAS: "Boas-vindas",
       FERIADO: "Feriado",

@@ -169,6 +169,15 @@ describe("Mensagens do sistema", () => {
     expect(gravar).not.toHaveBeenCalled();
   });
 
+  it("sem texto ligado, a mensagem da fila informa o texto padrão que a automação envia", () => {
+    abrir("sistema", mensagens());
+    const cartao = cartaoDe("TRANSFERENCIA_AGUARDANDO_ATENDENTE");
+
+    expect(cartao).toHaveTextContent(t.mensagens.textosPadrao.TRANSFERENCIA_AGUARDANDO_ATENDENTE);
+    expect(cartao).toHaveTextContent(t.mensagens.somenteFila);
+    expect(cartao).not.toHaveTextContent(t.mensagens.naoConfigurada);
+  });
+
   it("chave duplicada gravada hoje bloqueia o editor", () => {
     abrir("sistema", [parametro("automacao.mensagens_sistema", JSON.stringify([MENSAGENS[0], MENSAGENS[0]]))]);
     expect(screen.getByText(t.comum.conteudoInvalidoTitulo)).toBeInTheDocument();

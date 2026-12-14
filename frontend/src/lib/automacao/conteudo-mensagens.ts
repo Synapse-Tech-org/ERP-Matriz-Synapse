@@ -14,13 +14,21 @@ export type VariavelDeMensagem = (typeof VARIAVEIS_DE_MENSAGEM)[number];
 
 export type ChaveDeEvento =
   | "TRANSFERENCIA_PARA_ATENDENTE" | "FORA_DO_EXPEDIENTE" | "SEM_ATENDENTES_DISPONIVEIS"
-  | "PEDIDO_DE_AVALIACAO" | "AGRADECIMENTO_PELA_AVALIACAO";
+  | "PEDIDO_DE_AVALIACAO" | "AGRADECIMENTO_PELA_AVALIACAO"
+  | ChaveDaFila;
+
+/** Só a automação com fila de espera usa; sem mensagem ativa, ela envia um texto padrão. */
+export type ChaveDaFila =
+  | "TRANSFERENCIA_INDISPONIVEL" | "TRANSFERENCIA_AGUARDANDO_ATENDENTE" | "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE";
 
 export interface EventoDeMensagem {
   chave: ChaveDeEvento;
   /** O que a automação preenche neste evento; usar outra variável faz o envio falhar. */
   variaveis: readonly VariavelDeMensagem[];
   limite: number;
+  temTextoPadrao?: boolean;
+  /** Sem o nome do contato, a automação troca pelo texto padrão em vez de falhar. */
+  semNomeUsaPadrao?: boolean;
 }
 
 /** Corpo de mensagem de texto do WhatsApp; com botões, o provedor aceita menos. */
@@ -33,6 +41,9 @@ export const EVENTOS_DE_MENSAGEM: readonly EventoDeMensagem[] = [
   { chave: "SEM_ATENDENTES_DISPONIVEIS", variaveis: ["nome"], limite: LIMITE_TEXTO },
   { chave: "PEDIDO_DE_AVALIACAO", variaveis: [], limite: LIMITE_COM_BOTOES },
   { chave: "AGRADECIMENTO_PELA_AVALIACAO", variaveis: ["nota", "nome"], limite: LIMITE_TEXTO },
+  { chave: "TRANSFERENCIA_INDISPONIVEL", variaveis: ["nome"], limite: LIMITE_TEXTO, temTextoPadrao: true, semNomeUsaPadrao: true },
+  { chave: "TRANSFERENCIA_AGUARDANDO_ATENDENTE", variaveis: ["nome"], limite: LIMITE_TEXTO, temTextoPadrao: true },
+  { chave: "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE", variaveis: ["nome"], limite: LIMITE_TEXTO, temTextoPadrao: true },
 ];
 
 /** Tudo o que o backend aceita gravar (`ConteudoDoAgente.TipoMensagem`), usado pela automação ou não. */
@@ -40,7 +51,12 @@ export const CHAVES_ACEITAS_PELO_CRM: readonly string[] = [
   "BOAS_VINDAS", "FORA_DO_EXPEDIENTE", "FERIADO", "TRANSFERENCIA_PARA_ATENDENTE", "SEM_ATENDENTES_DISPONIVEIS",
   "AVISO_DE_DEMORA", "APRESENTACAO_DO_ATENDENTE", "FINALIZACAO_DO_ATENDIMENTO", "ENCERRAMENTO_POR_INATIVIDADE",
   "PEDIDO_DE_AVALIACAO", "AGRADECIMENTO_PELA_AVALIACAO",
+  "TRANSFERENCIA_INDISPONIVEL", "TRANSFERENCIA_AGUARDANDO_ATENDENTE", "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE",
 ];
+
+export function eDaFila(chave: ChaveDeEvento): chave is ChaveDaFila {
+  return EVENTOS_DE_MENSAGEM.some((evento) => evento.chave === chave && evento.temTextoPadrao);
+}
 
 export function eventoDaChave(chave: string): EventoDeMensagem | undefined {
   return EVENTOS_DE_MENSAGEM.find((evento) => evento.chave === chave);

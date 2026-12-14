@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { emBranco } from "@/lib/automacao/conteudo-faq";
 import {
-  EVENTOS_DE_MENSAGEM, escreverMensagens, gravarMensagem, lerMensagens, outrasMensagens, preverMensagem,
+  EVENTOS_DE_MENSAGEM, eDaFila, escreverMensagens, gravarMensagem, lerMensagens, outrasMensagens, preverMensagem,
   variaveisNaoFornecidas, variaveisUsadas, type EventoDeMensagem, type ItemMensagem,
 } from "@/lib/automacao/conteudo-mensagens";
 import type { ParametroAutomacao } from "@/lib/automacao/types";
@@ -122,7 +122,11 @@ function CartaoDeMensagem({ evento, item, podeEditar, ocupado, onGravar }: {
     : sujo && vazio ? t.erroTextoVazio
     : texto.length > limite ? preencher(t.erroLimite, { maximo: limite })
     : null;
-  const situacao = !item ? t.naoConfigurada : item.ativo ? t.ligada : t.desligada;
+  const textoPadrao = eDaFila(evento.chave) ? t.textosPadrao[evento.chave] : null;
+  const semEnvio = !item
+    ? textoPadrao ? preencher(t.semTextoProprio, { texto: textoPadrao }) : t.naoConfigurada
+    : textoPadrao ? preencher(t.desligadaComPadrao, { texto: textoPadrao }) : t.desligada;
+  const situacao = item?.ativo ? t.ligada : semEnvio;
   const nomeDaVariavel = t.variaveis as Record<string, string>;
 
   function editar(valor: string) {
@@ -172,6 +176,7 @@ function CartaoDeMensagem({ evento, item, podeEditar, ocupado, onGravar }: {
         />
       </div>
       <p className={estilos.situacao}>{situacao}</p>
+      {textoPadrao && <p className={estilos.nota}>{t.somenteFila}</p>}
 
       <div className={estilos.mensagem}>
         <div className={estilos.campo}>
@@ -208,7 +213,7 @@ function CartaoDeMensagem({ evento, item, podeEditar, ocupado, onGravar }: {
           {invalidas.length > 0 && (
             <p role="alert" className={estilos.atencao}>{preencher(t.variavelInvalida, { variaveis: invalidas.map((v) => `{{${v}}}`).join(", ") })}</p>
           )}
-          {usaNome && <p className={estilos.nota}>{t.avisoNome}</p>}
+          {usaNome && <p className={estilos.nota}>{evento.semNomeUsaPadrao ? t.avisoNomeComPadrao : t.avisoNome}</p>}
         </div>
 
         <div className={estilos.previa}>

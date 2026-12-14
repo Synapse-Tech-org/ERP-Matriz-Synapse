@@ -1,6 +1,6 @@
 # E248 — Automação V2: relatório
 
-Base: `codex/frontend-automacao-hml` (`6f35fe3`). Só o layout V2 muda; o V1 fica como estava. `automacao/`, rotas, chaves, valores gravados e banco não mudam.
+Base: `codex/frontend-automacao-hml` (`6f35fe3`). Só o layout V2 muda; o V1 fica como estava. `automacao/`, rotas, chaves de configuração e banco não mudam. Em `automacao.mensagens_sistema`, o backend passou a aceitar três mensagens a mais (ver o catálogo).
 
 ## Nova organização
 
@@ -140,11 +140,13 @@ Levantado nas chamadas de `prepararMensagemSistema`/`prepararMensagem`, em `6f35
 | `SEM_ATENDENTES_DISPONIVEIS` | `nome` | `turno-webhook.ts`, ninguém para receber | sim | sim | sim |
 | `PEDIDO_DE_AVALIACAO` | nenhuma | `fluxo-avaliacao.ts`, convite com três botões (limite 1024) | sim | sim | sim |
 | `AGRADECIMENTO_PELA_AVALIACAO` | `nota`, `nome` | `fluxo-avaliacao.ts`, resposta com nota | sim | sim | sim |
-| `TRANSFERENCIA_INDISPONIVEL` | `nome` | `turno-webhook.ts`, falha no encaminhamento | não | sim | **não** |
-| `TRANSFERENCIA_AGUARDANDO_ATENDENTE` | `nome` | `turno-webhook.ts`, fila no expediente | não | sim | **não** |
-| `TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE` | `nome` | `turno-webhook.ts`, fila fora do expediente | não | sim | **não** |
+| `TRANSFERENCIA_INDISPONIVEL` | `nome` | `turno-webhook.ts`, falha no encaminhamento | não | sim | sim, a partir deste PR |
+| `TRANSFERENCIA_AGUARDANDO_ATENDENTE` | `nome` | `turno-webhook.ts`, fila no expediente | não | sim | sim, a partir deste PR |
+| `TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE` | `nome` | `turno-webhook.ts`, fila fora do expediente | não | sim | sim, a partir deste PR |
 
-As três últimas não aparecem na tela: o `ConteudoDoAgente` do backend recusa a gravação, então hoje a Disbrel usa o texto fixo do código. Liberar é acrescentar três valores ao enum. O risco é de reversão: depois que uma delas for salva, um backend anterior passa a responder 503 em `/internal/v1/mensagens-sistema`.
+As três últimas foram liberadas neste PR, por decisão do responsável: o `ConteudoDoAgente` recusava a gravação e a Disbrel só enviava o texto fixo do código. Sem mensagem ativa, a automação continua enviando esse texto padrão, e a tela mostra qual é. Desligar a mensagem, portanto, não silencia o aviso. Em instância cuja automação não tem fila de espera, elas não têm efeito, e a tela avisa.
+
+**Reversão:** depois que uma delas for gravada, um backend anterior responde 503 em `/internal/v1/mensagens-sistema`, inclusive para as demais mensagens. Antes de voltar a versão, remova esses itens em Avançado.
 
 ## Personalidade: como trazer o dado para o CRM
 
@@ -167,9 +169,12 @@ Hoje `ia.perfil.nome`, `.instrucoes` (4000), `.tom` e `.tamanho` ficam no banco 
 5. **Textos novos em `automacao.v2`** no `textos.json`, com o mesmo conteúdo como padrão no frontend, para instância com catálogo antigo não quebrar a tela.
 6. **Cores da tela viraram tokens** e ela passou a acompanhar o tema escuro. Por isso saiu do `cor-destaque-vermelho.test.ts` o caso que a tratava como superfície sempre clara.
 
-## Única mudança no backend
+## Mudanças no backend
 
-`backend/crm-app/src/main/resources/textos.json`: só acréscimo (bloco `automacao.v2`). Necessária porque o projeto proíbe texto fixo na interface. Sem migration, sem rota nova, sem mudança de contrato.
+- `textos.json`: só acréscimo (bloco `automacao.v2`). Necessário porque o projeto proíbe texto fixo na interface.
+- `ConteudoDoAgente.TipoMensagem`: três valores novos. O contrato de `/internal/v1/mensagens-sistema` ganha esses valores no enum de `chave`; o snapshot `internal-v1-snapshot.json` foi atualizado.
+
+Sem migration e sem rota nova.
 
 ## Capturas
 
