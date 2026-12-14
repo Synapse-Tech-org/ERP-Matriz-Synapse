@@ -64,8 +64,8 @@ export function GradeSemana({ valor, definir }: PropsEspecial) {
             </div>
             <div className="min-w-0">
               {d.aberto ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative hidden h-2 flex-1 basis-40 rounded-full bg-fundo-2 md:block">
+                <div className="flex flex-col gap-2">
+                  <div className="relative hidden h-2 w-full rounded-full bg-fundo-2 md:block">
                     <motion.div
                       layout
                       className="absolute inset-y-0 rounded-full bg-[var(--acento)]"
@@ -75,6 +75,7 @@ export function GradeSemana({ valor, definir }: PropsEspecial) {
                       <div className="absolute inset-y-0 bg-white/80" style={{ left: `${pos(h.almocoInicio)}%`, width: `${pos(h.almocoFim) - pos(h.almocoInicio)}%` }} />
                     )}
                   </div>
+                  <div className="flex flex-nowrap items-center gap-2">
                   <select value={d.inicio} onChange={(e) => mudarDia(i, { inicio: e.target.value })} className="rounded-lg border border-linha bg-superficie px-2 py-1.5 text-[15px] tabular-nums" aria-label={`${d.dia} abre`}>
                     {HORAS.map((x) => <option key={x}>{x}</option>)}
                   </select>
@@ -85,6 +86,7 @@ export function GradeSemana({ valor, definir }: PropsEspecial) {
                   <button type="button" onClick={() => mudarDia(i, { aberto: false })} className="text-xs text-texto-fraco underline-offset-2 hover:underline sm:hidden">
                     fechar
                   </button>
+                  </div>
                 </div>
               ) : (
                 <button type="button" onClick={() => mudarDia(i, { aberto: true })} className="text-sm text-texto-fraco hover:text-texto">
