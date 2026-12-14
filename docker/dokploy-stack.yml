@@ -215,6 +215,8 @@ services:
       MIDIA_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?obrigatoria}
       MIDIA_S3_EXPIRACAO_LEITURA: ${MIDIA_S3_EXPIRACAO_LEITURA:-1h}
       SYNAPSE_JWT_SEGREDO: ${SYNAPSE_JWT_SEGREDO:?obrigatoria}
+      # Login salvo (E249): validade do token. O frontend recebe a mesma variavel, para o cookie. Opcional.
+      SYNAPSE_REFRESH_TOKEN_VALIDADE: ${SYNAPSE_REFRESH_TOKEN_VALIDADE:-7d}
       # Gestao (docs/47): atraso maximo para uma alteracao de acesso valer em outro no. Opcional.
       SYNAPSE_PERMISSOES_REVALIDACAO: ${SYNAPSE_PERMISSOES_REVALIDACAO:-2s}
       SYNAPSE_TOKEN_INTERNO: ${SYNAPSE_TOKEN_INTERNO:?obrigatoria}
@@ -737,6 +739,8 @@ services:
     environment:
       NODE_ENV: production
       SYNAPSE_BACKEND_URL: http://synapse-backend-internal:8080
+      # Login salvo (E249): validade do cookie, sempre igual a do token no backend. Opcional.
+      SYNAPSE_REFRESH_TOKEN_VALIDADE: ${SYNAPSE_REFRESH_TOKEN_VALIDADE:-7d}
     networks:
       - synapse-internal
       - dokploy-network
