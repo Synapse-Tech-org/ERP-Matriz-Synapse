@@ -182,3 +182,4 @@ Em `capturas/e248/`: `antes-*.png` (tela anterior), `depois-*.png` (claro, 1440)
 - Salvar a FAQ ou as mensagens regrava o array inteiro: duas pessoas editando ao mesmo tempo, vale a última.
 - Os limites de caracteres da FAQ (500 e 4000) e das mensagens são da tela; o backend não impõe.
 - Navegação só por teclado não foi percorrida manualmente.
+- Nem toda chave com controle amigável tem leitor neste repositório: não achei leitura de `automacao.habilitada`, `ia.transferir_apos_mensagens`, `ia.distribuicao.por_botoes`, `ia.distribuicao.perguntar_preferencia`, `avaliacao_atendimento.nps_habilitado` e `.nps_pergunta`, em `hml` nem na Disbrel. O n8n, que fica fora do repositório, pode ler alguma delas. Todas já eram editáveis antes; agora têm rótulo que sugere efeito.
