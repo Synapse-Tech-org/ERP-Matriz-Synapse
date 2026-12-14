@@ -864,6 +864,7 @@ export const CAPITULOS: Capitulo[] = [
         codigo: "FS-06.03",
         titulo: "Cliente que já foi atendido volta para o mesmo atendente?",
         obrigatoria: true,
+        quando: distribuiSozinha,
         foco: "equipe",
         demo: "ANIM-06D",
         campos: [

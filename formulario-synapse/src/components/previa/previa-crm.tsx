@@ -583,7 +583,7 @@ function Equipe({ r, tema }: { r: Respostas; tema: TemaCRM }) {
           <p className="text-[11.5px] font-bold">Distribuição</p>
           <p className="flex items-center gap-1.5 rounded-lg bg-[#EFEBFF] px-2 py-1.5 font-semibold text-[#6D4FD6]"><Icone nome="RiSparkling2Fill" size={11} /> {distrib}</p>
           <p className="flex items-center gap-1.5 text-[#5A6B7B]"><Icone nome={r["FS-02.04"] === "agenda-aberta" ? "RiContactsBook2Line" : "RiLockLine"} size={12} /> {r["FS-02.04"] === "agenda-aberta" ? "Agenda de contatos aberta" : "Cada um vê só os seus"}</p>
-          {r["FS-06.03"] !== false && <p className="flex items-center gap-1.5 text-[#5A6B7B]"><Icone nome="RiArrowGoBackLine" size={12} /> Cliente volta para o mesmo atendente</p>}
+          {r["FS-06.01"] !== "cliente-escolhe" && r["FS-06.03"] !== false && <p className="flex items-center gap-1.5 text-[#5A6B7B]"><Icone nome="RiArrowGoBackLine" size={12} /> Cliente volta para o mesmo atendente</p>}
         </div>
       </div>
     </div>
