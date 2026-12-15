@@ -474,8 +474,7 @@ export function AbaEquipe({
                 <PainelPresencaOperacional key={detalhe.id} usuarioId={detalhe.id}
                   textos={textos.presencaOperacional} disponivelParaIa={detalhe.disponivelParaIa === true} />
                 {podeGerirFerias && detalhe.ativo && !detalhe.usuarioTeste && recebeAtendimento(detalhe.papel) && <PainelFerias
-                  key={"ferias-" + detalhe.id} usuarioId={detalhe.id} textos={textos.ferias}
-                  colegas={(equipe.data ?? []).filter((u) => u.id !== detalhe.id && u.ativo && !u.usuarioTeste && recebeAtendimento(u.papel))} />}
+                  key={"ferias-" + detalhe.id} usuarioId={detalhe.id} textos={textos.ferias} />}
               </>}
           </div>
         </DialogContent>

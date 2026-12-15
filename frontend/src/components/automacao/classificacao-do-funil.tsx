@@ -10,6 +10,7 @@ import type { ParametroAutomacao } from "@/lib/automacao/types";
 import { useTextos } from "@/lib/config/textos-provider";
 
 import { DescricoesDasEtapas } from "./descricoes-das-etapas";
+import { SeloDeAssunto } from "./v2/selo-de-assunto";
 
 export const CHAVE_CLASSIFICACAO_HABILITADA = "funil.classificacao.habilitada";
 export const CHAVE_CLASSIFICACAO_INATIVIDADE = "funil.classificacao.inatividade_minutos";
@@ -22,13 +23,14 @@ export const CHAVES_CLASSIFICACAO_DO_FUNIL: readonly string[] = [
 interface ClassificacaoDoFunilProps {
   parametros: ParametroAutomacao[];
   podeEditar: boolean;
+  visualV2?: boolean;
 }
 
 /**
  * E237: liga a classificação do funil feita pela Automação (n8n) e define a inatividade do cliente
  * antes de classificar. O CRM só guarda as chaves; nenhuma regra roda aqui.
  */
-export function ClassificacaoDoFunil({ parametros, podeEditar }: ClassificacaoDoFunilProps) {
+export function ClassificacaoDoFunil({ parametros, podeEditar, visualV2 = false }: ClassificacaoDoFunilProps) {
   const textos = useTextos().automacao;
   const t = textos.classificacaoFunil;
   const atualizar = useAtualizarParametroAutomacao();
@@ -40,8 +42,9 @@ export function ClassificacaoDoFunil({ parametros, podeEditar }: ClassificacaoDo
 
   return (
     <section aria-labelledby="automacao-classificacao-funil" className="rounded-xl border bg-card p-6" data-slot="automacao-cartao">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
+      <div className="flex items-start justify-between gap-3">
+        {visualV2 && <SeloDeAssunto assunto="funil" />}
+        <div className="min-w-0 flex-1">
           <h2 id="automacao-classificacao-funil" className="text-base font-bold">{t.titulo}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{t.ajuda}</p>
         </div>

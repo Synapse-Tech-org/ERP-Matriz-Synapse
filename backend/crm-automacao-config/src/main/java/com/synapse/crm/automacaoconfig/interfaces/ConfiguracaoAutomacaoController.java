@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.List;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -125,7 +125,7 @@ class ConfiguracaoAutomacaoController {
 
     record AtualizacaoRequisicao(
             @Schema(description = "Valor serializado conforme o tipo do parâmetro.", example = "30", requiredMode = Schema.RequiredMode.REQUIRED)
-                    @NotBlank String valor) {}
+                    @NotNull String valor) {}
 
     record AtualizacaoResumoIaRequisicao(boolean ativo, GatilhoResumo gatilho, Integer quantidadeMensagens) {}
 

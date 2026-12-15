@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.synapse.crm.automacaoconfig.domain.ConfiguracaoAutomacao;
+import com.synapse.crm.automacaoconfig.domain.ConfiguracaoAutomacaoInvalidaException;
 import com.synapse.crm.automacaoconfig.domain.ConfiguracaoAutomacaoNaoEncontradaException;
 import com.synapse.crm.automacaoconfig.domain.evento.ConfiguracaoAutomacaoAtualizada;
 import com.synapse.crm.sharedkernel.identidade.UsuarioContext;
@@ -55,6 +56,10 @@ public class AtualizarConfiguracaoAutomacaoUseCase {
         ConfiguracaoAutomacao atual = configuracoes
                 .porChave(chave)
                 .orElseThrow(() -> new ConfiguracaoAutomacaoNaoEncontradaException(chave));
+
+        if (novoValor != null && novoValor.isBlank() && !conteudoDoAgente.aceitaVazio(chave)) {
+            throw new ConfiguracaoAutomacaoInvalidaException("'" + chave + "' exige um valor, recebeu vazio");
+        }
 
         conteudoDoAgente.validar(chave, novoValor);
         UUID quemAlterou = usuarioContext.atual().id();

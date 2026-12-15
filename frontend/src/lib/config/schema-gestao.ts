@@ -163,10 +163,6 @@ export const GestaoTextosSchema = z.object({
       "cancelarRotulo": z.string().default("Cancelar férias de {inicio} a {fim}"),
       "periodo": z.string().default("{inicio} a {fim}"),
       "vazio": z.string().default("Nenhum período cadastrado."),
-      "quemAssume": z.string().default("Em férias, quem assume"),
-      "rodizio": z.string().default("Rodízio"),
-      "ninguem": z.string().default("Ninguém (entregar normalmente)"),
-      "indisponivel": z.string().default("Usuário indisponível"),
       "erro": z.string().default("Não foi possível consultar as férias."),
       "tentar": z.string().default("Tentar novamente"),
       "erroSalvar": z.string().default("Não foi possível salvar. Confira os dados e tente novamente."),
@@ -326,6 +322,7 @@ export const GestaoTextosSchema = z.object({
       "erroFaixa": z.string().default("Use um valor entre {min} e {max}."),
       "secoes": z.object({
         "atendimentos": z.string().default("Atendimentos"),
+        "emMassa": z.string().default("Finalização em massa"),
         "expediente": z.string().default("Horário de funcionamento"),
         "avaliacao": z.string().default("Avaliação do atendimento"),
       }).prefault({}),
@@ -345,6 +342,15 @@ export const GestaoTextosSchema = z.object({
       "semResposta": z.object({
         "titulo": z.string().default("Atraso sem resposta"),
         "descricao": z.string().default("Tempo sem resposta ao cliente até o atendimento aparecer como atrasado."),
+      }).prefault({}),
+      "emMassa": z.object({
+        "descricao": z.string().default("Limites de quando a equipe finaliza vários atendimentos de uma vez."),
+        "limite": z.string().default("Máximo por operação"),
+        "limiteDescricao": z.string().default("Acima disso o pedido é recusado e o filtro precisa ser reduzido."),
+        "periodo": z.string().default("Período máximo"),
+        "periodoDescricao": z.string().default("Maior intervalo de datas aceito em uma finalização em massa."),
+        "lote": z.string().default("Atendimentos por rodada"),
+        "loteDescricao": z.string().default("Rodadas menores mantêm o chat mais leve durante o processamento."),
       }).prefault({}),
       "presenca": z.object({
         "titulo": z.string().default("Presença automática"),
@@ -385,6 +391,8 @@ export const GestaoTextosSchema = z.object({
         "minutos": z.string().default("minutos"),
         "horas": z.string().default("horas"),
         "segundos": z.string().default("segundos"),
+        "dias": z.string().default("dias"),
+        "atendimentos": z.string().default("atendimentos"),
       }).prefault({}),
     }).prefault({}),
     "carregando": z.string().default("Carregando…"),

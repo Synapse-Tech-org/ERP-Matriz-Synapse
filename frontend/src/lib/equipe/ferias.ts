@@ -2,8 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api/http-client";
 
-export type DestinoNasFerias = "RODIZIO" | "USUARIO";
-
 export interface PeriodoDeFerias {
   id: string;
   /** Datas inteiras e inclusivas, `AAAA-MM-DD`, no fuso da instância. */
@@ -16,7 +14,6 @@ export interface FichaDeFerias {
   habilitada: boolean;
   fuso: string;
   periodos: PeriodoDeFerias[];
-  substituto: { destino: DestinoNasFerias; substitutoId: string | null } | null;
 }
 
 const rotaDoUsuario = (usuarioId: string) => `/api/v1/usuarios/${encodeURIComponent(usuarioId)}`;
@@ -35,22 +32,11 @@ export const cancelarFerias = (usuarioId: string, periodoId: string) =>
     method: "DELETE",
   });
 
-/** `destino` nulo = ninguém assume: entrega normalmente. */
-export const definirSubstitutoEmFerias = (
-  usuarioId: string,
-  destino: DestinoNasFerias | null,
-  substitutoId: string | null,
-) =>
-  apiFetch<FichaDeFerias>(`${rotaDoUsuario(usuarioId)}/substituto-em-ferias`, {
-    method: "PUT",
-    body: JSON.stringify({ destino, substitutoId }),
-  });
-
 export const CHAVE_FERIAS_VIGENTES = ["ferias-vigentes"] as const;
 
 const diaEMes = (data: string) => data.split("-").slice(1).reverse().join("/");
 
-/** usuarioId → "dd/mm" do último dia. Vazio com a funcionalidade desligada ou se a consulta falhar. */
+/** usuarioId → "dd/mm" do último dia. Vazio se ninguém estiver de férias ou se a consulta falhar. */
 export function useFeriasVigentes(): ReadonlyMap<string, string> {
   const { data } = useQuery({
     queryKey: CHAVE_FERIAS_VIGENTES,

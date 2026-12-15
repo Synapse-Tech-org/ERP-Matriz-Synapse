@@ -21,7 +21,7 @@ export function criarAtendimentoCrm(
   return {
     listarFaq: () => conteudo.listarAtivas(),
     responder: (modelos: Resposta[1], turno: Resposta[2], parametros?: ParametrosConversa) =>
-      responderAoCliente({ ...deps, faq: conteudo, distribuicao:{consultar:()=>distribuicao.consultar(parametros)} }, modelos, turno),
+      responderAoCliente({ ...deps, faq: conteudo, distribuicao:{consultar:(_ignorado,opcoes)=>distribuicao.consultar(parametros,opcoes)} }, modelos, turno),
     prepararMensagem: (evento: string, variaveis: Readonly<Record<string, string>>) =>
       prepararMensagemSistema(conteudo, evento, variaveis),
   };

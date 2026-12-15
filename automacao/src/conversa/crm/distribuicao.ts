@@ -2,6 +2,8 @@ import { objeto, textoObrigatorio, type TransporteJson } from "../../followup/ht
 import { politicasConversa } from "../agente/politicas.js";
 import { diagnosticarHttp } from "../diagnostico-http.js";
 import type { ParametrosConversa } from "../agente/comandos.js";
+import { lerRegraListaIndisponivel, ordenarDisponiveisPrimeiro, type AtendenteListavel } from "../agente/atendente-indisponivel.js";
+import { perfilDoCrm } from "../agente/perfil.js";
 
 export class DistribuicaoCrm {
   constructor(private readonly http:TransporteJson,private readonly base:string,private readonly token:string) {}
@@ -14,19 +16,28 @@ export class DistribuicaoCrm {
     if (!Array.isArray(parametros)) throw new Error("DISTRIBUICAO_CRM_INVALIDA");
     return parametros.map(objeto);
   }
-  async consultar(parametrosDoTurno?: ParametrosConversa) {
-    const [lista,parametros] = await Promise.all([
-      diagnosticarHttp("CRM_EQUIPE",()=>this.get("atendentes/disponiveis")),
-      parametrosDoTurno ?? this.listarParametros(),
-    ]);
-    if (!Array.isArray(lista)) throw new Error("DISTRIBUICAO_CRM_INVALIDA");
+  /**
+   * `equipe` sao so os disponiveis: base de rodizio, contagem e fluxos de saida. `listaCompleta` inclui os
+   * indisponiveis apenas quando o chamador pede (`listaCompleta`) e a configuracao mandar (lista ligada e
+   * `ia.distribuicao.lista.so_disponiveis=false`); caso contrario e a propria equipe.
+   */
+  async consultar(parametrosDoTurno?: ParametrosConversa, opcoes: {listaCompleta?: boolean} = {}) {
+    const parametros = parametrosDoTurno ?? await this.listarParametros();
     const valores = parametros.filter(p=>p.chave==="transferencia.por_lista");
     const modo = valores[0]?.valor;
     if (valores.length!==1 || (modo!=="true" && modo!=="false")) throw new Error("MODO_TRANSFERENCIA_INVALIDO");
-    // Preservar a ordem do CRM; nao enviar emails para o modelo.
-    return {politicas:politicasConversa(parametros),porLista:modo==="true",equipe:lista.map(l=>{
+    const regraLista = lerRegraListaIndisponivel(parametros,modo==="true");
+    const incluir = opcoes.listaCompleta === true && regraLista.incluirIndisponiveis;
+    const lista = await diagnosticarHttp("CRM_EQUIPE",()=>this.get("atendentes/disponiveis"+(incluir ? "?incluirIndisponiveis=true" : "")));
+    if (!Array.isArray(lista)) throw new Error("DISTRIBUICAO_CRM_INVALIDA");
+    // Preservar a ordem do CRM; nao enviar emails para o modelo. `disponivel` ausente = true (CRM antigo).
+    const todos: AtendenteListavel[] = lista.map(l=>{
       const a=objeto(l);
-      return {usuarioId:textoObrigatorio(a.usuarioId),nome:textoObrigatorio(a.nome)};
-    })};
+      return {usuarioId:textoObrigatorio(a.usuarioId),nome:textoObrigatorio(a.nome),disponivel:a.disponivel!==false};
+    });
+    const equipe = todos.filter(a=>a.disponivel).map(({usuarioId,nome})=>({usuarioId,nome}));
+    return {politicas:politicasConversa(parametros),porLista:modo==="true",equipe,
+      listaCompleta:incluir ? ordenarDisponiveisPrimeiro(todos) : todos.filter(a=>a.disponivel),
+      regraLista,perfil:perfilDoCrm(parametros)};
   }
 }

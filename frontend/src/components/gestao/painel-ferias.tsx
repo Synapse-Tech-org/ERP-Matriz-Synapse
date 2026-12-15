@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
-import { Seletor } from "@/components/ui/seletor";
 import { SeletorData } from "@/components/ui/seletor-data";
 import { statusHttpDoErro } from "@/lib/atendimento/abertura-atendimento";
 import {
@@ -12,24 +11,15 @@ import {
   cancelarFerias,
   CHAVE_FERIAS_VIGENTES,
   consultarFerias,
-  definirSubstitutoEmFerias,
   type FichaDeFerias,
 } from "@/lib/equipe/ferias";
 import type { TextosGestao } from "./apoio";
 
 type Textos = TextosGestao["ferias"];
 
-const NINGUEM = "NINGUEM";
-const RODIZIO = "RODIZIO";
-
 const dataCurta = (data: string) => data.split("-").reverse().join("/");
 
-export function PainelFerias({ usuarioId, textos, colegas }: {
-  usuarioId: string;
-  textos: Textos;
-  /** Quem pode ser escolhido para assumir. */
-  colegas: { id: string; nome: string }[];
-}) {
+export function PainelFerias({ usuarioId, textos }: { usuarioId: string; textos: Textos }) {
   const cache = useQueryClient();
   const chave = ["equipe", "ferias", usuarioId] as const;
   const consulta = useQuery({ queryKey: chave, queryFn: ({ signal }) => consultarFerias(usuarioId, signal) });
@@ -53,31 +43,14 @@ export function PainelFerias({ usuarioId, textos, colegas }: {
     mutationFn: (periodoId: string) => cancelarFerias(usuarioId, periodoId),
     onSuccess: aoSalvar,
   });
-  const substituir = useMutation({
-    mutationFn: (valor: string) => {
-      if (valor === NINGUEM) return definirSubstitutoEmFerias(usuarioId, null, null);
-      if (valor === RODIZIO) return definirSubstitutoEmFerias(usuarioId, "RODIZIO", null);
-      return definirSubstitutoEmFerias(usuarioId, "USUARIO", valor);
-    },
-    onSuccess: aoSalvar,
-  });
 
   if (consulta.isError) return <div role="alert">
     {textos.erro} <Button variant="ghost" onClick={() => void consulta.refetch()}>{textos.tentar}</Button>
   </div>;
-  // Com a funcionalidade desligada a ficha não ganha bloco nenhum, nem enquanto carrega.
+  // CRM anterior pode responder com as férias desligadas; nesse caso a ficha não ganha bloco nenhum.
   if (!consulta.data?.habilitada) return null;
 
-  const { periodos, substituto } = consulta.data;
-  const escolhido = !substituto ? NINGUEM : substituto.substitutoId ?? RODIZIO;
-  const opcoes = [
-    { valor: NINGUEM, rotulo: textos.ninguem },
-    { valor: RODIZIO, rotulo: textos.rodizio },
-    ...colegas.map((colega) => ({ valor: colega.id, rotulo: colega.nome })),
-  ];
-  if (!opcoes.some((opcao) => opcao.valor === escolhido)) {
-    opcoes.push({ valor: escolhido, rotulo: textos.indisponivel });
-  }
+  const { periodos } = consulta.data;
   const datasValidas = Boolean(inicio && fim && fim >= inicio);
   const erroAoAgendar = statusHttpDoErro(agendar.error) === 409 ? textos.erroSobreposicao : textos.erroSalvar;
 
@@ -123,12 +96,6 @@ export function PainelFerias({ usuarioId, textos, colegas }: {
           {textos.agendar}
         </Button>
       )}
-      <div className="space-y-1 text-sm">
-        <p className="font-medium">{textos.quemAssume}</p>
-        <Seletor valor={escolhido} onChange={(valor) => substituir.mutate(valor)} placeholder={textos.quemAssume}
-          ariaLabel={textos.quemAssume} opcoes={opcoes} desabilitado={substituir.isPending} />
-        {substituir.isError && <p role="alert" className="text-destructive">{textos.erroSalvar}</p>}
-      </div>
     </section>
   );
 }

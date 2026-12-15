@@ -21,6 +21,7 @@ vi.mock("@/lib/equipe/use-equipe", () => ({
 vi.mock("@/lib/automacao/use-automacao", () => ({
   useConfiguracaoAutomacao: () => ({ data: parametros.data, isLoading: false, isError: false, refetch: vi.fn() }),
   useAtualizarParametroAutomacao: () => ({ mutate: atualizarParametro, isPending: false, isError: false }),
+  useRegrasFollowUp: () => ({ data: undefined }),
   useTelemetriaAutomacao: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
 }));
 

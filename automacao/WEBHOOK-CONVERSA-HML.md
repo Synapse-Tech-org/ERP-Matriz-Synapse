@@ -79,6 +79,41 @@ lista interativa neste piloto, o parametro que o executor consulta e
 `transferencia.por_lista`. Com ele ligado, um pedido sem destino especifico
 oferece a lista se houver atendentes elegiveis e o atendimento estiver no horario.
 
+### Lista com atendentes indisponiveis (E250)
+
+So valem com `transferencia.por_lista=true`; sem elas nada muda.
+
+| Chave (`automation-config`) | Valores | Ausente / desconhecido |
+| --- | --- | --- |
+| `ia.distribuicao.lista.so_disponiveis` | `true` / `false` | `true`: a lista tem so disponiveis |
+| `ia.distribuicao.lista.atendente_indisponivel` | `OBRIGATORIO` / `NAO_OBRIGATORIO` / `ESCOLHA` | `ESCOLHA` |
+
+Com `so_disponiveis=false` a automacao chama `GET /internal/v1/atendentes/disponiveis?incluirIndisponiveis=true`
+(disponiveis primeiro; cada item traz `disponivel`, ausente = `true`) e envia ate 10 linhas, disponiveis antes.
+Rodizio, `atendentes_disponiveis` do contexto da IA, lista fora do expediente, `#sair` e a decisao "ninguem
+disponivel" continuam usando so os disponiveis; a unica excecao e que a lista sai mesmo quando so ha indisponiveis.
+
+Ao clicar em um indisponivel, a equipe e a configuracao sao relidas e:
+
+- `OBRIGATORIO`: transfere para a pessoa (o CRM aceita destino offline explicito).
+- `NAO_OBRIGATORIO`: `transferir-proximo-humano`, com fila de espera e aviso "sem atendente" como hoje.
+- `ESCOLHA`: envia dois botoes, "Atendente disponivel" (como `NAO_OBRIGATORIO`) e "Quero esse atendente"
+  (como `OBRIGATORIO`). Texto do CRM: mensagem `ATENDENTE_ESCOLHIDO_INDISPONIVEL` (variaveis `{nome}`, `{atendente}`);
+  sem mensagem ativa usa o texto padrao. Sem outro disponivel agora, nao pergunta (seguiria `NAO_OBRIGATORIO`).
+  Sem `enviarBotoes`, usa uma lista com as duas opcoes; sem canal interativo, `NAO_OBRIGATORIO`.
+
+Quem ficou disponivel entre a lista e o clique e transferido normalmente; quem nao volta mais do CRM cai no aviso
+"sem atendente". Os ids dos botoes sao assinados (HMAC), expiram em 30 minutos e valem so para aquela conversa;
+com a lista desligada o clique e recusado (`MODO_LISTA_DESLIGADO`). O resumo do chatbot pendente e repassado
+do clique na lista para os botoes, e chega ao CRM depois do segundo clique.
+Decisoes novas: `LISTA_ATENDENTE_INDISPONIVEL_ESCOLHIDO`, `LISTA_INDISPONIVEL_PERGUNTA_ENVIADA`,
+`LISTA_INDISPONIVEL_TRANSFERIDO_MESMO_ASSIM`, `LISTA_INDISPONIVEL_REDIRECIONADO_PARA_DISPONIVEL`.
+
+### Perfil da assistente vindo do CRM
+
+`ia.perfil.nome|instrucoes|tom|tamanho` tambem chegam em `automation-config`. Um valor nao vazio e valido
+sobrescreve o salvo no painel da automacao; vazio, ausente ou invalido (limite/opcoes de `perfil.ts`) e ignorado.
+
 Para indisponibilidade, use `SEM_ATENDENTES_DISPONIVEIS` e `FORA_DO_EXPEDIENTE` no CRM.
 Se aparecer `SEM_ATENDENTE_SEM_AVISO_CONFIGURADO`, nao houve atribuicao nem envio.
 Ative e salve **Sem atendente disponivel** em **Automacao > Mensagens do sistema** no CRM

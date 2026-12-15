@@ -26,7 +26,6 @@ const ficha = {
     { id: "p-passado", dataInicio: "2049-01-02", dataFim: "2049-01-09", situacao: "PASSADO" },
     { id: "p-atual", dataInicio: "2050-01-05", dataFim: "2050-01-20", situacao: "ATUAL" },
   ],
-  substituto: null,
 };
 const ROTA = "/api/v1/usuarios/alvo-1/ferias";
 
@@ -34,7 +33,7 @@ function painel() {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={cache}>
-      <PainelFerias usuarioId="alvo-1" textos={textos} colegas={[{ id: "colega-1", nome: "Colega Um" }]} />
+      <PainelFerias usuarioId="alvo-1" textos={textos} />
     </QueryClientProvider>,
   );
 }
@@ -47,19 +46,11 @@ async function preencherDatas() {
   fireEvent.click(screen.getByRole("button", { name: textos.salvar }));
 }
 
-async function escolher(campo: string, valor: string) {
-  fireEvent.click(screen.getByRole("combobox", { name: campo }));
-  const opcao = await screen.findByRole("option", { name: valor });
-  fireEvent.pointerMove(opcao);
-  fireEvent.pointerUp(opcao);
-  fireEvent.keyDown(opcao, { key: "Enter" });
-}
-
 describe("férias na ficha do integrante", () => {
   beforeEach(() => api.mockReset());
 
-  it("não mostra nada com a funcionalidade desligada", async () => {
-    api.mockResolvedValue({ habilitada: false, fuso: "America/Sao_Paulo", periodos: [], substituto: null });
+  it("não mostra nada quando o CRM responde com as férias desligadas", async () => {
+    api.mockResolvedValue({ habilitada: false, fuso: "America/Sao_Paulo", periodos: [] });
     const { container } = painel();
     await waitFor(() => expect(api).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
@@ -99,19 +90,13 @@ describe("férias na ficha do integrante", () => {
     expect(screen.getByRole("button", { name: textos.salvar })).toBeEnabled();
   });
 
-  it.each([
-    ["Rodízio", { destino: "RODIZIO", substitutoId: null }],
-    ["Colega Um", { destino: "USUARIO", substitutoId: "colega-1" }],
-  ])("grava quem assume: %s", async (opcao, corpo) => {
-    api.mockResolvedValueOnce(ficha).mockResolvedValueOnce({ ...ficha, substituto: corpo });
+  it("não pergunta quem assume: as férias só tiram a pessoa da distribuição", async () => {
+    api.mockResolvedValueOnce(ficha);
     painel();
-    await screen.findByRole("combobox", { name: textos.quemAssume });
 
-    await escolher(textos.quemAssume, opcao);
+    await screen.findByRole("button", { name: textos.agendar });
 
-    await waitFor(() => expect(api).toHaveBeenLastCalledWith("/api/v1/usuarios/alvo-1/substituto-em-ferias", {
-      method: "PUT", body: JSON.stringify(corpo),
-    }));
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 });
 

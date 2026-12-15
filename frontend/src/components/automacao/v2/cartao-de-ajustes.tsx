@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { preencher } from "@/components/gestao/apoio";
 import { Button } from "@/components/ui/button";
@@ -8,15 +8,16 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuthStore } from "@/lib/auth/auth-store";
-import { destinoDaChave, parametrosDoGrupo, type GrupoDeChaves } from "@/lib/automacao/mapa-de-chaves";
+import { destinoDaChave, parametrosDoGrupo, type GrupoDeCartao } from "@/lib/automacao/mapa-de-chaves";
 import type { ParametroAutomacao } from "@/lib/automacao/types";
 import { useAtualizarParametroAutomacao } from "@/lib/automacao/use-automacao";
-import type { TextosAutomacaoV2 } from "@/lib/config/textos-automacao-v2.padrao";
 import { useTextos } from "@/lib/config/textos-provider";
 
 import estilos from "../automacao-v2.module.css";
 import { Cartao, LinkDeConfiguracoesGerais } from "./cartao";
-import { useAlteracaoPendente, useAutomacaoV2 } from "./contexto";
+import { useAutomacaoV2 } from "./contexto";
+import { useRascunhos } from "./use-rascunhos";
+import { ehNumerico, limitesDe } from "./valor-do-parametro";
 
 /** Teto de um corpo de texto do WhatsApp; vale para os textos longos sem limite próprio. */
 const LIMITE_TEXTO_LONGO = 4096;
@@ -50,90 +51,27 @@ export function DetalhesTecnicos({ chaves }: { chaves: readonly string[] }) {
   );
 }
 
-function limitesDe(parametro: ParametroAutomacao) {
-  const destino = destinoDaChave(parametro.chave);
-  return {
-    min: parametro.valorMin ?? destino.min,
-    max: parametro.valorMax ?? destino.max,
-    unidade: parametro.unidade ?? destino.unidade,
-  };
-}
-
-/** Mesmas recusas do CRM (vazio, tipo e faixa), mostradas no campo antes de enviar. */
-function erroDoValor(parametro: ParametroAutomacao, valor: string, t: TextosAutomacaoV2["comum"]): string | null {
-  const limpo = valor.trim();
-  if (!limpo) return t.valorObrigatorio;
-  if (parametro.tipo !== "INT" && parametro.tipo !== "DECIMAL") return null;
-  if (parametro.tipo === "INT" && !/^-?\d+$/.test(limpo)) return t.erroNumero;
-  const numero = Number(limpo);
-  if (!Number.isFinite(numero)) return t.erroDecimal;
-  const { min, max } = limitesDe(parametro);
-  if ((min != null && numero < min) || (max != null && numero > max)) {
-    if (min != null && max != null) return preencher(t.erroFaixa, { min, max });
-    return min != null ? preencher(t.erroMinimo, { min }) : preencher(t.erroMaximo, { max: max! });
-  }
-  return null;
-}
-
-export function CartaoDeAjustes({ grupo, parametros, podeEditar, antes, children }: {
-  grupo: GrupoDeChaves;
+export function CartaoDeAjustes({ grupo, parametros, podeEditar, children }: {
+  grupo: GrupoDeCartao;
   parametros: ParametroAutomacao[];
   podeEditar: boolean;
-  /** Conteúdo antes dos ajustes do grupo (ex.: o resumo automático, que tem rota própria). */
-  antes?: ReactNode;
   /** Editor próprio do grupo (expediente, fora do expediente). */
   children?: ReactNode;
 }) {
   const textos = useTextos().automacao.v2;
   const comum = textos.comum;
-  const atualizar = useAtualizarParametroAutomacao();
-  const { avisarErro } = useAutomacaoV2();
-  const [rascunhos, setRascunhos] = useState<Record<string, string>>({});
-  const [falhas, setFalhas] = useState<ReadonlySet<string>>(new Set());
-  const [salvando, setSalvando] = useState(false);
-  const [salvo, setSalvo] = useState(false);
-
   const doGrupo = parametrosDoGrupo(parametros, grupo);
   const emLinha = doGrupo.filter((p) => EDITORES_EM_LINHA.has(destinoDaChave(p.chave).editor));
   const editaveis = emLinha.filter((p) => p.tipo !== "BOOLEAN" && destinoDaChave(p.chave).editor !== "leitura");
-  const pendentes = editaveis.filter((p) => rascunhos[p.chave] !== undefined && rascunhos[p.chave] !== p.valor);
-  const temInvalido = pendentes.some((p) => erroDoValor(p, rascunhos[p.chave], comum) !== null);
   const temLeitura = emLinha.some((p) => destinoDaChave(p.chave).editor === "leitura");
-  useAlteracaoPendente(pendentes.length > 0);
+  const rascunhos = useRascunhos(editaveis);
 
-  if (doGrupo.length === 0 && !antes && !children) return null;
-
-  function editar(chave: string, valor: string) {
-    setSalvo(false);
-    setFalhas((atuais) => new Set([...atuais].filter((item) => item !== chave)));
-    setRascunhos((atuais) => ({ ...atuais, [chave]: valor }));
-  }
-
-  async function salvar() {
-    setSalvando(true);
-    setSalvo(false);
-    const comFalha = new Set<string>();
-    for (const parametro of pendentes) {
-      const digitado = rascunhos[parametro.chave];
-      const valor = parametro.tipo === "TEXT" ? digitado : digitado.trim();
-      try {
-        await atualizar.mutateAsync({ chave: parametro.chave, valor });
-        setRascunhos((atuais) => Object.fromEntries(Object.entries(atuais).filter(([chave]) => chave !== parametro.chave)));
-      } catch {
-        comFalha.add(parametro.chave);
-      }
-    }
-    setFalhas(comFalha);
-    setSalvando(false);
-    if (comFalha.size > 0) avisarErro(comum.erroSalvar);
-    else setSalvo(true);
-  }
+  if (doGrupo.length === 0 && !children) return null;
 
   const { titulo, descricao } = textos.grupos[grupo];
 
   return (
-    <Cartao titulo={titulo} descricao={descricao} acao={temLeitura ? <LinkDeConfiguracoesGerais /> : undefined}>
-      {antes}
+    <Cartao assunto={grupo} titulo={titulo} descricao={descricao} acao={temLeitura ? <LinkDeConfiguracoesGerais /> : undefined}>
       {emLinha.map((parametro) => {
         if (destinoDaChave(parametro.chave).editor === "leitura") {
           return <AjusteDeLeitura key={parametro.chave} parametro={parametro} />;
@@ -141,25 +79,23 @@ export function CartaoDeAjustes({ grupo, parametros, podeEditar, antes, children
         if (parametro.tipo === "BOOLEAN") {
           return <AjusteBooleano key={parametro.chave} parametro={parametro} podeEditar={podeEditar} />;
         }
-        const rascunho = rascunhos[parametro.chave];
-        const alterado = rascunho !== undefined && rascunho !== parametro.valor;
         return (
           <AjusteEditavel
             key={parametro.chave}
             parametro={parametro}
-            valor={rascunho ?? parametro.valor}
-            desabilitado={!podeEditar || salvando}
-            erro={(alterado ? erroDoValor(parametro, rascunho, comum) : null) ?? (falhas.has(parametro.chave) ? comum.erroSalvar : null)}
-            onChange={(valor) => editar(parametro.chave, valor)}
+            valor={rascunhos.valorDe(parametro)}
+            desabilitado={!podeEditar || rascunhos.salvando}
+            erro={rascunhos.erroDe(parametro)}
+            onChange={(valor) => rascunhos.editar(parametro.chave, valor)}
           />
         );
       })}
       {children}
       {podeEditar && editaveis.length > 0 && (
         <div className={estilos.rodape}>
-          <span role="status">{salvo && pendentes.length === 0 ? comum.salvo : ""}</span>
-          <Button type="button" size="sm" disabled={pendentes.length === 0 || temInvalido || salvando} onClick={() => void salvar()}>
-            {salvando ? comum.salvando : comum.salvar}
+          <span role="status">{rascunhos.salvo ? comum.salvo : ""}</span>
+          <Button type="button" size="sm" disabled={!rascunhos.sujo || rascunhos.invalido || rascunhos.salvando} onClick={() => void rascunhos.salvar()}>
+            {rascunhos.salvando ? comum.salvando : comum.salvar}
           </Button>
         </div>
       )}
@@ -169,9 +105,15 @@ export function CartaoDeAjustes({ grupo, parametros, podeEditar, antes, children
 }
 
 /** Interruptor: grava na hora. */
-function AjusteBooleano({ parametro, podeEditar }: { parametro: ParametroAutomacao; podeEditar: boolean }) {
+export function AjusteBooleano({ parametro, podeEditar, textos }: {
+  parametro: ParametroAutomacao;
+  podeEditar: boolean;
+  /** Troca o rótulo do catálogo quando o contexto pede outra pergunta. */
+  textos?: { rotulo: string; ajuda: string };
+}) {
   const comum = useTextos().automacao.v2.comum;
-  const { rotulo, ajuda } = useTextoDaChave()(parametro.chave);
+  const doCatalogo = useTextoDaChave()(parametro.chave);
+  const { rotulo, ajuda } = textos ?? doCatalogo;
   const atualizar = useAtualizarParametroAutomacao();
   const { avisarErro } = useAutomacaoV2();
   const id = useId();
@@ -207,7 +149,7 @@ function AjusteEditavel({ parametro, valor, desabilitado, erro, onChange }: {
   const { rotulo, ajuda } = useTextoDaChave()(parametro.chave);
   const id = useId();
   const longo = destinoDaChave(parametro.chave).editor === "texto-longo";
-  const numerico = parametro.tipo === "INT" || parametro.tipo === "DECIMAL";
+  const numerico = ehNumerico(parametro);
   const { min, max, unidade } = limitesDe(parametro);
   const limiteDoTexto = numerico ? undefined : max ?? (longo ? LIMITE_TEXTO_LONGO : undefined);
   // Valor já gravado acima do limite continua editável, sem ser cortado pelo navegador.

@@ -31,9 +31,9 @@ describe("mapa de chaves da Automação", () => {
     expect(semDestino).toEqual([]);
   });
 
-  it("põe cada chave em no máximo uma aba, e as sem aba têm dona", () => {
+  it("põe cada chave em no máximo uma aba, e as sem aba têm dona ou estão aposentadas", () => {
     for (const [chave, destino] of Object.entries(MAPA_DE_CHAVES)) {
-      if (destino.aba === null) expect(destino.outraTela, chave).toBeDefined();
+      if (destino.aba === null) expect(Boolean(destino.outraTela) !== Boolean(destino.aposentada), chave).toBe(true);
       else expect(ABAS_COM_CHAVES, chave).toContain(destino.aba);
     }
   });
@@ -42,6 +42,25 @@ describe("mapa de chaves da Automação", () => {
     expect(destinoDaChave("instancia.chave_criada_a_mao")).toEqual({ aba: "avancado", editor: "generico" });
     expect(destinoDaChave("clinica.outra")).toMatchObject({ aba: null, outraTela: "clinica" });
     expect(destinoDaChave("toString").aba).toBe("avancado");
+  });
+
+  it("não mostra a chave de férias em lugar nenhum: as férias valem sempre", () => {
+    expect(destinoDaChave("ia.distribuicao.ferias_substituicao")).toMatchObject({ aba: null, aposentada: true });
+  });
+
+  it("manda tudo da finalização para Configurações gerais", () => {
+    const finalizacao = Object.entries(MAPA_DE_CHAVES).filter(([chave]) => /^atendimento\.finaliza|^atendimentos\.limite/.test(chave));
+    expect(finalizacao.length).toBeGreaterThanOrEqual(8);
+    for (const [chave, destino] of finalizacao) expect(destino, chave).toMatchObject({ aba: null, outraTela: "configuracoesGerais" });
+  });
+
+  it.each([
+    ["ia.perfil.nome", "personalidade"], ["ia.saudacao.habilitada", "personalidade"], ["ia.resumo.intervalo_horas", "personalidade"],
+    ["automacao.comando_reset", "geral"], ["funil.classificacao.habilitada", "geral"],
+    ["transferencia.por_lista", "distribuicao"], ["ia.distribuicao.lista.atendente_indisponivel", "distribuicao"],
+    ["avaliacao_atendimento.habilitada", "envio"], ["sistematicas.expediente", "envio"],
+  ])("%s mora em %s", (chave, aba) => {
+    expect(destinoDaChave(chave).aba).toBe(aba);
   });
 
   it("tira a FAQ e as mensagens do sistema de Avançado", () => {

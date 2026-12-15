@@ -15,18 +15,25 @@ export type VariavelDeMensagem = (typeof VARIAVEIS_DE_MENSAGEM)[number];
 export type ChaveDeEvento =
   | "TRANSFERENCIA_PARA_ATENDENTE" | "FORA_DO_EXPEDIENTE" | "SEM_ATENDENTES_DISPONIVEIS"
   | "PEDIDO_DE_AVALIACAO" | "AGRADECIMENTO_PELA_AVALIACAO"
-  | ChaveDaFila;
+  | ChaveComTextoPadrao;
 
-/** Só a automação com fila de espera usa; sem mensagem ativa, ela envia um texto padrão. */
+/** Só a automação com fila de espera usa. */
 export type ChaveDaFila =
   | "TRANSFERENCIA_INDISPONIVEL" | "TRANSFERENCIA_AGUARDANDO_ATENDENTE" | "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE";
 
+/** Sem mensagem ativa, a automação envia um texto padrão dela. */
+export type ChaveComTextoPadrao = ChaveDaFila | "ATENDENTE_ESCOLHIDO_INDISPONIVEL";
+
+export type EtapaDaConversa = "inicio" | "durante" | "encerramento";
+
 export interface EventoDeMensagem {
   chave: ChaveDeEvento;
+  etapa: EtapaDaConversa;
   /** O que a automação preenche neste evento; usar outra variável faz o envio falhar. */
   variaveis: readonly VariavelDeMensagem[];
   limite: number;
   temTextoPadrao?: boolean;
+  somenteFila?: boolean;
   /** Sem o nome do contato, a automação troca pelo texto padrão em vez de falhar. */
   semNomeUsaPadrao?: boolean;
 }
@@ -35,15 +42,17 @@ export interface EventoDeMensagem {
 const LIMITE_TEXTO = 4096;
 const LIMITE_COM_BOTOES = 1024;
 
+/** Na ordem da conversa; a tela agrupa por `etapa`. */
 export const EVENTOS_DE_MENSAGEM: readonly EventoDeMensagem[] = [
-  { chave: "TRANSFERENCIA_PARA_ATENDENTE", variaveis: ["nome", "atendente"], limite: LIMITE_TEXTO },
-  { chave: "FORA_DO_EXPEDIENTE", variaveis: ["nome", "horario"], limite: LIMITE_TEXTO },
-  { chave: "SEM_ATENDENTES_DISPONIVEIS", variaveis: ["nome"], limite: LIMITE_TEXTO },
-  { chave: "PEDIDO_DE_AVALIACAO", variaveis: [], limite: LIMITE_COM_BOTOES },
-  { chave: "AGRADECIMENTO_PELA_AVALIACAO", variaveis: ["nota", "nome"], limite: LIMITE_TEXTO },
-  { chave: "TRANSFERENCIA_INDISPONIVEL", variaveis: ["nome"], limite: LIMITE_TEXTO, temTextoPadrao: true, semNomeUsaPadrao: true },
-  { chave: "TRANSFERENCIA_AGUARDANDO_ATENDENTE", variaveis: ["nome"], limite: LIMITE_TEXTO, temTextoPadrao: true },
-  { chave: "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE", variaveis: ["nome"], limite: LIMITE_TEXTO, temTextoPadrao: true },
+  { chave: "FORA_DO_EXPEDIENTE", etapa: "inicio", variaveis: ["nome", "horario"], limite: LIMITE_TEXTO },
+  { chave: "TRANSFERENCIA_PARA_ATENDENTE", etapa: "durante", variaveis: ["nome", "atendente"], limite: LIMITE_TEXTO },
+  { chave: "ATENDENTE_ESCOLHIDO_INDISPONIVEL", etapa: "durante", variaveis: ["nome", "atendente"], limite: LIMITE_COM_BOTOES, temTextoPadrao: true, semNomeUsaPadrao: true },
+  { chave: "SEM_ATENDENTES_DISPONIVEIS", etapa: "durante", variaveis: ["nome"], limite: LIMITE_TEXTO },
+  { chave: "TRANSFERENCIA_INDISPONIVEL", etapa: "durante", variaveis: ["nome"], limite: LIMITE_TEXTO, temTextoPadrao: true, somenteFila: true, semNomeUsaPadrao: true },
+  { chave: "TRANSFERENCIA_AGUARDANDO_ATENDENTE", etapa: "durante", variaveis: ["nome"], limite: LIMITE_TEXTO, temTextoPadrao: true, somenteFila: true },
+  { chave: "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE", etapa: "durante", variaveis: ["nome"], limite: LIMITE_TEXTO, temTextoPadrao: true, somenteFila: true },
+  { chave: "PEDIDO_DE_AVALIACAO", etapa: "encerramento", variaveis: [], limite: LIMITE_COM_BOTOES },
+  { chave: "AGRADECIMENTO_PELA_AVALIACAO", etapa: "encerramento", variaveis: ["nota", "nome"], limite: LIMITE_TEXTO },
 ];
 
 /** Tudo o que o backend aceita gravar (`ConteudoDoAgente.TipoMensagem`), usado pela automação ou não. */
@@ -52,14 +61,20 @@ export const CHAVES_ACEITAS_PELO_CRM: readonly string[] = [
   "AVISO_DE_DEMORA", "APRESENTACAO_DO_ATENDENTE", "FINALIZACAO_DO_ATENDIMENTO", "ENCERRAMENTO_POR_INATIVIDADE",
   "PEDIDO_DE_AVALIACAO", "AGRADECIMENTO_PELA_AVALIACAO",
   "TRANSFERENCIA_INDISPONIVEL", "TRANSFERENCIA_AGUARDANDO_ATENDENTE", "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE",
+  "ATENDENTE_ESCOLHIDO_INDISPONIVEL",
 ];
 
-export function eDaFila(chave: ChaveDeEvento): chave is ChaveDaFila {
+export function temTextoPadrao(chave: ChaveDeEvento): chave is ChaveComTextoPadrao {
   return EVENTOS_DE_MENSAGEM.some((evento) => evento.chave === chave && evento.temTextoPadrao);
 }
 
 export function eventoDaChave(chave: string): EventoDeMensagem | undefined {
   return EVENTOS_DE_MENSAGEM.find((evento) => evento.chave === chave);
+}
+
+/** Texto já gravado acima do limite continua editável, sem ser cortado. */
+export function limiteDoTexto(chave: ChaveDeEvento, gravado: string): number {
+  return Math.max(eventoDaChave(chave)!.limite, gravado.length);
 }
 
 export function lerMensagens(valor: string): Leitura<ItemMensagem> {

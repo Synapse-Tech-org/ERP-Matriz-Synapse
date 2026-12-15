@@ -9,21 +9,34 @@ import type { MotivoInvalido } from "@/lib/automacao/conteudo-faq";
 import { useTextos } from "@/lib/config/textos-provider";
 
 import estilos from "../automacao-v2.module.css";
+import elementos from "./elementos.module.css";
+import { IDENTIDADE_DO_ASSUNTO, type AssuntoDaAutomacao } from "./identidade";
+import { SeloDeAssunto } from "./selo-de-assunto";
 
 export const ROTA_CONFIGURACOES_GERAIS = "/gestao?aba=geral";
 
-export function Cartao({ titulo, descricao, acao, children }: {
+export function Cartao({ assunto, titulo, descricao, selo, acao, id: idExterno, children }: {
+  /** Decide o ícone e a cor do cartão (`identidade.ts`). */
+  assunto: AssuntoDaAutomacao;
   titulo: string;
   descricao?: string;
+  /** Contagem ao lado do título. */
+  selo?: string;
   acao?: ReactNode;
+  id?: string;
   children?: ReactNode;
 }) {
-  const id = useId();
+  const idInterno = useId();
+  const id = idExterno ?? idInterno;
   return (
-    <section className={estilos.cartao} aria-labelledby={id}>
+    <section className={`${elementos.tom} ${estilos.cartao}`} data-tom={IDENTIDADE_DO_ASSUNTO[assunto].tom} aria-labelledby={id}>
       <div className={estilos.cartaoCabecalho}>
-        <div>
-          <h2 id={id}>{titulo}</h2>
+        <SeloDeAssunto assunto={assunto} />
+        <div className={estilos.cartaoTitulo}>
+          <div>
+            <h2 id={id}>{titulo}</h2>
+            {selo && <span className={estilos.contagemDoCartao}>{selo}</span>}
+          </div>
           {descricao && <p>{descricao}</p>}
         </div>
         {acao}

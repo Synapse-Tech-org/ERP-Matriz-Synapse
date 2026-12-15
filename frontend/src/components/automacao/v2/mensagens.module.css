@@ -1,0 +1,83 @@
+/* Mensagens do sistema: lista, editor e prévia lado a lado, como no mockup. */
+.mesa { display: grid; grid-template-columns: 340px minmax(0, 1fr) minmax(280px, 400px); gap: 14px; }
+.lista,
+.formulario,
+.previa { min-width: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: var(--automacao-sombra); }
+
+.lista { padding: 4px 10px 14px; }
+.lista p { padding: 16px 10px 6px; color: var(--muted-foreground); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.lista button { display: flex; width: 100%; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 12px; text-align: left; }
+.lista button:hover { background: var(--automacao-suave); }
+.lista button[aria-current] { background: color-mix(in srgb, var(--primary) 5%, var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 28%, var(--border)); }
+.lista button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.iconeDaLista.iconeDaLista { width: 34px; height: 34px; box-shadow: none; }
+.iconeDaLista.iconeDaLista :global([data-slot="icone-frontend-v2"]) { font-size: 16px; }
+.lista button[data-ligada="false"] .iconeDaLista { opacity: 0.6; }
+.nomeNaLista { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.nomeNaLista strong,
+.nomeNaLista small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nomeNaLista strong { font-size: 13.5px; font-weight: 600; }
+.nomeNaLista small { color: var(--muted-foreground); font-size: 12px; }
+.nomeNaLista em { color: var(--automacao-atencao); font-style: normal; font-weight: 600; }
+/* Desligada: perde peso e cor, mas o texto segue com 4,5:1. */
+.lista button[data-ligada="false"] strong { color: var(--muted-foreground); }
+.ponto { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #c2c6ce; }
+.lista button[data-ligada="true"] .ponto { background: #22a35a; }
+
+.formulario { padding: 20px 24px 24px; }
+.formulario header { display: flex; align-items: center; gap: 14px; }
+.formulario header > div { min-width: 0; flex: 1; }
+.formulario header p { color: var(--muted-foreground); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.formulario h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
+.iconeDoTitulo.iconeDoTitulo { width: 46px; height: 46px; box-shadow: none; }
+.iconeDoTitulo.iconeDoTitulo :global([data-slot="icone-frontend-v2"]) { font-size: 20px; }
+.situacao { color: var(--muted-foreground); font-size: 13px; font-weight: 500; }
+.situacao[data-ligada="true"] { color: var(--automacao-sucesso); }
+.formulario header [role="switch"][data-checked] { background: var(--automacao-ligado); }
+.formulario h3,
+.formulario > label { display: block; margin: 20px 0 8px; color: var(--automacao-texto); font-size: 12.5px; font-weight: 600; }
+.quando { display: flex; align-items: flex-start; gap: 10px; padding: 12px 15px; border-radius: 12px; background: var(--automacao-suave); color: var(--automacao-texto); font-size: 13.5px; line-height: 1.5; }
+.quando > :global([data-slot="icone-frontend-v2"]) { color: #4f46e5; font-size: 16px; line-height: 20px; }
+:global(html.dark) .quando > :global([data-slot="icone-frontend-v2"]) { color: #a8a3ff; }
+.formulario textarea { min-height: 160px; padding: 12px 14px; border-radius: 12px; background: var(--card); font-size: 13.5px; line-height: 1.6; resize: vertical; }
+.formulario textarea:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent); }
+.apoio { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-top: 8px; color: var(--muted-foreground); font-size: 12px; }
+.variaveis { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.variaveis button { display: inline-flex; min-height: 34px; align-items: center; gap: 8px; padding: 0 11px 0 6px; border: 1px solid var(--border); border-radius: 10px; color: var(--automacao-texto); font-size: 12.5px; }
+.variaveis button:hover:enabled { border-color: var(--primary); background: var(--automacao-suave); }
+.variaveis button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.variaveis button:disabled { opacity: 0.6; }
+.variaveis code { padding: 2px 7px; border-radius: 6px; background: var(--accent); color: var(--accent-foreground); font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+.nota { margin-top: 8px; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.5; }
+.atencao { margin-top: 8px; color: var(--automacao-atencao); font-size: 12.5px; }
+.erro { margin-top: 8px; color: var(--destructive); font-size: 12.5px; }
+:global(html.dark) .erro { color: #ff9d97; }
+.textoGravado { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.previa { display: flex; flex-direction: column; padding: 18px 14px 14px; }
+.previa h2 { padding: 0 6px; font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+.previa h2 + p { margin-top: 2px; padding: 0 6px; color: var(--muted-foreground); font-size: 12.5px; }
+.conversa { min-height: 240px; flex: 1; margin-top: 14px; padding: 16px 14px; border-radius: 16px; background: #efede8; }
+:global(html.dark) .conversa { background: var(--automacao-suave); }
+.conversa > p { width: fit-content; max-width: 92%; padding: 9px 12px; border-radius: 4px 12px 12px; background: var(--card); box-shadow: 0 1px 1px rgb(16 24 40 / 8%); font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversa > p[data-vazia="true"] { color: var(--muted-foreground); }
+.botoes { display: flex; max-width: 92%; flex-direction: column; gap: 4px; margin-top: 4px; }
+.botoes span { padding: 9px 12px; border-radius: 10px; background: var(--card); color: var(--automacao-link); font-size: 13px; font-weight: 500; text-align: center; }
+
+@media (max-width: 1700px) {
+  .mesa { grid-template-columns: clamp(290px, 34%, 340px) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .previa { align-self: start; grid-column: 2; }
+  .formulario { align-self: start; }
+  .lista { grid-row: 1 / 3; }
+}
+@media (max-width: 1100px) {
+  .mesa { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .previa { grid-column: 1; }
+  .lista { grid-row: auto; }
+}
+@media (max-width: 639px) {
+  .formulario { padding: 16px; }
+  .formulario header { flex-wrap: wrap; gap: 10px; }
+  .formulario header > div { flex: 1 1 60%; }
+  .conversa { min-height: 120px; }
+}

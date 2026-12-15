@@ -32,7 +32,7 @@ export async function responderAoCliente(deps:DependenciasResposta,
     roteamentoSetor?: { listar: NonNullable<DadosAtendimento["roteamentoSetor"]>["listar"];
       transferir: (id: string | undefined, equipe: readonly Atendente[], informacoes?:string) => Promise<void> };
     registrar?: RegistrarDecisaoConversa; diagnostico?: DiagnosticoTurno }) {
-  const [distribuicao,faq] = await Promise.all([deps.distribuicao.consultar(),deps.faq.listarAtivas()]);
+  const [distribuicao,faq] = await Promise.all([deps.distribuicao.consultar(undefined,{listaCompleta:true}),deps.faq.listarAtivas()]);
   const p = distribuicao.politicas;
   // A contagem deve vir do atendimento, nao de uma janela truncada de memoria.
   if (p.maxSequencia !== undefined) {
@@ -46,7 +46,8 @@ export async function responderAoCliente(deps:DependenciasResposta,
     turno.registrar?.("FERRAMENTA_TRANSFERENCIA_ACIONADA");
     const escolhido = destino === null ? undefined : destinos.find(a => a.usuarioId === destino);
     if (destino !== null && !escolhido) throw new Error("DESTINO_TRANSFERENCIA_NAO_PERMITIDO");
-    await turno.transferir!(destino, distribuicao.equipe, distribuicao.porLista, escolhido, informacoes);
+    await turno.transferir!(destino, distribuicao.equipe, distribuicao.porLista, escolhido, informacoes,
+      distribuicao.listaCompleta);
   });
   const roteamento = turno.roteamentoSetor;
   const roteamentoSetor = roteamento && {
@@ -58,6 +59,7 @@ export async function responderAoCliente(deps:DependenciasResposta,
   };
   const resposta = await deps.modelo.responderComBanco(deps.prompts,modelos,turno.mensagem,historico,{
     ...turno.contexto,
+    perfilCrm:distribuicao.perfil,
     ...(contexto ? {faq_horario:contexto.faq_horario} : {}),
     estado_atendimento:{
       primeira_mensagem:turno.primeiraMensagem, apresentar_assistente_virtual:p.apresentar,

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { equipeFixture } from "./equipe-v2";
 import { prepararFrontendV2 } from "./frontend-v2";
 
 // E248: dados sintéticos da área Automação (formato das chaves das migrations; nada de cliente real).
@@ -12,8 +13,22 @@ export const faqFixture = [
   { pergunta: "Vocês entregam no mesmo dia?", resposta: "Entregamos no mesmo dia para pedidos confirmados até as 11h, dentro da cidade.", ativo: true, categoria: "entrega" },
   { pergunta: "Quais formas de pagamento vocês aceitam?", resposta: "Aceitamos PIX, cartão de crédito em até três vezes e boleto para empresas cadastradas.\nO boleto vence em sete dias.", ativo: true },
   { pergunta: "Tem pedido mínimo?", resposta: "Sim, o pedido mínimo para entrega é de uma caixa fechada.", ativo: true },
+  { pergunta: "Qual o prazo de produção?", resposta: "O prazo é de sete dias úteis depois da aprovação da arte. Pedidos maiores são combinados com o comercial.", ativo: true },
+  { pergunta: "Vocês fazem instalação?", resposta: "Sim, com equipe própria na cidade. Fora dela, a instalação é orçada à parte.", ativo: true },
+  { pergunta: "Como peço um orçamento?", resposta: "Envie o produto, as medidas e a quantidade. Um atendente responde com o valor no mesmo dia.", ativo: true },
+  { pergunta: "Tem desconto para revenda?", resposta: "Temos tabela para revendedor com cadastro aprovado.", ativo: false },
+  { pergunta: "Qual o endereço da loja?", resposta: "Rua das Palmeiras, 100, Centro. Atendemos de segunda a sexta, das 8h às 18h.", ativo: true },
   { pergunta: "Como funciona a troca?", resposta: "A troca pode ser pedida em até sete dias, com o produto na embalagem original.", ativo: false },
 ];
+
+export const perfilFixture = [
+  "Você é a Vitória, assistente virtual de uma gráfica. Atende pelo WhatsApp com simpatia e objetividade.",
+  "", "Como agir:",
+  "- Descubra primeiro o que o cliente precisa: produto, medidas, quantidade e prazo.",
+  "- Uma pergunta por vez. Mensagens curtas, sem blocos longos de texto.",
+  "- Quando o pedido estiver claro, encaminhe para um atendente.",
+  "", "O que evitar:", "- Não prometa prazo nem desconto.", "- Não peça documentos pelo WhatsApp.",
+].join("\n");
 
 export const mensagensFixture = [
   { chave: "FORA_DO_EXPEDIENTE", texto: "Olá, {{nome}}! Estamos fora do horário. Voltamos {{horario}}.", ativo: true },
@@ -23,7 +38,18 @@ export const mensagensFixture = [
 
 const linhas: Linha[] = [
   ["automacao.habilitada", "true", "BOOLEAN"],
+  ["ia.perfil.nome", "Vitória", "TEXT"],
+  ["ia.perfil.tom", "Equilibrado", "TEXT"],
+  ["ia.perfil.tamanho", "Curtas", "TEXT"],
+  ["ia.perfil.instrucoes", perfilFixture, "TEXT"],
   ["ia.saudacao.habilitada", "true", "BOOLEAN"],
+  ["ia.comportamento.apresentar_assistente_virtual", "true", "BOOLEAN"],
+  ["ia.comportamento.informar_precos_da_base", "false", "BOOLEAN"],
+  ["ia.contexto.mensagens", "20", "INT"],
+  ["ia.resposta.atraso_segundos", "4", "INT"],
+  ["ia.resposta.max_sequencia", "6", "INT"],
+  ["ia.distribuicao.lista.so_disponiveis", "true", "BOOLEAN"],
+  ["ia.distribuicao.lista.atendente_indisponivel", "ESCOLHA", "TEXT"],
   ["ia.transferir_apos_mensagens", "8", "INT", { unidade: "mensagens", valorMin: 1, valorMax: 50 }],
   ["transferencia.por_lista", "false", "BOOLEAN"],
   ["ia.preenchimento_automatico", "false", "BOOLEAN"],
@@ -43,7 +69,7 @@ const linhas: Linha[] = [
   ["ia.distribuicao.perguntar_preferencia", "false", "BOOLEAN"],
   ["ia.distribuicao.por_setor", "false", "BOOLEAN"],
   ["ia.distribuicao.fila_aguardando_humano", "false", "BOOLEAN"],
-  ["ia.distribuicao.ferias_substituicao", "false", "BOOLEAN"],
+  ["ia.distribuicao.ferias_substituicao", "true", "BOOLEAN"],
   ["ia.distribuicao.fora_expediente", JSON.stringify({ ativa: true, avisoFallback: "Recebemos sua mensagem e respondemos no próximo horário." }), "TEXT"],
   ["automacao.mensagens_sistema", JSON.stringify(mensagensFixture), "TEXT"],
   ["sistematicas.somente_horario_comercial", "true", "BOOLEAN"],
@@ -142,6 +168,7 @@ export async function prepararAutomacaoV2(page: Page, opcoes: OpcoesAutomacao = 
     if (caminho in respostas) await rota.fulfill({ json: respostas[caminho] });
     else await rota.fulfill({ status: 501, json: { detail: "Rota não prevista pela fixture local." } });
   });
+  await page.route(/\/api\/v1\/usuarios(\?.*)?$/, (rota) => rota.fulfill({ json: equipeFixture }));
   await page.route("**/api/v1/etapas**", (rota) => rota.fulfill({ json: [
     { id: "e1", nome: "Novo contato", ordem: 1, corVisual: null, resultado: "EM_ANDAMENTO", descricao: null },
     { id: "e2", nome: "Fechado", ordem: 2, corVisual: null, resultado: "GANHO", descricao: null },

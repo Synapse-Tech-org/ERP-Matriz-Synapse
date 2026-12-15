@@ -3,6 +3,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export interface Atendente { usuarioId:string; nome:string }
 export const prefixoOpcaoAtendente = "ia-atendente:";
 export const prefixoOpcaoSetor = "ia-setor:";
+// Botoes da pergunta "atendente escolhido esta indisponivel" (E250). Cada um carrega o atendente.
+export const prefixoIndisponivelOutro = "ia-indisp-outro:";
+export const prefixoIndisponivelEsse = "ia-indisp-esse:";
+type PrefixoOpcao = typeof prefixoOpcaoAtendente | typeof prefixoOpcaoSetor |
+  typeof prefixoIndisponivelOutro | typeof prefixoIndisponivelEsse;
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 
 export function atendentesListaveis(equipe: ReadonlyArray<Atendente>) {
@@ -11,16 +16,17 @@ export function atendentesListaveis(equipe: ReadonlyArray<Atendente>) {
 }
 
 export function opcoesTransferencia(segredo:string, escopo:readonly string[], agora = Date.now(),
-  prefixo: typeof prefixoOpcaoAtendente | typeof prefixoOpcaoSetor = prefixoOpcaoAtendente) {
+  prefixo: PrefixoOpcao = prefixoOpcaoAtendente) {
   const assinar = (valor:string) => createHmac("sha256",segredo)
     .update(JSON.stringify([...escopo,valor])).digest("base64url");
+  const emitir = (usuarioId:string) => {
+    const valor = prefixo+usuarioId+":"+(agora+30*60_000);
+    return valor+":"+assinar(valor);
+  };
   return {
+    emitir,
     listar(equipe:ReadonlyArray<Atendente>) {
-      const validade = agora+30*60_000;
-      return atendentesListaveis(equipe).map(a=>{
-        const valor = prefixo+a.usuarioId+":"+validade;
-        return {id:valor+":"+assinar(valor),titulo:[...a.nome.trim()].slice(0,24).join("")};
-      });
+      return atendentesListaveis(equipe).map(a=>({id:emitir(a.usuarioId),titulo:[...a.nome.trim()].slice(0,24).join("")}));
     },
     resolver(id:string) {
       if (!id.startsWith(prefixo)) return null;

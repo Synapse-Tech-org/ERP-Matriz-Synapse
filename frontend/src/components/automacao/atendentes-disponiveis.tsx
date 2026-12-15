@@ -13,6 +13,8 @@ import { useAtualizarDisponibilidadeParaIa, useEquipe } from "@/lib/equipe/use-e
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 import { cn } from "@/lib/utils";
 
+import { SeloDeAssunto } from "./v2/selo-de-assunto";
+
 const COR_PRESENCA: Record<StatusPresenca, string> = { ONLINE: "bg-cor-sucesso", AUSENTE: "bg-cor-atencao", OFFLINE: "bg-muted-foreground" };
 
 export function AtendentesDisponiveis({ visualV2 = false }: { visualV2?: boolean }) {
@@ -30,12 +32,17 @@ export function AtendentesDisponiveis({ visualV2 = false }: { visualV2?: boolean
 
   return (
     <section className="rounded-xl border bg-card p-6" data-slot="automacao-cartao">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <UsersRound className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />
-        <h2 className="text-base font-bold">{v2 ? v2.atendentesTitulo : t.titulo}</h2>
-        <span data-slot="automacao-contagem" className="rounded-full bg-cor-sucesso/10 px-2.5 py-1 text-xs font-bold text-cor-sucesso">{contagem}</span>
+      <div data-slot={v2 ? "automacao-atendentes-topo" : undefined} className={v2 ? "flex items-center gap-3" : "contents"}>
+        {v2 && <SeloDeAssunto assunto="atendentes" />}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {!v2 && <UsersRound className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />}
+            <h2 className="text-base font-bold">{v2 ? v2.atendentesTitulo : t.titulo}</h2>
+            <span data-slot="automacao-contagem" className="rounded-full bg-cor-sucesso/10 px-2.5 py-1 text-xs font-bold text-cor-sucesso">{contagem}</span>
+          </div>
+          <p className={cn("text-muted-foreground", v2 ? "mt-0.5 text-[13px]" : "mt-1.5 text-sm")}>{v2 ? v2.atendentesDescricao : t.descricao}</p>
+        </div>
       </div>
-      <p className="mt-1.5 text-sm text-muted-foreground">{v2 ? v2.atendentesDescricao : t.descricao}</p>
       {!v2 && <p className="mt-5 text-xs font-bold tracking-wider text-muted-foreground">{t.rotuloAtual}</p>}
       {equipe.isLoading ? null : equipe.isError ? (
         <div className="mt-3"><ErroDeCarregamento mensagem={t.erro} onTentarNovamente={() => equipe.refetch()} /></div>
@@ -49,7 +56,7 @@ export function AtendentesDisponiveis({ visualV2 = false }: { visualV2?: boolean
             return (
               <div key={usuario.id} data-disponivel={ativo} className={cn("flex items-center gap-3 rounded-lg border p-3 transition-colors", ativo ? "border-primary/25 bg-accent/50" : "bg-card")}>
                 <div className="relative shrink-0">
-                  <AvatarIniciais id={usuario.id} nome={usuario.nome} fotoUrl={usuario.fotoUrl} className={cn("flex size-10 shrink-0 items-center justify-center text-xs font-bold text-primary-foreground", visualV2 ? "rounded-full" : "rounded-lg")} />
+                  <AvatarIniciais id={usuario.id} nome={usuario.nome} fotoUrl={usuario.fotoUrl} className={cn("flex size-10 shrink-0 items-center justify-center text-xs font-bold", visualV2 ? "rounded-full bg-accent! text-accent-foreground" : "rounded-lg text-primary-foreground")} />
                   <span title={textos.equipe.presenca[chavePresenca]} className={cn("absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-card", COR_PRESENCA[usuario.statusPresenca])} />
                 </div>
                 <div className="min-w-0 flex-1">

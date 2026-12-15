@@ -42,6 +42,7 @@ public class FeriasDaEquipeUseCase {
 
     public record PeriodoNaFicha(UUID id, LocalDate dataInicio, LocalDate dataFim, Situacao situacao) {}
 
+    /** {@code habilitada} e sempre {@code true}: o campo fica so por compatibilidade do contrato da API. */
     public record Ficha(
             boolean habilitada, String fuso, List<PeriodoNaFicha> periodos, Ferias.Substituto substituto) {}
 
@@ -64,7 +65,7 @@ public class FeriasDaEquipeUseCase {
         this.fuso = fuso;
     }
 
-    /** Vazio quando o usuario nao existe. Com a chave desligada a ficha vem sem dados. */
+    /** Vazio quando o usuario nao existe. */
     @PreAuthorize(SO_GESTAO)
     @Transactional(readOnly = true)
     public Optional<Ficha> consultar(UUID usuarioId) {
@@ -74,7 +75,6 @@ public class FeriasDaEquipeUseCase {
     @PreAuthorize(SO_GESTAO)
     @Transactional
     public Optional<Ficha> agendar(UUID usuarioId, LocalDate dataInicio, LocalDate dataFim) {
-        exigirHabilitada();
         if (dataFim.isBefore(dataInicio) || dataFim.isBefore(LocalDate.ofInstant(relogio.instant(), fuso))) {
             throw new FeriasRecusadaException(FeriasRecusadaException.Motivo.PERIODO_INVALIDO);
         }
@@ -87,7 +87,6 @@ public class FeriasDaEquipeUseCase {
     @PreAuthorize(SO_GESTAO)
     @Transactional
     public Optional<Ficha> cancelar(UUID usuarioId, UUID periodoId) {
-        exigirHabilitada();
         return ferias.cancelar(usuarioId, periodoId, autor(), relogio.instant())
                 ? Optional.of(ficha(usuarioId))
                 : Optional.empty();
@@ -97,7 +96,6 @@ public class FeriasDaEquipeUseCase {
     @PreAuthorize(SO_GESTAO)
     @Transactional
     public Optional<Ficha> definirSubstituto(UUID usuarioId, Ferias.Destino destino, UUID substitutoId) {
-        exigirHabilitada();
         if (equipe.porId(usuarioId).filter(FeriasDaEquipeUseCase::recebeAtendimento).isEmpty()) {
             return Optional.empty();
         }
@@ -105,13 +103,10 @@ public class FeriasDaEquipeUseCase {
         return Optional.of(ficha(usuarioId));
     }
 
-    /** Selo "Ferias ate": para quem ve a equipe ou escolhe um destino. Vazio com a chave desligada. */
+    /** Selo "Ferias ate": para quem ve a equipe ou escolhe um destino. */
     @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
     public Map<UUID, LocalDate> vigentes() {
-        if (!ferias.habilitada()) {
-            return Map.of();
-        }
         return ferias.vigentes().entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, item -> ultimoDia(item.getValue())));
     }
@@ -133,9 +128,6 @@ public class FeriasDaEquipeUseCase {
     }
 
     private Ficha ficha(UUID usuarioId) {
-        if (!ferias.habilitada()) {
-            return new Ficha(false, fuso.getId(), List.of(), null);
-        }
         Instant agora = relogio.instant();
         List<PeriodoNaFicha> periodos = ferias.periodos(usuarioId, agora.minus(PASSADOS_RECENTES)).stream()
                 .map(periodo -> naFicha(periodo, agora))
@@ -157,12 +149,6 @@ public class FeriasDaEquipeUseCase {
 
     private Instant inicioDoDia(LocalDate dia) {
         return dia.atStartOfDay(fuso).toInstant();
-    }
-
-    private void exigirHabilitada() {
-        if (!ferias.habilitada()) {
-            throw new FeriasRecusadaException(FeriasRecusadaException.Motivo.FUNCIONALIDADE_DESABILITADA);
-        }
     }
 
     private UUID autor() {

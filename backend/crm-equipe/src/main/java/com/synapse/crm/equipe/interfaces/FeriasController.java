@@ -65,7 +65,7 @@ class FeriasController {
     }
 
     @GetMapping("/api/v1/ferias/vigentes")
-    @Operation(summary = "Quem está de férias agora", description = "Vazio com a funcionalidade desligada.")
+    @Operation(summary = "Quem está de férias agora")
     List<Vigente> vigentes() {
         return ferias.vigentes().entrySet().stream()
                 .map(item -> new Vigente(item.getKey(), item.getValue()))
@@ -75,7 +75,7 @@ class FeriasController {
     @ExceptionHandler(FeriasRecusadaException.class)
     ProblemDetail aoRecusar(FeriasRecusadaException erro) {
         HttpStatus status = switch (erro.motivo()) {
-            case FUNCIONALIDADE_DESABILITADA, SOBREPOSICAO -> HttpStatus.CONFLICT;
+            case SOBREPOSICAO -> HttpStatus.CONFLICT;
             case PERIODO_INVALIDO, SUBSTITUTO_INVALIDO -> HttpStatus.UNPROCESSABLE_ENTITY;
         };
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(status, erro.getMessage());
