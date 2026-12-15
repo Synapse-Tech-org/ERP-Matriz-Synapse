@@ -20,8 +20,6 @@ import com.synapse.crm.atendimento.domain.mensagem.StatusEntrega;
  * no filtro dedicado, nunca nos verificadores HMAC do endpoint Meta/Uzapi.
  */
 public final class ZApiWebhookTradutor implements TradutorDeCanal {
-    /** Trecho (em minusculas) do erro que a Z-API manda em DeliveryCallback quando o WhatsApp nao acha o numero. */
-    private static final String TEXTO_NUMERO_NAO_ENCONTRADO = "phone number does not exist";
     private final ObjectMapper json;
     private final String instancia;
     private final String namespaceStatus;
@@ -237,6 +235,8 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
         return (no.path("error").isTextual() && !no.path("error").asText().isBlank())
                 || (no.path("errorCode").isTextual() && !no.path("errorCode").asText().isBlank());
     }
+    /** Trecho (em minusculas) do erro que a Z-API manda em DeliveryCallback quando o WhatsApp nao acha o numero. */
+    private static final String TEXTO_NUMERO_NAO_ENCONTRADO = "phone number does not exist";
     /**
      * Texto do fornecedor -> codigo estavel do CRM. O texto bruto nunca sai daqui: pode carregar telefone ou
      * conteudo, entao so o codigo segue para a mensagem e para o log. Desconhecido e o codigo generico.
