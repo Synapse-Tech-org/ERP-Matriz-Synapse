@@ -38,6 +38,7 @@ class HistoricoDeMensagensRepositorioJdbc implements HistoricoDeMensagensReposit
                     + " m.envio_de_template,"
                     + " m.erro_entrega ->> 'codigo' AS erro_entrega_codigo,"
                     + " m.erro_entrega ->> 'titulo' AS erro_entrega_titulo,"
+                    + " jsonb_exists(m.erro_entrega, 'reenvioAutomatico') AS erro_entrega_reenvio_automatico,"
                     + " u.nome AS remetente_nome,"
                     + " r.tipo AS citacao_tipo_ref, r.origem_mensagem_id, r.citacao_autor,"
                     + " r.citacao_tipo, r.citacao_previa, i.chave_idempotencia";
@@ -147,7 +148,8 @@ class HistoricoDeMensagensRepositorioJdbc implements HistoricoDeMensagensReposit
         String titulo = linha.getString("erro_entrega_titulo");
         return codigo == null && titulo == null
                 ? null
-                : new ErroDeEntrega(codigo == null ? null : Integer.valueOf(codigo), titulo);
+                : new ErroDeEntrega(codigo == null ? null : Integer.valueOf(codigo), titulo,
+                        linha.getBoolean("erro_entrega_reenvio_automatico"));
     }
 
     private static CitacaoDeMensagem citacaoDe(ResultSet linha) throws SQLException {

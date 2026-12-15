@@ -15,5 +15,15 @@ public final class MotivosDeFalhaDeEntrega {
     /** Recusa permanente antes de qualquer chamada ao provedor, para allowlist de homologação. */
     public static final String DESTINO_NAO_AUTORIZADO = "Destinatário não autorizado para envio nesta instância";
 
+    /** Falha do canal sem motivo conhecido pelo CRM; e o codigo que sempre existiu para o callback com erro. */
+    public static final String ENVIO_RECUSADO_PELO_CANAL = "ENVIO_RECUSADO_PELO_CANAL";
+
+    /**
+     * A Z-API aceitou o envio e depois informou "Phone number does not exist". Quando o contato conversa
+     * normalmente com a mesma equipe, e uma falha intermitente do lado do WhatsApp (E251), e nao um numero
+     * invalido: e o unico motivo que dispara o reenvio automatico unico.
+     */
+    public static final String NUMERO_NAO_ENCONTRADO_NO_WHATSAPP = "NUMERO_NAO_ENCONTRADO_NO_WHATSAPP";
+
     private MotivosDeFalhaDeEntrega() {}
 }

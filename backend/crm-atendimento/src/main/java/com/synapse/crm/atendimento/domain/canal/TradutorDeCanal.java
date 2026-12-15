@@ -75,12 +75,22 @@ public interface TradutorDeCanal {
         return java.util.Optional.empty();
     }
 
+    /**
+     * @param motivoDaFalha codigo estavel (nunca o texto do fornecedor) quando {@code status} e {@code FALHOU}
+     *     e o adaptador soube classificar a falha; {@code null} nos demais casos. Viaja so em memoria, do
+     *     tradutor ate a aplicacao do status: nao ha coluna para ele em {@code mensagem_correlacao_canal}.
+     */
     record StatusComIdentidade(IdentidadeDeMensagemDoCanal identidade,
-            com.synapse.crm.atendimento.domain.mensagem.StatusEntrega status, Instant ocorridoEm) {
+            com.synapse.crm.atendimento.domain.mensagem.StatusEntrega status, Instant ocorridoEm, String motivoDaFalha) {
         public StatusComIdentidade {
             Objects.requireNonNull(identidade);
             Objects.requireNonNull(status);
             Objects.requireNonNull(ocorridoEm);
+        }
+
+        public StatusComIdentidade(IdentidadeDeMensagemDoCanal identidade,
+                com.synapse.crm.atendimento.domain.mensagem.StatusEntrega status, Instant ocorridoEm) {
+            this(identidade, status, ocorridoEm, null);
         }
     }
 

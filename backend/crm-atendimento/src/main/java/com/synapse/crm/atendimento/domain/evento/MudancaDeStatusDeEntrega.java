@@ -16,4 +16,12 @@ import java.util.UUID;
  * conversa, que a mensagem nao saiu.
  */
 public record MudancaDeStatusDeEntrega(
-        UUID mensagemId, UUID atendimentoId, UUID leadId, String statusEntrega, Instant ocorridoEm) {}
+        UUID mensagemId, UUID atendimentoId, UUID leadId, String statusEntrega, Instant ocorridoEm,
+        String motivoDaFalha, boolean reenvioAutomatico) {
+
+    /** Mudanca comum, sem motivo da falha nem reenvio automatico (E251). */
+    public MudancaDeStatusDeEntrega(
+            UUID mensagemId, UUID atendimentoId, UUID leadId, String statusEntrega, Instant ocorridoEm) {
+        this(mensagemId, atendimentoId, leadId, statusEntrega, ocorridoEm, null, false);
+    }
+}

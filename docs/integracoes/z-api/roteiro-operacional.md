@@ -465,6 +465,57 @@ uma mensagem aceita pela Z-API.** Nao reativar esgotados/alterar snapshots; call
 programadas exigem a mesma conciliacao. Historico/midia/credenciais permanecem preservados.
 Voltar binario antigo sem guardas exige filas reconciliadas, nao apenas rollback de env.
 
+## 8. "Phone number does not exist" intermitente — motivo claro e um reenvio (E251)
+
+**Sintoma.** A Z-API aceita o envio e depois manda `DeliveryCallback` com `error = "Phone number does not exist"`
+para um numero que existe; o mesmo contato, pelo mesmo caminho, ora entrega ora recusa. Falha intermitente do lado
+Z-API/WhatsApp; uma nova tentativa minutos depois costuma entregar.
+
+**O que o CRM faz.**
+
+| Etapa | Comportamento |
+|---|---|
+| Motivo | O tradutor mapeia o texto para o codigo `NUMERO_NAO_ENCONTRADO_NO_WHATSAPP`; qualquer outro erro continua `ENVIO_RECUSADO_PELO_CANAL`. So o codigo e gravado — o texto do fornecedor nunca vai para a mensagem nem para o log. |
+| Reenvio | Mensagem **humana** (texto ou midia, inclusive programada) enviada pelo CRM: um unico reenvio, apos `Z_API_REENVIO_NUMERO_NAO_ENCONTRADO_SEGUNDOS`. A tela mostra "Tentando reenviar…" no lugar da falha. |
+| Mesma bolha | A tentativa e uma copia da linha original da `outbox_evento` (id deterministico por mensagem, `proxima_tentativa_em` no futuro). A mensagem volta a `PENDENTE` e `erro_entrega.reenvioAutomatico` registra a tentativa. Nao ha mensagem nova. |
+| Uma execucao so | Id deterministico + `ON CONFLICT DO NOTHING` + `SELECT … FOR UPDATE` na mensagem: duas replicas/execucoes geram uma unica tentativa. Sobrevive a restart (esta no banco; sem timer em memoria). |
+| Segunda falha | Fica `FALHOU` com o mesmo motivo; **nao ha terceira tentativa** e o botao "Reenviar" continua disponivel. |
+
+**Nao reenvia quando:** a falha chegou mais de `…_JANELA_SEGUNDOS` (padrao 600 s = 10 min) depois do envio original; a
+mensagem ja foi reenviada manualmente (mensagem posterior de atendente com o mesmo tipo e conteudo); o atendimento esta
+`FINALIZADO`; a mensagem nao existe mais; ou a mensagem nao veio do CRM (automacao, campanha). Meta e Uzapi nao mudam.
+
+**Limite documentado.** Se o callback chegar *antes* da correlacao da mensagem (o status fica guardado em
+`mensagem_correlacao_canal` e so e aplicado depois), o motivo nao viaja: cai em `ENVIO_RECUSADO_PELO_CANAL`, sem reenvio
+automatico. O botao "Reenviar" continua valendo.
+
+**Configuracao (backend).**
+
+| Variavel | Padrao | Efeito |
+|---|---|---|
+| `Z_API_REENVIO_NUMERO_NAO_ENCONTRADO_SEGUNDOS` | `90` | Espera antes do reenvio. `0` desliga (a falha fica como antes, com o motivo novo). |
+| `Z_API_REENVIO_NUMERO_NAO_ENCONTRADO_JANELA_SEGUNDOS` | `600` | Idade maxima do envio original para ainda reenviar. |
+
+**Diagnostico.** Uma linha por evento, sem telefone nem texto:
+
+```
+[ZAPI_NUMERO_NAO_ENCONTRADO] mensagemId=<uuid> tentativa=original|automatica resultado=<resultado>
+```
+
+`tentativa=original` e a falha do envio do atendente; `resultado` diz o que o CRM decidiu: `reenvio_agendado`,
+`reenvio_ja_agendado` (outra execucao chegou primeiro), `desligado` (configuracao `0`), `mensagem_nao_encontrada`, ou o
+motivo de nao reenviar (`nao_e_do_crm`, `fora_da_janela`, `ja_reenviada_manualmente`, `atendimento_finalizado`,
+`ja_reenviada_automaticamente`, `nao_esta_em_falha`). `tentativa=automatica` e o desfecho do reenvio: `falha_final`
+(segunda falha), `enviado`, `entregue` ou `lido`.
+
+```sql
+-- tentativas automaticas agendadas/executadas (id deterministico por mensagem)
+SELECT id, payload->>'mensagemId' AS mensagem, proxima_tentativa_em, publicado_em, esgotado_em
+  FROM outbox_evento WHERE payload->>'reenvioAutomatico' = 'true' ORDER BY criado_em DESC LIMIT 50;
+```
+
+Sem migration: usa so o esquema existente (`outbox_evento`, `mensagem.erro_entrega`).
+
 ## Fontes verificadas e divergencias
 
 - Repositorio oficial fornecido pelo usuario, snapshot
