@@ -2,9 +2,10 @@
 
 import type { DemoId } from "@/dados/tipos";
 import { useRespostas } from "@/hooks/use-respostas";
-import { Demo02A, Demo02B, Demo03A, Demo05A, Demo05B, Demo05C, Demo05D, type PropsDemo } from "./demos-a";
-import { Demo05E, Demo05F, Demo05G, Demo06A, Demo06B, Demo06C, Demo06D } from "./demos-b";
-import { Demo06E, Demo06G, Demo07A, Demo08A, Demo08B, Demo08C, Demo09A, Demo12A } from "./demos-c";
+import { Demo03A, Demo05A, Demo05B, Demo05C, Demo05D, type PropsDemo } from "./demos-a";
+import { Demo05E, Demo05F, Demo05G } from "./demos-b";
+import { Demo02A, Demo02B, Demo06A, Demo06B, Demo06C, Demo06D, Demo06E } from "./demos-fluxo";
+import { Demo06G, Demo07A, Demo08A, Demo08B, Demo08C, Demo09A, Demo12A } from "./demos-c";
 
 /** Registro das demonstrações (03-animacoes-e-demonstracoes.md). */
 const DEMOS: Record<DemoId, (p: PropsDemo) => React.ReactNode> = {
