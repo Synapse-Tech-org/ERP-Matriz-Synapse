@@ -58,13 +58,13 @@ function faixaDe(parametro: ParametroAutomacao, t: TextosAutomacaoV2["parametros
 
 function CampoTecnico({ parametro, rascunhos, podeEditar }: { parametro: ParametroAutomacao; rascunhos: Rascunhos; podeEditar: boolean }) {
   const t = useTextos().automacao.v2.parametros;
-  const { rotulo, ajuda, unidade } = useTextoDaChave()(parametro.chave);
+  const { rotulo, ajuda } = useTextoDaChave()(parametro.chave);
   // O nome técnico da chave só interessa a quem administra a instância.
   const administrador = useAuthStore((estado) => estado.papel) === "ADMINISTRADOR";
   const id = useId();
   const erro = rascunhos.erroDe(parametro);
   const { min, max } = limitesDe(parametro);
-  const tecnico = [administrador ? parametro.chave : "", faixaDe(parametro, t), unidade].filter(Boolean).join(" · ");
+  const tecnico = [administrador ? parametro.chave : "", faixaDe(parametro, t)].filter(Boolean).join(" · ");
   return (
     <div className={estilos.campoTecnico}>
       <div>
