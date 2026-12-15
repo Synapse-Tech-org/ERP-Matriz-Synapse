@@ -101,6 +101,7 @@ export const TEXTOS_AUTOMACAO_V2_PADRAO = {
     "ia.transferir_apos_mensagens": { rotulo: "Sugerir transferência após", ajuda: "Quantidade de mensagens trocadas com a IA antes de oferecer um atendente." },
     "transferencia.por_lista": { rotulo: "Transferir por lista", ajuda: "Ligado, a automação usa o modo por lista para transferir; desligado, mantém o modo padrão." },
     "ia.preenchimento_automatico": { rotulo: "Preenchimento automático", ajuda: "Preenche dados do cliente (nome, empresa, endereço) a partir da conversa." },
+    "resumo.limite_diario": { rotulo: "Limite diário do resumo", ajuda: "O resumo e o preenchimento automático podem rodar, juntos ou separadamente, até o número de vezes definido neste campo por dia, somando toda a instância. O limite renova à meia-noite, no horário de Brasília. 0 = sem limite.", unidade: "por dia" },
     "ia.preenchimento_automatico.intervalo_horas": { rotulo: "Intervalo entre preenchimentos", ajuda: "Tempo mínimo para a IA reavaliar a ficha do mesmo cliente." },
     "ia.resumo.intervalo_horas": { rotulo: "Intervalo entre resumos", ajuda: "Tempo mínimo para gerar um novo resumo do mesmo cliente." },
     "automacao.comando_reset": { rotulo: "Comando para voltar à IA", ajuda: "Mensagem exata que devolve o atendimento humano para a automação." },
