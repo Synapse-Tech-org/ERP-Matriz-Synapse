@@ -180,7 +180,11 @@ function statusMaisAvancado(
   anterior: MensagemResposta["statusEntrega"],
   novo: MensagemResposta["statusEntrega"],
   falhaLocal: boolean,
+  reenvioAutomaticoAgendado = false,
 ): MensagemResposta["statusEntrega"] {
+  // E251: o unico retorno a PENDENTE permitido e o reenvio automatico que o servidor agendou
+  // (PENDENTE + marca). Ele reabre ate uma falha, porque o servidor reabriu a mensagem de fato.
+  if (reenvioAutomaticoAgendado && novo === "PENDENTE") return novo;
   // Somente uma falha otimista local pode ser reconciliada pelo aceite posterior.
   // Falha persistida e terminal, como no UPDATE monotono do backend.
   if (anterior === "FALHOU") return falhaLocal && novo !== "PENDENTE" ? novo : anterior;
@@ -190,7 +194,9 @@ function statusMaisAvancado(
 }
 
 function fundirMensagem(anterior: MensagemResposta, nova: MensagemResposta): MensagemResposta {
-  const statusEntrega = statusMaisAvancado(anterior.statusEntrega, nova.statusEntrega, anterior.id.startsWith("temp-"));
+  const reenvioAgendado = nova.statusEntrega === "PENDENTE" && nova.erroEntrega?.reenvioAutomatico === true;
+  const statusEntrega = statusMaisAvancado(
+    anterior.statusEntrega, nova.statusEntrega, anterior.id.startsWith("temp-"), reenvioAgendado);
   const manterMidiaAnterior = nova.midiaUrl?.startsWith("blob:") && anterior.midiaUrl != null;
   return {
     ...anterior,
@@ -205,7 +211,7 @@ function fundirMensagem(anterior: MensagemResposta, nova: MensagemResposta): Men
     erroEntrega:
       statusEntrega === "FALHOU"
         ? (nova.statusEntrega === "FALHOU" ? nova.erroEntrega : anterior.erroEntrega)
-        : null,
+        : reenvioAgendado ? nova.erroEntrega : null,
     idempotencyKey: nova.idempotencyKey ?? anterior.idempotencyKey,
   };
 }

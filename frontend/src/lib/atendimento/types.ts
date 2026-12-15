@@ -173,6 +173,8 @@ export interface OrigemDaCitacao {
 export interface ErroDeEntrega {
   codigo: number | null;
   titulo: string | null;
+  /** E251: a falha "número não encontrado" já teve (ou está tendo) o único reenvio automático. */
+  reenvioAutomatico?: boolean;
 }
 
 /** Espelha AtendimentoMensagensController.MensagemResposta — GET /api/v1/atendimentos/{id}/mensagens. */
@@ -343,6 +345,10 @@ export interface StatusTempoReal {
   statusEntrega: StatusEntrega;
   ocorridoEm: string;
   idempotencyKey?: string | null;
+  /** Só o código do CRM (nunca texto do provedor); presente quando a falha traz motivo. */
+  erroEntrega?: { titulo: string } | null;
+  /** E251: PENDENTE com isto significa "reenvio automático agendado"; FALHOU com isto, falha final. */
+  reenvioAutomatico?: boolean;
 }
 
 export interface TransferenciaTempoReal {

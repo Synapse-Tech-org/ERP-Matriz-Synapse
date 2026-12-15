@@ -12,9 +12,11 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.synapse.crm.atendimento.application.reenvio.AgendarReenvioAutomaticoUseCase;
 import com.synapse.crm.atendimento.domain.canal.IdentidadeDeMensagemDoCanal;
 import com.synapse.crm.atendimento.domain.canal.TradutorDeCanal.StatusComIdentidade;
 import com.synapse.crm.atendimento.domain.evento.MudancaDeStatusDeEntrega;
+import com.synapse.crm.atendimento.domain.mensagem.StatusEntrega;
 import com.synapse.crm.sharedkernel.persistencia.Pools;
 
 /** Reconciliacao atomica tanto de aceite tardio quanto de status antecipado. Nenhum I/O externo. */
@@ -24,12 +26,14 @@ public class CorrelacionarMensagemDoCanalUseCase {
     private final CorrelacaoDeMensagemDoCanalRepositorio repositorio;
     private final ApplicationEventPublisher eventos;
     private final Clock relogio;
+    private final AgendarReenvioAutomaticoUseCase reenvioAutomatico;
 
     public CorrelacionarMensagemDoCanalUseCase(CorrelacaoDeMensagemDoCanalRepositorio repositorio,
-            ApplicationEventPublisher eventos, Clock relogio) {
+            ApplicationEventPublisher eventos, Clock relogio, AgendarReenvioAutomaticoUseCase reenvioAutomatico) {
         this.repositorio = repositorio;
         this.eventos = eventos;
         this.relogio = relogio;
+        this.reenvioAutomatico = reenvioAutomatico;
     }
 
     public record Vinculo(IdentidadeDeMensagemDoCanal identidade, UUID mensagemId, Instant enviadoEm, UUID atendimentoId) {}
@@ -39,7 +43,9 @@ public class CorrelacionarMensagemDoCanalUseCase {
     public void executar(List<Vinculo> vinculos, List<StatusComIdentidade> observacoes) {
         for (Vinculo vinculo : vinculos) {
             if (repositorio.registrar(vinculo.identidade(), vinculo.mensagemId(), vinculo.enviadoEm(), vinculo.atendimentoId())) {
-                aplicar(vinculo.identidade());
+                // Status guardado antes da correlacao: o motivo nao foi guardado junto, entao a falha entra
+                // como generica e sem reenvio automatico (limite documentado em AgendarReenvioAutomaticoUseCase).
+                aplicar(vinculo.identidade(), null);
             } else {
                 // O aceite externo ja ocorreu: nao roubar alias nem desfazer a outbox e reenviar.
                 // IDs externos/credenciais nao entram no log; o aceite bruto permanece na outbox.
@@ -49,12 +55,18 @@ public class CorrelacionarMensagemDoCanalUseCase {
         }
         for (StatusComIdentidade observacao : observacoes) {
             repositorio.observar(observacao);
-            aplicar(observacao.identidade());
+            aplicar(observacao.identidade(), observacao.motivoDaFalha());
         }
     }
 
-    private void aplicar(IdentidadeDeMensagemDoCanal identidade) {
-        repositorio.aplicar(identidade).ifPresent(aplicado -> eventos.publishEvent(new MudancaDeStatusDeEntrega(
-                aplicado.mensagemId(), aplicado.atendimentoId(), aplicado.leadId(), aplicado.status().name(), Instant.now(relogio))));
+    private void aplicar(IdentidadeDeMensagemDoCanal identidade, String motivoDaFalha) {
+        repositorio.aplicar(identidade, motivoDaFalha).ifPresent(aplicado -> {
+            // Se a falha virou uma nova tentativa agendada, a tela recebe PENDENTE ("Tentando reenviar") e
+            // nunca chega a piscar a falha que a propria equipe nao precisa ver.
+            boolean reagendada = reenvioAutomatico.executar(aplicado, motivoDaFalha);
+            eventos.publishEvent(new MudancaDeStatusDeEntrega(aplicado.mensagemId(), aplicado.atendimentoId(),
+                    aplicado.leadId(), reagendada ? StatusEntrega.PENDENTE.name() : aplicado.status().name(),
+                    Instant.now(relogio), motivoDaFalha, reagendada || aplicado.aposReenvioAutomatico()));
+        });
     }
 }

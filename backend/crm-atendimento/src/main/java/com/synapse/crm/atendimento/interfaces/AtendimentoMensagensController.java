@@ -282,11 +282,12 @@ class AtendimentoMensagensController {
         }
     }
 
-    record ErroDeEntregaResposta(Integer codigo, String titulo) {
+    record ErroDeEntregaResposta(Integer codigo, String titulo, boolean reenvioAutomatico) {
         static ErroDeEntregaResposta de(ErroDeEntrega erroEntrega) {
             return erroEntrega == null
                     ? null
-                    : new ErroDeEntregaResposta(erroEntrega.codigo(), erroEntrega.titulo());
+                    : new ErroDeEntregaResposta(
+                            erroEntrega.codigo(), erroEntrega.titulo(), erroEntrega.reenvioAutomatico());
         }
     }
 

@@ -843,7 +843,9 @@ export const TextosSchema = z.object({
         falhou: z.string(),
       }),
       reenviar: z.string(),
+      tentandoReenviar: z.string().default("Tentando reenviar…"),
       motivosFalhaEntrega: z.object({
+        NUMERO_NAO_ENCONTRADO_NO_WHATSAPP: z.string().default("O WhatsApp não encontrou o número agora. Tente reenviar em alguns instantes."),
         Z_API_CITACAO_SEM_CORRELACAO: z.string().default("Não é possível citar esta mensagem no canal atual. Remova a citação e envie novamente; seu rascunho é preservado."),
         REFERENCIA_DE_OUTRO_CANAL: z.string().default("Não é possível citar esta mensagem no canal atual. Remova a citação e envie novamente; seu rascunho é preservado."),
         CITACAO_NAO_SUPORTADA_PELO_CANAL: z.string().default("Este formato não permite resposta citada neste canal. Remova a citação para enviar; seu rascunho é preservado."),

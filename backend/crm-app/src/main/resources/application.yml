@@ -322,6 +322,11 @@ synapse:
       timeout: ${WHATSAPP_TIMEOUT:10s}
       limite-resposta-bytes: ${Z_API_LIMITE_RESPOSTA_BYTES:4096}
       concorrencia: ${OUTBOX_CONCORRENCIA:4}
+      # E251: "Phone number does not exist" intermitente. Um unico reenvio automatico da mesma mensagem,
+      # depois do atraso. 0 desliga. A janela e o quanto depois do envio original uma falha ainda justifica reenviar.
+      reenvio-numero-nao-encontrado:
+        segundos: ${Z_API_REENVIO_NUMERO_NAO_ENCONTRADO_SEGUNDOS:90}
+        janela-segundos: ${Z_API_REENVIO_NUMERO_NAO_ENCONTRADO_JANELA_SEGUNDOS:600}
       webhook:
         habilitado: ${Z_API_WEBHOOK_HABILITADO:false}
         somente-coleta: ${Z_API_WEBHOOK_SOMENTE_COLETA:false}

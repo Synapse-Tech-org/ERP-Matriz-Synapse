@@ -104,6 +104,44 @@ class ZApiWebhookTradutorTest {
                 .singleElement().extracting(s -> s.status().name()).isEqualTo("FALHOU");
     }
 
+    private static final String DELIVERY_SEM_ERRO =
+            "{\"type\":\"DeliveryCallback\",\"instanceId\":\"SINTETICA-A\",\"zaapId\":\"z-1\",\"messageId\":\"w-1\",\"momment\":1791800000000}";
+
+    @Test void phoneNumberDoesNotExistViraCodigoEstavelDeNumeroNaoEncontrado() {
+        String payload = DELIVERY_SEM_ERRO.replace("\"momment\"", "\"error\":\"Phone number does not exist\",\"momment\"");
+        assertThat(tradutor.statusComIdentidade(payload)).singleElement().satisfies(s -> {
+            assertThat(s.status().name()).isEqualTo("FALHOU");
+            assertThat(s.motivoDaFalha()).isEqualTo("NUMERO_NAO_ENCONTRADO_NO_WHATSAPP");
+        });
+    }
+
+    @Test void reconheceOTextoSemDependerDeCaixaEspacosOuPontuacaoFinal() {
+        for (String texto : new String[] {"phone number does not exist", "  PHONE NUMBER DOES NOT EXIST. ",
+                "Error: Phone number does not exist"}) {
+            assertThat(tradutor.statusComIdentidade(DELIVERY_SEM_ERRO.replace("\"momment\"",
+                    "\"error\":\"" + texto + "\",\"momment\"")))
+                    .singleElement().extracting(s -> s.motivoDaFalha()).isEqualTo("NUMERO_NAO_ENCONTRADO_NO_WHATSAPP");
+        }
+    }
+
+    @Test void outroErroOuErrorCodeContinuaComoEnvioRecusadoPeloCanal() {
+        for (String campo : new String[] {"\"error\":\"segredo privado\"", "\"errorCode\":\"SHADOW_BAN\""}) {
+            assertThat(tradutor.statusComIdentidade(DELIVERY_SEM_ERRO.replace("\"momment\"", campo + ",\"momment\"")))
+                    .singleElement().satisfies(s -> {
+                        assertThat(s.status().name()).isEqualTo("FALHOU");
+                        assertThat(s.motivoDaFalha()).isEqualTo("ENVIO_RECUSADO_PELO_CANAL");
+                    });
+        }
+    }
+
+    @Test void semErroNaoHaMotivoENuncaSeCarregaOTextoBrutoDoFornecedor() {
+        assertThat(tradutor.statusComIdentidade(DELIVERY_SEM_ERRO)).singleElement()
+                .satisfies(s -> assertThat(s.motivoDaFalha()).isNull());
+        String payload = DELIVERY_SEM_ERRO.replace("\"momment\"", "\"error\":\"texto com 5561999990000 e conteudo\",\"momment\"");
+        assertThat(tradutor.statusComIdentidade(payload)).singleElement()
+                .satisfies(s -> assertThat(s.toString()).doesNotContain("5561999990000").doesNotContain("conteudo"));
+    }
+
     @Test void deliveryComErroNaoEDeduplicadoComoSucessoAnterior() {
         String payload = "{\"type\":\"DeliveryCallback\",\"instanceId\":\"SINTETICA-A\",\"zaapId\":\"z-1\",\"messageId\":\"w-1\",\"momment\":1791800000000}";
         assertThat(tradutor.idsExternos(payload)).isNotEqualTo(tradutor.idsExternos(payload.replace("\"momment\"", "\"error\":\"falha\",\"momment\"")));
