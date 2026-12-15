@@ -17,6 +17,7 @@ import type { Pool } from "pg";
 import type { RepositorioExecucoes } from "../src/operacao/contratos.js";
 import { chaveResumoTransferencia } from "../src/conversa/agente/configuracao-resumo-transferencia.js";
 import { chaveLimpezaFollowup } from "../src/followup/configuracao-limpeza.js";
+import { chaveAlertasDiscord } from "../src/operacao/configuracao-alertas.js";
 import { chavesRegrasPrompt } from "../src/conversa/agente/regras-prompt.js";
 import { chavesPrompt } from "../src/conversa/agente/prompts.js";
 
@@ -94,6 +95,10 @@ test("resumo na transferencia nasce desligado, apenas admin muda e a preferencia
     assert.equal(await lerLimpeza(),"true");
     assert.equal((await escreverRegra(chaveLimpezaFollowup,"false",admin)).statusCode,204);
     assert.equal(await lerLimpeza(),"false");
+    assert.equal((await escreverRegra(chaveAlertasDiscord,"https://discord.com/",admin)).statusCode,400);
+    assert.equal((await escreverRegra(chaveAlertasDiscord,"true",gestor)).statusCode,403);
+    assert.equal((await escreverRegra(chaveAlertasDiscord,"true",admin)).statusCode,204);
+    assert.equal(opcoes.get(chaveAlertasDiscord),"true");
     opcoes.clear();
     if (tenant !== "disbrel") {
       assert.equal(await ler(),undefined);
@@ -141,8 +146,8 @@ test("migracoes registram checksum, nao reaplicam e recusam historico alterado",
   } as unknown as Pool;
   await aplicarMigracoes(pool);
   await aplicarMigracoes(pool);
-  assert.equal(aplicacoes, 22);
-  assert.deepEqual([...checksums.keys()], Array.from({ length: 22 }, (_, i) => i + 1));
+  assert.equal(aplicacoes, 23);
+  assert.deepEqual([...checksums.keys()], Array.from({ length: 23 }, (_, i) => i + 1));
   checksums.set(1, "checksum-adulterado");
   await assert.rejects(
     aplicarMigracoes(pool),

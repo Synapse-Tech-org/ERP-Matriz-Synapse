@@ -17,6 +17,7 @@ import { ehCodigoMidia } from "../conversa/agrupar-mensagens.js";
 import { lerDescartes } from "../conversa/descartes.js";
 import { falhaFunil } from "../funil/ciclo.js";
 import { conjuntoChavesRegraPrompt } from "../conversa/agente/regras-prompt.js";
+import { idExecucaoOrigem, recuperacaoIncidente } from "./incidentes.js";
 
 export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
   private readonly pool: Pool;
@@ -117,7 +118,7 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
   private pronto(): void {
     if (this.atual !== "PRONTO") throw new Error("BANCO_AUTOMACAO_NAO_PRONTO");
   }
-  private execucoes(): string {
+  private execucoes(incluirAlertas = false): string {
     const s = this.selecao();
     // Preserva a leitura do clone n8n. As rodadas TS possuem formato proprio,
     // sem simular serializacao interna de nodes ou depender da versao do n8n.
@@ -128,7 +129,9 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
         CASE fluxo WHEN 'mensagens-sistematicas' THEN 'Mensagens sistematicas' WHEN 'conversa-agente' THEN 'Conversa IA'
         WHEN 'resumo-manual' THEN 'Resumo e ficha do cliente'
         WHEN 'classificacao-funil' THEN 'Classifica\u00e7\u00e3o do funil' ELSE 'Follow-up TypeScript' END,
-        status,iniciado_em,finalizado_em,CASE WHEN fluxo IN ('conversa-agente','resumo-manual') THEN 'webhook' ELSE 'schedule' END FROM automacao_infra.followup_rodada`;
+        status,iniciado_em,finalizado_em,CASE WHEN fluxo IN ('conversa-agente','resumo-manual') THEN 'webhook' ELSE 'schedule' END FROM automacao_infra.followup_rodada
+      ${incluirAlertas ? `UNION ALL SELECT 'al_'||id::text,'alertas-operacionais','Alertas operacionais',
+        'error',primeira_em,ultima_em,'schedule' FROM automacao_infra.ev99_incidente` : ""}`;
   }
   async resumo(): Promise<{
     total: number;
@@ -168,12 +171,13 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
       condicoes.push(`e."fluxoId"=$${values.length}`);
     }
     const where = condicoes.length ? " WHERE " + condicoes.join(" AND ") : "";
+    const fonte = this.execucoes(filtro.fluxoId === "alertas-operacionais");
     const count = await this.pool.query<{ total: string }>(
-      `SELECT count(*) AS total FROM (${this.execucoes()}) e${where}`,
+      `SELECT count(*) AS total FROM (${fonte}) e${where}`,
       values,
     );
     const r = await this.pool.query<ExecucaoResumo>(
-      `SELECT e.* FROM (${this.execucoes()}) e${where} ORDER BY e."iniciadoEm" DESC NULLS LAST,e.id DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      `SELECT e.* FROM (${fonte}) e${where} ORDER BY e."iniciadoEm" DESC NULLS LAST,e.id DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
       [...values, filtro.tamanho, filtro.pagina * filtro.tamanho],
     );
     return {
@@ -185,6 +189,21 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
   }
   async detalhar(id: string): Promise<DetalheExecucao | null> {
     this.pronto();
+    if (/^al_[a-f0-9-]{36}$/i.test(id)) {
+      const { rows: [r] } = await this.pool.query(
+        "SELECT fluxo,causa,primeira_em,ultima_em,ocorrencias,execucao_id,notificacao,tentativas FROM automacao_infra.ev99_incidente WHERE id=$1",
+        [id.slice(3)]);
+      if (!r) return null;
+      return { id, fluxoId: "alertas-operacionais", fluxoNome: "Alertas operacionais", status: "error",
+        iniciadoEm: r.primeira_em.toISOString(), finalizadoEm: r.ultima_em.toISOString(),
+        modo: "schedule", detalhesDisponiveis: true, etapas: [
+          { nome: `${r.causa} (${r.ocorrencias})`, status: "erro", duracaoMs: 0, tentativas: 1 },
+          { nome: `Origem: ${r.fluxo} / ${idExecucaoOrigem(r.fluxo,r.execucao_id)}`, status: "sucesso", duracaoMs: 0, tentativas: 1 },
+          { nome: recuperacaoIncidente(r.causa), status: "sucesso", duracaoMs: 0, tentativas: 1 },
+          { nome: "DISCORD_" + r.notificacao, status: ["RECUSADO","INCERTO","SEM_DESTINO_VALIDO"].includes(r.notificacao)
+            ? "erro" : "sucesso", duracaoMs: 0, tentativas: r.tentativas },
+        ] };
+    }
     if (/^fu_[a-f0-9-]{36}$/i.test(id)) return this.detalharFollowup(id);
     if (/^ia_[a-f0-9-]{36}$/i.test(id)) {
       const {rows:[r]} = await this.pool.query("SELECT status,iniciado_em,finalizado_em,motivo,resultados FROM automacao_infra.followup_rodada WHERE fluxo='conversa-agente' AND id=$1", [id.slice(3)]);

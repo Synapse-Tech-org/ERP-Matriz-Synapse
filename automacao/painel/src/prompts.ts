@@ -3,6 +3,7 @@ import { camposPerfil } from "../../src/conversa/agente/perfil";
 import { chavesPrompt } from "../../src/conversa/agente/prompts";
 import { chaveResumoTransferencia } from "../../src/conversa/agente/configuracao-resumo-transferencia";
 import { chaveLimpezaFollowup } from "../../src/followup/configuracao-limpeza";
+import { chaveAlertasDiscord } from "../../src/operacao/configuracao-alertas";
 import { limiteRegraPrompt } from "../../src/conversa/agente/regras-prompt";
 import { api } from "./api";
 import { aoCarregar, comando, elemento, falhaDeGravacao, mensagem, rotular } from "./controles";
@@ -65,6 +66,7 @@ export function editorPrompts(podeEditar: boolean, modo: "prompts" | "regras" = 
       for (const [chave, rotulo] of [
         [chaveResumoTransferencia, t.prompts.resumoTransferencia],
         [chaveLimpezaFollowup, t.prompts.limpezaFollowup],
+        [chaveAlertasDiscord, t.prompts.alertasDiscord],
       ] as const) {
         const valor = salvos.get(chave);
         if (valor !== undefined) toggles.append(toggleConfiguracao(chave,rotulo,valor,podeEditar));
