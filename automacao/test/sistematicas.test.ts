@@ -4,7 +4,7 @@ import { calendario, dentroDoExpediente, fidelizacao, lerPolitica, personalizar,
 import { criarCanal, publicoDeTeste } from "../src/sistematicas/canal.js";
 import { RuntimeSistematicas } from "../src/sistematicas/runtime.js";
 
-test("inicializacao atualiza a mesma fila para vinte minutos sem executar rodada", async () => {
+test("inicializacao substitui o cron legado e alterna horas para rodar a cada 40 minutos", async () => {
   const agendamentos: string[][] = [];
   const filas: string[] = [];
   // Exercita o metodo real sem abrir banco, iniciar cron ou chamar WhatsApp.
@@ -13,12 +13,17 @@ test("inicializacao atualiza a mesma fila para vinte minutos sem executar rodada
       async start() {},
       async createQueue(nome: string) { filas.push(nome); },
       async work() {},
-      async schedule(nome: string, cron: string) { agendamentos.push([nome, cron]); },
+      async schedule(nome: string, cron: string, _dados?: object, opcoes?: { key: string }) {
+        agendamentos.push([nome, cron, opcoes?.key ?? ""]);
+      },
     },
   });
   await runtime.iniciar();
   assert.deepEqual(filas, ["sistematicas-hora"]);
-  assert.deepEqual(agendamentos, [["sistematicas-hora", "*/20 * * * *"]]);
+  assert.deepEqual(agendamentos, [
+    ["sistematicas-hora", "0,40 0-23/2 * * *", ""],
+    ["sistematicas-hora", "20 1-23/2 * * *", "hora-impar"],
+  ]);
 });
 
 const agora = new Date("2026-11-23T12:00:00Z");
