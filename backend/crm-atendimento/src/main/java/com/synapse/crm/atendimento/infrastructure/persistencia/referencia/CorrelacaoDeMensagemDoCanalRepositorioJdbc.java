@@ -83,12 +83,16 @@ class CorrelacaoDeMensagemDoCanalRepositorioJdbc implements CorrelacaoDeMensagem
                 """, chave.provedor(), chave.instancia(), chave.namespace(), chave.valor(), observacao.status().name(), Timestamp.from(observacao.ocorridoEm()));
     }
 
-    @Override public Optional<StatusDeEntregaAplicado> aplicar(IdentidadeDeMensagemDoCanal chave) {
+    @Override public Optional<StatusDeEntregaAplicado> aplicar(IdentidadeDeMensagemDoCanal chave, String motivoDaFalha) {
         TransacaoObrigatoria.exigir("aplicar status correlacionado");
+        // Na falha o titulo e sempre um codigo do CRM (nunca texto do fornecedor); o resto do erro_entrega,
+        // como a marca do reenvio automatico, e preservado para a segunda falha nao apagar o historico.
         return chat.query("""
                 UPDATE mensagem m SET status_entrega = c.status_observado,
                     erro_entrega = CASE WHEN c.status_observado = 'FALHOU'
-                        THEN jsonb_build_object('titulo', 'ENVIO_RECUSADO_PELO_CANAL') ELSE m.erro_entrega END
+                        THEN COALESCE(m.erro_entrega - 'codigo' - 'titulo', '{}'::jsonb)
+                             || jsonb_build_object('titulo', COALESCE(?::text, 'ENVIO_RECUSADO_PELO_CANAL'))
+                        ELSE m.erro_entrega END
                   FROM mensagem_correlacao_canal c JOIN atendimento a ON a.id = c.atendimento_id
                  WHERE c.provedor = ? AND c.instancia = ? AND c.namespace = ? AND c.id_externo = ?
                    AND NOT c.conflitante
@@ -98,9 +102,11 @@ class CorrelacaoDeMensagemDoCanalRepositorioJdbc implements CorrelacaoDeMensagem
                        WHEN 'ENVIADO' THEN c.status_observado IN ('ENTREGUE', 'LIDO', 'FALHOU')
                        WHEN 'ENTREGUE' THEN c.status_observado = 'LIDO'
                        ELSE FALSE END
-                RETURNING m.id, m.atendimento_id, a.lead_id, m.status_entrega
+                RETURNING m.id, m.atendimento_id, a.lead_id, m.status_entrega,
+                          jsonb_exists(m.erro_entrega, 'reenvioAutomatico') AS reenvio_automatico
                 """, (rs, i) -> new StatusDeEntregaAplicado(rs.getObject("id", UUID.class), rs.getObject("atendimento_id", UUID.class),
-                    rs.getObject("lead_id", UUID.class), StatusEntrega.valueOf(rs.getString("status_entrega"))),
-                chave.provedor(), chave.instancia(), chave.namespace(), chave.valor()).stream().findFirst();
+                    rs.getObject("lead_id", UUID.class), StatusEntrega.valueOf(rs.getString("status_entrega")),
+                    rs.getBoolean("reenvio_automatico")),
+                motivoDaFalha, chave.provedor(), chave.instancia(), chave.namespace(), chave.valor()).stream().findFirst();
     }
 }

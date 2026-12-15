@@ -24,6 +24,22 @@ import { useHistoricoPorAvisos } from "./use-historico-por-avisos";
 const MAX_REPETICOES_TRANSITORIAS = 2;
 const LIMITE_STATUS_EM_ESPERA = 128;
 
+/**
+ * Motivo que o evento STATUS deixa na bolha. FALHOU leva o codigo do CRM do evento (ou conserva o que ja
+ * estava); PENDENTE so guarda a marca quando e o reenvio automatico (E251); o resto limpa o erro.
+ */
+function erroDoEvento(evento: StatusTempoReal, mensagem: MensagemResposta): MensagemResposta["erroEntrega"] {
+  const marca = evento.reenvioAutomatico === true;
+  if (evento.statusEntrega === "FALHOU") {
+    if (!evento.erroEntrega) return mensagem.erroEntrega;
+    return { codigo: null, titulo: evento.erroEntrega.titulo, ...(marca ? { reenvioAutomatico: true } : {}) };
+  }
+  if (evento.statusEntrega === "PENDENTE" && marca) {
+    return { codigo: null, titulo: evento.erroEntrega?.titulo ?? null, reenvioAutomatico: true };
+  }
+  return null;
+}
+
 function aplicarStatus(cache: QueryClient, chave: ChaveDoHistorico, eventos: StatusTempoReal[]): void {
   cache.setQueryData<DadosDoHistorico>(chave, (atual) => {
     if (!atual) return atual;
@@ -38,7 +54,7 @@ function aplicarStatus(cache: QueryClient, chave: ChaveDoHistorico, eventos: Sta
           ...mensagem,
           id: evento.mensagemId,
           statusEntrega: evento.statusEntrega,
-          erroEntrega: evento.statusEntrega === "FALHOU" ? mensagem.erroEntrega : null,
+          erroEntrega: erroDoEvento(evento, mensagem),
           idempotencyKey: mensagem.idempotencyKey ?? evento.idempotencyKey ?? null,
         })));
       }

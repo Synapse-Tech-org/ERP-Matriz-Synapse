@@ -897,7 +897,9 @@
         "falhou": "Falha ao enviar"
       },
       "reenviar": "Reenviar",
+      "tentandoReenviar": "Tentando reenviar…",
       "motivosFalhaEntrega": {
+        "NUMERO_NAO_ENCONTRADO_NO_WHATSAPP": "O WhatsApp não encontrou o número agora. Tente reenviar em alguns instantes.",
         "Z_API_CITACAO_SEM_CORRELACAO": "Não é possível citar esta mensagem no canal atual. Remova a citação e envie novamente; seu rascunho é preservado.",
         "REFERENCIA_DE_OUTRO_CANAL": "Não é possível citar esta mensagem no canal atual. Remova a citação e envie novamente; seu rascunho é preservado.",
         "CITACAO_NAO_SUPORTADA_PELO_CANAL": "Este formato não permite resposta citada neste canal. Remova a citação para enviar; seu rascunho é preservado.",

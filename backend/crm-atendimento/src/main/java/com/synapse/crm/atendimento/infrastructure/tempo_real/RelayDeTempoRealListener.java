@@ -105,6 +105,9 @@ class RelayDeTempoRealListener {
         dados.put("mensagemId", evento.mensagemId().toString());
         dados.put("statusEntrega", evento.statusEntrega());
         dados.put("ocorridoEm", evento.ocorridoEm().toString());
+        // So o codigo estavel do CRM e a marca do reenvio automatico; nunca texto do fornecedor (E251).
+        if (evento.motivoDaFalha() != null) dados.putObject("erroEntrega").put("titulo", evento.motivoDaFalha());
+        if (evento.reenvioAutomatico()) dados.put("reenvioAutomatico", true);
         publicar(evento.atendimentoId(), "STATUS", dados);
     }
 
