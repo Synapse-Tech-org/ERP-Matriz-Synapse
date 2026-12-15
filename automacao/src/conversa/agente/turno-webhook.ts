@@ -9,7 +9,8 @@ import type { ConfiguracaoModelo } from "./modelo.js";
 import { TransferenciaCrm } from "../crm/atendimento.js";
 import { DistribuicaoCrm } from "../crm/distribuicao.js";
 import type { CanalLista, ListaConversa } from "../envio-lista.js";
-import { opcoesTransferencia, prefixoOpcaoSetor, type Atendente } from "./opcoes-transferencia.js";
+import { opcoesTransferencia, prefixoIndisponivelEsse, prefixoIndisponivelOutro, prefixoOpcaoSetor, type Atendente } from "./opcoes-transferencia.js";
+import { criarFluxoIndisponivel, type AtendenteListavel } from "./atendente-indisponivel.js";
 import { opcoesTriagemSetor, triagemPorSetorHabilitada } from "./triagem-setor.js";
 import { chaveMenuSetores } from "./configuracao-menu-setores.js";
 import type { EquipeCrm } from "../crm/equipe.js";
@@ -22,7 +23,7 @@ import type { RegistrarDecisaoConversa } from "../decisoes.js";
 import type { DiagnosticoTurno } from "../diagnostico-turno.js";
 import type { PendenciasAtendente } from "./pendencia-atendente.js";
 import { listaAtendentes, prepararListaSaida, PREFIXO_ESCOLHA_SAIDA } from "./lista-saida.js";
-import { identificarComando } from "./comandos.js";
+import { identificarComando, type ParametrosConversa } from "./comandos.js";
 import type { RespostasFollowupPostgres } from "./resposta-followup.js";
 import type { FluxoAvaliacao } from "./fluxo-avaliacao.js";
 import type { CardChatbotCrm } from "../crm/informacoes-chatbot.js";
@@ -57,6 +58,9 @@ export function idEntradaCrm(m: MensagemRecebida): string {
   const chave = [m.provedor, m.instancia, "WHATSAPP", m.mensagemId].join("\0");
   return "canal:" + createHash("sha256").update(chave).digest("hex");
 }
+
+const ehBotaoIndisponivel = (id: string) =>
+  id.startsWith(prefixoIndisponivelOutro) || id.startsWith(prefixoIndisponivelEsse);
 
 export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
   const { http, agente, memoria, modelos } = recursos;
@@ -94,7 +98,8 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       }
     }
     const statusInicial = vinculo.status;
-    if (entrada.tipo === "clique" && entrada.origem === "botao" && !entrada.opcaoId.startsWith(prefixoOpcaoSetor)) {
+    if (entrada.tipo === "clique" && entrada.origem === "botao" && !entrada.opcaoId.startsWith(prefixoOpcaoSetor) &&
+        !ehBotaoIndisponivel(entrada.opcaoId)) {
       if (!recursos.respostasFollowup) return "CONTEUDO_NAO_SUPORTADO";
       const lead = textoObrigatorio(vinculo.leadId), at = textoObrigatorio(vinculo.atendimentoId);
       const resposta = await recursos.respostasFollowup.identificar(m,lead);
@@ -221,8 +226,10 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     let lembreteCriado = false;
     let politicaFora: DistribuicaoForaExpediente | null = null;
     let politicaForaInvalida = false;
-    const filaAtiva = recursos.handoffCrm && parametros?.some(p =>
+    const filaLigada = (config: ParametrosConversa | undefined) => !!recursos.handoffCrm && !!config?.some(p =>
       p.chave==="ia.distribuicao.fila_aguardando_humano" && p.valor==="true");
+    // Cliques nao leem a configuracao no inicio do turno; os fluxos da lista a atualizam ao reler a equipe.
+    let filaAtiva = filaLigada(parametros);
     const avisoFalha = async () => {
       const aviso = await executor.prepararMensagem("TRANSFERENCIA_INDISPONIVEL",variaveisContato).catch(() => null);
       // A reserva de envio revalida a conversa: nao avisar se alguem ja assumiu.
@@ -258,7 +265,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     };
     const transferir = async (destino:string|null, equipe:ReadonlyArray<Atendente> = [], porLista = false,
       origem: "modelo" | "clique" | "nome" | "incerteza" = "modelo", nomeConfirmado?: string, setorEscolhido?: string,
-      informacoes?: string) => {
+      informacoes?: string, listaCompleta?: ReadonlyArray<AtendenteListavel>) => {
         dadosChatbot = informacoes;
         await garantirLote();
         // Nunca use o ID de atendimento sugerido pelo modelo. Ele vem do CRM.
@@ -315,7 +322,9 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           resultadoTransferencia = await avisarForaExpediente(horario.texto);
           return;
         }
-        if (!setorId && !politica && !equipe.length && origem!=="nome" && !(filaAtiva && !porLista)) {
+        // E250: so ha indisponiveis, mas a lista deve sair mesmo assim; a equipe segue so com disponiveis.
+        const soIndisponiveis = porLista && !!listaCompleta?.some(a => !a.disponivel);
+        if (!setorId && !politica && !equipe.length && origem!=="nome" && !(filaAtiva && !porLista) && !soIndisponiveis) {
           if (porLista) registrar?.("LISTA_SEM_ATENDENTES_ELEGIVEIS");
           resultadoTransferencia = await indisponivel();
           return;
@@ -325,7 +334,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
             resultadoTransferencia = await indisponivel();
             return;
           }
-          const itens = opcoes.listar(equipe);
+          const itens = opcoes.listar(listaCompleta ?? equipe);
           if (!itens.length) {
             registrar?.("LISTA_SEM_ATENDENTES_ELEGIVEIS");
             resultadoTransferencia = await indisponivel();
@@ -447,6 +456,30 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         }
       }
     };
+    const fluxoIndisponivel = () => criarFluxoIndisponivel({
+      segredo:headers["X-Synapse-Token"],escopo:[m.provedor,m.instancia,m.telefone,atendimento],agora:agora.getTime(),
+      atendimento,telefone:m.telefone,registrar,
+      consultar: async () => {
+        const config = await distribuicao.listarParametros();
+        filaAtiva = filaLigada(config);
+        const estado = await distribuicao.consultar(config,{listaCompleta:true});
+        return {...estado,politica:estado.regraLista.politica,incluirIndisponiveis:estado.regraLista.incluirIndisponiveis};
+      },
+      prepararPergunta: atendente => executor.prepararMensagem("ATENDENTE_ESCOLHIDO_INDISPONIVEL",{...variaveisContato,atendente}),
+      transferir: (destino,equipe,porLista) => transferir(destino,equipe,porLista,"clique"),
+      finalizar: finalizarTransferencia, indisponivel,
+      enviar: (texto,interativo,aposAceite) => enviar(m.telefone,texto,interativo,aposAceite),
+      temBotoes:!!recursos.enviarBotoes, temLista:!!recursos.listas,
+      // A pergunta e um passo extra: o resumo do chatbot precisa chegar ao CRM depois do segundo clique.
+      levarInformacoes: async (origem,novas) => {
+        if (!cardChatbot) return;
+        try {
+          if (!await cardChatbot.habilitado()) return;
+          const conteudo = await cardChatbot.pendentes.retirar(atendimento,origem);
+          if (conteudo) await cardChatbot.pendentes.guardar(atendimento,novas,conteudo);
+        } catch { registrar?.("CARD_CHATBOT_FALHA"); }
+      },
+    });
     const pendencias = recursos.pendencias;
     const contato = () => ({leadId:textoObrigatorio(vinculo.leadId),provedor:m.provedor,instancia:m.instancia});
     if (sair) {
@@ -507,16 +540,27 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       if (transferidoPara) registrar?.("SAIR_PENDENCIA_CONCLUIDA");
       return finalizarTransferencia();
     }
+    if (entrada.tipo==="clique" && ehBotaoIndisponivel(entrada.opcaoId)) {
+      registrar?.("CLIQUE_LISTA_ATENDENTES");
+      return fluxoIndisponivel().aoClicarBotao(entrada.opcaoId);
+    }
     if (entrada.tipo==="clique") {
       registrar?.("CLIQUE_LISTA_ATENDENTES");
       const destinoFallback = opcoesForaExpediente.resolver(entrada.opcaoId);
       const destino = destinoFallback ?? opcoes.resolver(entrada.opcaoId);
       if (!destino) return "OPCAO_ATENDENTE_INVALIDA_OU_EXPIRADA";
       const config = await distribuicao.listarParametros();
-      const {equipe,porLista} = await distribuicao.consultar(config);
+      filaAtiva = filaLigada(config);
+      const estado = await distribuicao.consultar(config,{listaCompleta:true});
+      const {equipe,porLista} = estado;
       if (destinoFallback ? !lerPoliticaFora(config) : !porLista)
         return "MODO_LISTA_DESLIGADO";
-      if (!equipe.some(a=>a.usuarioId===destino)) return indisponivel();
+      if (!equipe.some(a=>a.usuarioId===destino)) {
+        // E250: pessoa indisponivel que a lista mostrou; quem sumiu do CRM cai no tratamento de sempre.
+        const escolhido = destinoFallback ? undefined : estado.listaCompleta.find(a=>a.usuarioId===destino && !a.disponivel);
+        if (!escolhido) return indisponivel();
+        return fluxoIndisponivel().aoEscolherIndisponivel(escolhido,entrada,estado,estado.regraLista.politica);
+      }
       await transferir(destino,equipe,true,"clique");
       return finalizarTransferencia();
     }
@@ -524,9 +568,9 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       perguntarSetor = (await listarPrompts()).some(p => p.chave === chaveMenuSetores && p.valor === "true");
     const resposta = await executor.responder(modelos, {
       telefone: m.telefone, mensagem: entrada.texto, historico,
-      transferir: async (destino,equipe,porLista,escolhido,informacoes) => {
+      transferir: async (destino,equipe,porLista,escolhido,informacoes,listaCompleta) => {
         if (escolhido) registrar?.("TRANSFERENCIA_DESTINO_EXPLICITO_VALIDADO_NO_CRM");
-        await transferir(destino,equipe,porLista,escolhido ? "nome" : "modelo",escolhido?.nome,undefined,informacoes);
+        await transferir(destino,equipe,porLista,escolhido ? "nome" : "modelo",escolhido?.nome,undefined,informacoes,listaCompleta);
       },
       listarDestinosNominais: async () => expediente?.aberto===false
         ? recursos.catalogoEquipe?.listarDestinosNominais() : undefined,

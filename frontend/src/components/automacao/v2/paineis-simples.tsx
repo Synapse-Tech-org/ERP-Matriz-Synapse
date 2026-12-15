@@ -1,13 +1,9 @@
 "use client";
 
-import { useCallback, useId } from "react";
+import { useCallback } from "react";
 
-import { preencher } from "@/components/gestao/apoio";
 import { IconeFrontendV2 } from "@/components/shell/icone-frontend-v2";
-import { Input } from "@/components/ui/input";
-import { SeloEmBreve } from "@/components/ui/selo-em-breve";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { lerForaDoExpediente, lerPeriodos } from "@/lib/automacao/conteudo-expedientes";
 import { lerFaq } from "@/lib/automacao/conteudo-faq";
 import { lerMensagens } from "@/lib/automacao/conteudo-mensagens";
@@ -19,8 +15,9 @@ import { useCapacidades } from "@/lib/gestao/use-capacidades";
 
 import estilos from "../automacao-v2.module.css";
 import { LinhaParametro, PARAMETROS_SEM_EFEITO } from "../linha-parametro";
-import { Vazio } from "./cartao";
+import { Cartao, Vazio } from "./cartao";
 import { useAutomacaoV2 } from "./contexto";
+import elementos from "./elementos.module.css";
 
 /** Cartão lateral: chave geral da automação e telemetria. */
 export function ResumoAutomacao() {
@@ -32,6 +29,7 @@ export function ResumoAutomacao() {
   const atualizar = useAtualizarParametroAutomacao();
   const { avisarErro } = useAutomacaoV2();
   const habilitada = parametros.data?.find((p) => p.chave === "automacao.habilitada" && p.tipo === "BOOLEAN");
+  const nome = parametros.data?.find((p) => p.chave === "ia.perfil.nome")?.valor.trim();
   const podeAlterar = capacidades.pode("automacao.editar_parametros");
   const telemetria = useTelemetriaAutomacao(podeVer);
   const data = podeVer ? telemetria.data : undefined;
@@ -39,9 +37,9 @@ export function ResumoAutomacao() {
   return (
     <section className={estilos.resumo} aria-label={v2.resumo.titulo}>
       <div className={estilos.resumoTopo}>
-        <span className={estilos.robo}><IconeFrontendV2 nome="robot-2-fill" /></span>
+        <span className={`${elementos.tom} ${elementos.selo} ${estilos.robo}`} data-tom="roxo"><IconeFrontendV2 nome="robot-2-fill" /></span>
         <div>
-          <h2>{v2.resumo.titulo}</h2>
+          <h2>{nome || v2.resumo.titulo}</h2>
           {habilitada && <p data-conectado={habilitada.valor === "true"}>{habilitada.valor === "true" ? v2.resumo.ativo : v2.resumo.pausado}</p>}
         </div>
         {habilitada && <Switch aria-label={v2.resumo.habilitar} checked={habilitada.valor === "true"}
@@ -58,58 +56,22 @@ export function ResumoAutomacao() {
             <div><dt>{t.mensagensEnviadas}</dt><dd>{data.mensagensEnviadas.toLocaleString("pt-BR")}</dd></div>
             <div><dt>{t.clientesTransferidos}</dt><dd>{data.clientesTransferidos.toLocaleString("pt-BR")}</dd></div>
           </dl>
-          <p className={estilos.conexao} data-conectado={data.crmOnline}>
-            <span aria-hidden />{t.statusDoCrm} · {data.crmOnline ? t.online : t.offline}
-          </p>
-          <p className={estilos.conexao} data-conectado={data.conexaoAutomacaoAtiva}>
-            <span aria-hidden />{t.conexaoAutomacao} · {data.conexaoAutomacaoAtiva ? t.conectado : t.desconectado}
-          </p>
+          {data.crmOnline && data.conexaoAutomacaoAtiva ? (
+            <p className={estilos.conexao} data-conectado><span aria-hidden />{v2.resumo.tudoConectado}</p>
+          ) : (
+            <>
+              <p className={estilos.conexao} data-conectado={data.crmOnline}>
+                <span aria-hidden />{t.statusDoCrm} · {data.crmOnline ? t.online : t.offline}
+              </p>
+              <p className={estilos.conexao} data-conectado={data.conexaoAutomacaoAtiva}>
+                <span aria-hidden />{t.conexaoAutomacao} · {data.conexaoAutomacaoAtiva ? t.conectado : t.desconectado}
+              </p>
+            </>
+          )}
         </>
       )}
       {podeVer && telemetria.isError && <p className={estilos.conexao}>{t.erro}</p>}
     </section>
-  );
-}
-
-/** Desenho da aba: os dados ficam no banco da automação e nada é lido nem gravado aqui. */
-export function PainelPersonalidade() {
-  const textos = useTextos().automacao;
-  const t = textos.v2.personalidade;
-  const id = useId();
-  const limite = 4000;
-  return (
-    <div className={estilos.paineis}>
-      <div className={estilos.alerta}>
-        {textos.emBreve && <SeloEmBreve texto={textos.emBreve.selo} className="self-start" />}
-        <p>{t.aviso}</p>
-      </div>
-      <fieldset disabled className={estilos.cartao}>
-        <div className={estilos.ajusteEmpilhado}>
-          <label htmlFor={`${id}-nome`} className={estilos.ajusteRotulo}>{t.nome}</label>
-          <Input id={`${id}-nome`} placeholder={t.nomeExemplo} disabled />
-        </div>
-        <div className={estilos.ajusteEmpilhado}>
-          <label htmlFor={`${id}-instrucoes`} className={estilos.ajusteRotulo}>{t.instrucoes}</label>
-          <div className={estilos.campo}>
-            <Textarea id={`${id}-instrucoes`} rows={6} maxLength={limite} placeholder={t.instrucoesExemplo} disabled />
-            <span className={estilos.contador}>{preencher(textos.v2.comum.contador, { atual: 0, maximo: limite })}</span>
-          </div>
-        </div>
-        {[
-          { nome: "tom", rotulo: t.tom, opcoes: Object.entries(t.tons) },
-          { nome: "tamanho", rotulo: t.tamanho, opcoes: Object.entries(t.tamanhos) },
-        ].map((grupo) => (
-          <fieldset key={grupo.nome} className={estilos.ajusteEmpilhado}>
-            <legend className={estilos.ajusteRotulo}>{grupo.rotulo}</legend>
-            <div className={estilos.opcoes}>
-              {grupo.opcoes.map(([valor, rotulo]) => (
-                <label key={valor}><input type="radio" name={`${id}-${grupo.nome}`} value={valor} disabled />{rotulo}</label>
-              ))}
-            </div>
-          </fieldset>
-        ))}
-      </fieldset>
-    </div>
   );
 }
 
@@ -134,10 +96,9 @@ export function PainelAvancado({ parametros, podeEditar }: { parametros: Paramet
   const itens = parametros.filter((p) => destinoDaChave(p.chave).aba === "avancado" || temValorIlegivel(p));
   return (
     <div className={estilos.paineis}>
-      <p className={estilos.alerta}>{t.aviso}</p>
       {itens.length === 0 ? <Vazio texto={t.vazio} /> : (
-        <fieldset disabled={!podeEditar} className={estilos.cartao}>
-          <div className="space-y-3">
+        <Cartao assunto="avancado" titulo={t.titulo} descricao={t.aviso}>
+          <fieldset disabled={!podeEditar} className="mt-3 space-y-3">
             {itens.map((parametro) => (
               <LinhaParametro
                 key={parametro.chave}
@@ -147,8 +108,8 @@ export function PainelAvancado({ parametros, podeEditar }: { parametros: Paramet
                 onPendencia={onPendencia}
               />
             ))}
-          </div>
-        </fieldset>
+          </fieldset>
+        </Cartao>
       )}
     </div>
   );

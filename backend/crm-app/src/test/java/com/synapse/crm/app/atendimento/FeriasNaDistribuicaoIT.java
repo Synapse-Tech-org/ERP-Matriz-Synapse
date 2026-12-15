@@ -102,7 +102,8 @@ class FeriasNaDistribuicaoIT extends PostgresIT {
         jdbc.update("UPDATE disponibilidade_atendente_ia SET disponivel_para_ia = FALSE");
         ligar(CHAVE_VINCULADO, false);
         ligarFila(false);
-        ligar(CHAVE, true);
+        // A chave antiga nao e mais lida: com ela desligada as ferias continuam valendo em todos os testes.
+        ligar(CHAVE, false);
     }
 
     @AfterEach
@@ -139,31 +140,29 @@ class FeriasNaDistribuicaoIT extends PostgresIT {
         jdbc.update("DELETE FROM usuario WHERE nome LIKE ?", PREFIXO + "%");
     }
 
-    // --- chave desligada -----------------------------------------------------------------------------------------
+    // --- a chave antiga nao desliga mais as ferias ---------------------------------------------------------------
 
     @Test
-    @DisplayName("chave desligada: ferias e substituto sao ignorados e a resposta so ganha campos")
-    void chaveDesligadaIgnoraFeriasESubstituto() throws Exception {
+    @DisplayName("chave antiga false: as ferias valem do mesmo jeito e a resposta mantem os mesmos campos")
+    void chaveAntigaDesligadaNaoDesligaAsFerias() throws Exception {
         ligar(CHAVE, false);
         UUID r1 = atendente("R1", "ONLINE", true);
+        UUID r2 = atendente("R2", "ONLINE", true);
         UUID cirurgia = atendente("CIR", "ONLINE", false);
         deFerias(r1);
         deFerias(cirurgia);
-        substituto(r1, cirurgia);
         substituto(cirurgia, null);
 
         JsonNode rodado = ok(proximoHumano(atendimentoNaIa("off-rodizio"), "off-1"));
         JsonNode direto = ok(transferir(atendimentoNaIa("off-direto"), cirurgia, "off-2"));
 
-        assertThat(rodado.path("atendenteId").asText()).isEqualTo(r1.toString());
-        assertThat(direto.path("atendenteId").asText()).isEqualTo(cirurgia.toString());
-        for (JsonNode resposta : List.of(rodado, direto)) {
-            assertThat(resposta.fieldNames()).toIterable().containsExactly(
-                    "atendimentoId", "atendenteId", "status",
-                    "dentroDoExpediente", "redirecionadoPorFerias", "destinoEmFerias");
-            assertThat(resposta.path("redirecionadoPorFerias").asBoolean()).isFalse();
-            assertThat(resposta.path("destinoEmFerias").asBoolean()).isFalse();
-        }
+        assertThat(rodado.path("atendenteId").asText()).isEqualTo(r2.toString());
+        assertThat(direto.path("atendenteId").asText()).isEqualTo(r2.toString());
+        assertThat(direto.path("redirecionadoPorFerias").asBoolean()).isTrue();
+        assertThat(rodado.fieldNames()).toIterable().containsExactly(
+                "atendimentoId", "atendenteId", "status",
+                "dentroDoExpediente", "redirecionadoPorFerias", "destinoEmFerias");
+        assertThat(rodado.path("destinoEmFerias").asBoolean()).isFalse();
     }
 
     // --- linhas do diagrama --------------------------------------------------------------------------------------
@@ -303,16 +302,33 @@ class FeriasNaDistribuicaoIT extends PostgresIT {
     }
 
     @Test
-    @DisplayName("de ferias sem substituto: entrega como hoje e avisa em destinoEmFerias")
-    void semSubstitutoEntregaAvisando() throws Exception {
+    @DisplayName("de ferias sem substituto configurado: vai para o rodizio, nunca para quem esta de ferias")
+    void semSubstitutoVaiParaORodizio() throws Exception {
+        UUID r1 = atendente("R1", "ONLINE", true);
         UUID cirurgia = atendente("CIR", "ONLINE", false);
         deFerias(cirurgia);
 
         JsonNode resposta = ok(transferir(atendimentoNaIa("sem-sub"), cirurgia, "sem-sub"));
 
-        assertThat(resposta.path("atendenteId").asText()).isEqualTo(cirurgia.toString());
-        assertThat(resposta.path("destinoEmFerias").asBoolean()).isTrue();
-        assertThat(resposta.path("redirecionadoPorFerias").asBoolean()).isFalse();
+        assertThat(resposta.path("atendenteId").asText()).isEqualTo(r1.toString());
+        assertThat(resposta.path("destinoEmFerias").asBoolean()).isFalse();
+        assertThat(resposta.path("redirecionadoPorFerias").asBoolean()).isTrue();
+        assertThat(resposta.path("destinoOriginalId").asText()).isEqualTo(cirurgia.toString());
+    }
+
+    @Test
+    @DisplayName("de ferias sem substituto e rodizio vazio: 409 SEM_ATENDENTE_ONLINE, o atendimento fica sem dono")
+    void semSubstitutoERodizioVazioRecusa() throws Exception {
+        atendente("R1", "OFFLINE", true);
+        UUID cirurgia = atendente("CIR", "ONLINE", false);
+        deFerias(cirurgia);
+        UUID atendimento = atendimentoNaIa("sem-sub-vazio");
+
+        ResponseEntity<String> recusa = transferir(atendimento, cirurgia, "sem-sub-vazio");
+
+        assertThat(recusa.getStatusCode()).as(recusa.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(json.readTree(recusa.getBody()).path("motivo").asText()).isEqualTo("SEM_ATENDENTE_ONLINE");
+        assertThat(dono(atendimento)).isNull();
     }
 
     @Test
@@ -431,8 +447,8 @@ class FeriasNaDistribuicaoIT extends PostgresIT {
     }
 
     @Test
-    @DisplayName("atendente e subgestor nao agendam nem veem a ficha; com a chave desligada nem o gestor agenda")
-    void permissoes() {
+    @DisplayName("atendente e subgestor nao agendam nem veem a ficha; a chave antiga desligada nao impede o gestor")
+    void permissoes() throws Exception {
         UUID r1 = atendente("R1", "OFFLINE", true);
         String url = "/api/v1/usuarios/" + r1 + "/ferias";
         Map<String, String> periodo = Map.of("dataInicio", "2999-01-01", "dataFim", "2999-01-02");
@@ -446,11 +462,10 @@ class FeriasNaDistribuicaoIT extends PostgresIT {
         assertThat(gestao(HttpMethod.POST, url, periodo).getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
         ligar(CHAVE, false);
-        ResponseEntity<String> desligada = gestao(HttpMethod.POST, url,
+        ResponseEntity<String> semChave = gestao(HttpMethod.POST, url,
                 Map.of("dataInicio", "2999-02-01", "dataFim", "2999-02-02"));
-        assertThat(desligada.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(desligada.getBody()).contains("FUNCIONALIDADE_DESABILITADA");
-        assertThat(gestao(HttpMethod.GET, "/api/v1/ferias/vigentes", null).getBody()).isEqualTo("[]");
+        assertThat(semChave.getStatusCode()).as(semChave.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(json.readTree(semChave.getBody()).path("habilitada").asBoolean()).isTrue();
     }
 
     // --- setor e estrategia: as variantes do SQL contra o banco --------------------------------------------------

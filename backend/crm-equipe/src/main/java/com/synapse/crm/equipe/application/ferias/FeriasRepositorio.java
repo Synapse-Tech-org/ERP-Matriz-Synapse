@@ -10,9 +10,6 @@ import com.synapse.crm.equipe.domain.ferias.Ferias;
 
 public interface FeriasRepositorio {
 
-    /** Chave {@code ia.distribuicao.ferias_substituicao}. */
-    boolean habilitada();
-
     /** Periodos nao cancelados que terminam depois de {@code desde}, do mais antigo ao mais novo. */
     List<Ferias.Periodo> periodos(UUID usuarioId, Instant desde);
 

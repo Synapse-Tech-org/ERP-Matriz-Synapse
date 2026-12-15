@@ -143,9 +143,10 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
     }
 
     /**
-     * Transferência explícita: o destino é validado no banco e nunca aceito como UUID arbitrário. Com a chave de
-     * férias ligada e o destino de férias, vale o substituto configurado: outro usuário ou o rodízio geral (sem
-     * setor), com o mesmo 409 {@code SEM_ATENDENTE_ONLINE} quando não há ninguém.
+     * Transferência explícita: o destino é validado no banco e nunca aceito como UUID arbitrário. Com o destino de
+     * férias (sempre respeitadas), vale o substituto configurado, se houver; sem substituto ou com o rodízio como
+     * destino, vai para o rodízio geral (sem setor), com o mesmo 409 {@code SEM_ATENDENTE_ONLINE} quando não há
+     * ninguém.
      */
     @PreAuthorize("hasRole('SERVICO')")
     @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER)
@@ -154,11 +155,9 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
                 .orElseThrow(() -> new AtendenteDestinoInvalidoException(atendenteId));
         Ferias.Decisao decisao = ferias.decisaoPara(atendenteId);
         return switch (decisao.tipo()) {
-            case SEM_FERIAS -> TransferenciaDireta.aoPedido(reatribuir(atendimentoId, atendenteId), false);
-            case DE_FERIAS_SEM_SUBSTITUTO ->
-                    TransferenciaDireta.aoPedido(reatribuir(atendimentoId, atendenteId), true);
+            case SEM_FERIAS -> TransferenciaDireta.aoPedido(reatribuir(atendimentoId, atendenteId));
             case PARA_SUBSTITUTO -> paraSubstituto(atendimentoId, atendenteId, decisao.substitutoId());
-            case PARA_RODIZIO -> paraRodizio(atendimentoId, atendenteId);
+            case DE_FERIAS_SEM_SUBSTITUTO, PARA_RODIZIO -> paraRodizio(atendimentoId, atendenteId);
         };
     }
 

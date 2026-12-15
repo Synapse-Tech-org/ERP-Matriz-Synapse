@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Clock, MessagesSquare, Star } from "lucide-react";
+import { Clock, ListChecks, MessagesSquare, Star } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ErroDeCarregamento } from "@/components/ui/erro-de-carregamento";
@@ -87,6 +87,7 @@ export function AbaConfiguracoesGerais({ textos, editavel, telefonia }: {
           )} />
         )}
       </SecaoConfiguracoes>
+      <FinalizacaoEmMassa porChave={porChave} editavel={editavel} textos={t} />
       {/* Atrás da flag `telefonia`: sem ela, a aba fica idêntica à de antes do E236. */}
       {telefonia && <SecaoLigacoesEGravacao editavel={editavel} onAbrirPerfis={telefonia.onAbrirPerfis} />}
       </div>
@@ -108,6 +109,29 @@ export function AbaConfiguracoesGerais({ textos, editavel, telefonia }: {
         )}
       </div>
     </div>
+  );
+}
+
+/** Limites técnicos da finalização em massa feita na tela de Atendimentos. */
+function FinalizacaoEmMassa({ porChave, editavel, textos }: { porChave: Map<string, ParametroAutomacao>; editavel: boolean; textos: Textos }) {
+  const t = textos.emMassa;
+  const linhas = [
+    { chave: CHAVES.emMassaLimite, titulo: t.limite, descricao: t.limiteDescricao, unidade: textos.unidades.atendimentos },
+    { chave: CHAVES.emMassaPeriodo, titulo: t.periodo, descricao: t.periodoDescricao, unidade: textos.unidades.dias },
+    { chave: CHAVES.emMassaLote, titulo: t.lote, descricao: t.loteDescricao, unidade: textos.unidades.atendimentos },
+  ].flatMap((linha) => {
+    const parametro = porChave.get(linha.chave);
+    return parametro ? [{ ...linha, parametro }] : [];
+  });
+  if (linhas.length === 0) return null;
+  return (
+    <SecaoConfiguracoes icone={ListChecks} titulo={textos.secoes.emMassa} descricao={t.descricao}>
+      {linhas.map(({ parametro, titulo, descricao, unidade }) => (
+        <LinhaConfiguracao key={parametro.chave} titulo={titulo} descricao={descricao} controle={(
+          <CampoComSalvar key={`${parametro.chave}:${parametro.valor}`} parametro={parametro} rotulo={titulo} rotuloOculto tipo="number" unidade={unidade} editavel={editavel} textos={textos} />
+        )} />
+      ))}
+    </SecaoConfiguracoes>
   );
 }
 

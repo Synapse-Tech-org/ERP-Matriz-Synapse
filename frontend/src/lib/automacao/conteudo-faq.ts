@@ -53,25 +53,3 @@ export function lerFaq(valor: string): Leitura<ItemFaq> {
 export function escreverFaq(itens: readonly ItemFaq[]): string {
   return JSON.stringify(itens);
 }
-
-export function adicionarPergunta(itens: readonly ItemFaq[], pergunta: string, resposta: string, ativo: boolean): ItemFaq[] {
-  return [...itens, { pergunta, resposta, ativo }];
-}
-
-export function alterarPergunta(itens: readonly ItemFaq[], posicao: number, mudanca: Partial<Pick<ItemFaq, "pergunta" | "resposta" | "ativo">>): ItemFaq[] {
-  return itens.map((item, indice) => (indice === posicao ? { ...item, ...mudanca } : item));
-}
-
-export function excluirPergunta(itens: readonly ItemFaq[], posicao: number): ItemFaq[] {
-  return itens.filter((_, indice) => indice !== posicao);
-}
-
-const semAcento = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-
-/** Busca em pergunta e resposta, sem diferenciar acento e caixa. Devolve a posição original de cada item. */
-export function buscarPerguntas(itens: readonly ItemFaq[], busca: string): { item: ItemFaq; posicao: number }[] {
-  const termo = semAcento(busca.trim());
-  return itens
-    .map((item, posicao) => ({ item, posicao }))
-    .filter(({ item }) => !termo || semAcento(`${item.pergunta}\n${item.resposta}`).includes(termo));
-}

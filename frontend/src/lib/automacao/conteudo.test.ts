@@ -3,42 +3,55 @@ import { describe, expect, it } from "vitest";
 import {
   escreverForaDoExpediente, lerForaDoExpediente, lerPeriodos,
 } from "./conteudo-expedientes";
-import { adicionarPergunta, alterarPergunta, buscarPerguntas, escreverFaq, excluirPergunta, lerFaq } from "./conteudo-faq";
+import { escreverFaq, lerFaq } from "./conteudo-faq";
 import {
   escreverMensagens, gravarMensagem, lerMensagens, outrasMensagens, preverMensagem, variaveisNaoFornecidas, eventoDaChave,
 } from "./conteudo-mensagens";
+import {
+  comLinhaAlterada, comLinhaNova, estaIncompleta, estaIntocada, filtrarLinhas, itensParaGravar, linhasDaBase, semLinha,
+} from "./planilha-faq";
 
 const FAQ = JSON.stringify([
   { pergunta: "Qual o horário?", resposta: "Das 8h às 18h.", ativo: true, categoria: "geral" },
   { pergunta: "Vocês entregam?", resposta: "Sim, em toda a região.", ativo: false },
 ]);
 
-function itensDaFaq() {
+function linhasDaFaq() {
   const leitura = lerFaq(FAQ);
   if (!leitura.valido) throw new Error("fixture inválida");
-  return leitura.itens;
+  return linhasDaBase(leitura.itens);
 }
 
 describe("ia.faq", () => {
   it("regrava o array inteiro preservando campos desconhecidos e ordem", () => {
-    const gravado = escreverFaq(alterarPergunta(itensDaFaq(), 0, { resposta: "Das 9h às 17h." }));
+    const linhas = linhasDaFaq();
+    const gravado = escreverFaq(itensParaGravar(comLinhaAlterada(linhas, linhas[0].id, { resposta: "Das 9h às 17h." })));
     expect(JSON.parse(gravado)).toEqual([
       { pergunta: "Qual o horário?", resposta: "Das 9h às 17h.", ativo: true, categoria: "geral" },
       { pergunta: "Vocês entregam?", resposta: "Sim, em toda a região.", ativo: false },
     ]);
   });
 
-  it("cria no fim, desativa e exclui sem tocar nos demais", () => {
-    const itens = adicionarPergunta(itensDaFaq(), "Aceita cartão?", "Aceitamos.", true);
-    expect(itens).toHaveLength(3);
-    expect(alterarPergunta(itens, 2, { ativo: false })[2].ativo).toBe(false);
-    expect(excluirPergunta(itens, 0).map((item) => item.pergunta)).toEqual(["Vocês entregam?", "Aceita cartão?"]);
+  it("linha nova intocada não é gravada; pela metade, bloqueia", () => {
+    const linhas = comLinhaNova(linhasDaFaq(), "nova-0");
+    expect(estaIntocada(linhas[2])).toBe(true);
+    expect(itensParaGravar(linhas)).toHaveLength(2);
+    const pelaMetade = comLinhaAlterada(linhas, "nova-0", { pergunta: "Aceita cartão?" });
+    expect(estaIncompleta(pelaMetade[2])).toBe(true);
+    expect(itensParaGravar(pelaMetade)).toHaveLength(3);
   });
 
-  it("busca sem diferenciar acento e caixa, mantendo a posição original", () => {
-    expect(buscarPerguntas(itensDaFaq(), "REGIAO").map((r) => r.posicao)).toEqual([1]);
-    expect(buscarPerguntas(itensDaFaq(), "  ")).toHaveLength(2);
-    expect(buscarPerguntas(itensDaFaq(), "nada disso")).toEqual([]);
+  it("excluir não muda a identidade das outras linhas", () => {
+    const linhas = linhasDaFaq();
+    expect(semLinha(linhas, linhas[0].id)).toEqual([linhas[1]]);
+  });
+
+  it("busca sem diferenciar acento e caixa, mantendo o número e a linha em edição", () => {
+    const linhas = linhasDaFaq();
+    expect(filtrarLinhas(linhas, "REGIAO").map((r) => r.numero)).toEqual([2]);
+    expect(filtrarLinhas(linhas, "REGIAO", linhas[0].id)).toHaveLength(2);
+    expect(filtrarLinhas(linhas, "  ")).toHaveLength(2);
+    expect(filtrarLinhas(linhas, "nada disso")).toEqual([]);
   });
 
   it.each([
@@ -70,6 +83,12 @@ describe("automacao.mensagens_sistema", () => {
   ])("%s é aceita, editável e só preenche o nome", (chave) => {
     expect(lerMensagens(JSON.stringify([{ chave, texto: "Olá, {nome}", ativo: true }])).valido).toBe(true);
     expect(eventoDaChave(chave)).toMatchObject({ variaveis: ["nome"], temTextoPadrao: true });
+  });
+
+  it("aceita a mensagem do atendente escolhido indisponível, com nome e atendente", () => {
+    const chave = "ATENDENTE_ESCOLHIDO_INDISPONIVEL";
+    expect(lerMensagens(JSON.stringify([{ chave, texto: "{atendente} saiu", ativo: true }])).valido).toBe(true);
+    expect(eventoDaChave(chave)).toMatchObject({ variaveis: ["nome", "atendente"], temTextoPadrao: true });
   });
 
   it("acrescenta no fim o evento que ainda não existe", () => {

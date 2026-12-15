@@ -221,7 +221,7 @@ export function HorarioDeAtendimento({ parametros }: { parametros: ParametroAuto
   const padrao = inicio && fim ? `${inicio}–${fim}` : textos.comum.semValor;
 
   return (
-    <Cartao titulo={t.titulo} descricao={t.descricao} acao={<LinkDeConfiguracoesGerais />}>
+    <Cartao assunto="horario" titulo={t.titulo} descricao={t.descricao} acao={<LinkDeConfiguracoesGerais />}>
       <dl className={estilos.semana} aria-label={t.semana}>
         {porDia.map(({ dia, valor }, indice) => {
           const lido = lerDia(valor ?? "");

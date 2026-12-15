@@ -8,7 +8,7 @@ import { prepararFrontendV2 } from "./frontend-v2";
 export const GESTOR_ID = "a0000000-0000-4000-8000-000000000001";
 const id = (n: number) => `e0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-const equipe: UsuarioEquipe[] = ([
+export const equipeFixture: UsuarioEquipe[] = ([
   ["Pessoa de teste", "GESTOR", "ONLINE", true],
   ["Alice Campos", "SUBGESTOR", "ONLINE", true],
   ["Bruno Lima", "ATENDENTE", "ONLINE", true],
@@ -49,7 +49,7 @@ export interface Gravacao {
 export async function prepararEquipeV2(page: Page, { visao = visaoDeSetores, atribuicaoFalha = false }: OpcoesEquipeV2 = {}) {
   await prepararFrontendV2(page, { features: ["gestao_layout_v2", "atendimentos_layout_v2", "setores"] });
   const gravacoes: Gravacao[] = [];
-  const usuarios = [...equipe];
+  const usuarios = [...equipeFixture];
   await page.route("**/api/auth/refresh", (rota) => rota.fulfill({
     json: {
       accessToken: ["fixture", Buffer.from(JSON.stringify({ sub: GESTOR_ID, papel: "GESTOR" })).toString("base64url"), "unsigned"].join("."),

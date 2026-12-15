@@ -2,6 +2,15 @@
   "paths" : {
     "/internal/v1/atendentes/disponiveis" : {
       "get" : {
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "incluirIndisponiveis",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -1745,6 +1754,9 @@
     },
     "AtendenteResposta" : {
       "properties" : {
+        "disponivel" : {
+          "type" : "boolean"
+        },
         "email" : {
           "type" : "string"
         },
@@ -2288,7 +2300,7 @@
     "Mensagem" : {
       "properties" : {
         "chave" : {
-          "enum" : [ "BOAS_VINDAS", "FORA_DO_EXPEDIENTE", "FERIADO", "TRANSFERENCIA_PARA_ATENDENTE", "SEM_ATENDENTES_DISPONIVEIS", "AVISO_DE_DEMORA", "APRESENTACAO_DO_ATENDENTE", "FINALIZACAO_DO_ATENDIMENTO", "ENCERRAMENTO_POR_INATIVIDADE", "PEDIDO_DE_AVALIACAO", "AGRADECIMENTO_PELA_AVALIACAO", "TRANSFERENCIA_INDISPONIVEL", "TRANSFERENCIA_AGUARDANDO_ATENDENTE", "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE" ],
+          "enum" : [ "BOAS_VINDAS", "FORA_DO_EXPEDIENTE", "FERIADO", "TRANSFERENCIA_PARA_ATENDENTE", "SEM_ATENDENTES_DISPONIVEIS", "AVISO_DE_DEMORA", "APRESENTACAO_DO_ATENDENTE", "FINALIZACAO_DO_ATENDIMENTO", "ENCERRAMENTO_POR_INATIVIDADE", "PEDIDO_DE_AVALIACAO", "AGRADECIMENTO_PELA_AVALIACAO", "TRANSFERENCIA_INDISPONIVEL", "TRANSFERENCIA_AGUARDANDO_ATENDENTE", "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE", "ATENDENTE_ESCOLHIDO_INDISPONIVEL" ],
           "type" : "string"
         },
         "texto" : {

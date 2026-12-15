@@ -20,3 +20,21 @@ export function instrucoesPerfil(parametros:readonly {chave:string;valor:string}
   }
   return linhas.join("\n");
 }
+
+type ParametroPerfil = {chave:string;valor:string};
+
+// Valores do CRM (E250): vazio ou invalido nunca derruba a conversa; vale o valor do banco da automacao.
+export function perfilDoCrm(parametros:readonly {chave?:unknown;valor?:unknown}[]):ParametroPerfil[] {
+  const ultimo = new Map<string,string>();
+  for (const {chave,valor} of parametros) {
+    if (typeof chave!=="string" || !Object.hasOwn(camposPerfil,chave) || typeof valor!=="string") continue;
+    const limpo = valor.trim();
+    if (limpo && validarPerfil(chave,limpo)) ultimo.set(chave,limpo);
+  }
+  return [...ultimo].map(([chave,valor])=>({chave,valor}));
+}
+
+export function mesclarPerfil<T extends {chave:string}>(base:readonly T[], crm:readonly ParametroPerfil[]):Array<T|ParametroPerfil> {
+  const sobrescritas = new Set(crm.map(p=>p.chave));
+  return [...base.filter(p=>!sobrescritas.has(p.chave)),...crm];
+}

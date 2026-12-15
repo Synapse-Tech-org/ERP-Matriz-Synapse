@@ -25,8 +25,6 @@ import com.synapse.crm.sharedkernel.persistencia.Pools;
 @Repository
 class FeriasRepositorioJdbc implements FeriasRepositorio {
 
-    private static final String SQL_CHAVE = "SELECT valor FROM configuracao_automacao WHERE chave = ?";
-
     private static final String SQL_EM_FERIAS =
             "SELECT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = ? AND "
                     + FiltrosDeFerias.PERIODO_ATIVO + ")";
@@ -50,14 +48,6 @@ class FeriasRepositorioJdbc implements FeriasRepositorio {
             @Qualifier(Pools.CHAT_DATA_SOURCE) DataSource chatDataSource) {
         this.geral = new JdbcTemplate(generalDataSource);
         this.chat = new JdbcTemplate(chatDataSource);
-    }
-
-    @Override
-    public boolean habilitada() {
-        return Boolean.TRUE.equals(geral.query(
-                SQL_CHAVE,
-                linhas -> linhas.next() && Boolean.parseBoolean(linhas.getString("valor")),
-                FiltrosDeFerias.CHAVE));
     }
 
     @Override

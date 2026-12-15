@@ -1,8 +1,9 @@
 import type { Atendente } from "./opcoes-transferencia.js";
+import type { AtendenteListavel } from "./atendente-indisponivel.js";
 
 export interface TransferirAtendimento {
   (atendenteId: string | null, equipe?: ReadonlyArray<Atendente>, porLista?:boolean, escolhido?:Atendente,
-    informacoes?:string): Promise<void>;
+    informacoes?:string, listaCompleta?:ReadonlyArray<AtendenteListavel>): Promise<void>;
 }
 
 export type SolicitarTransferencia = (atendenteId: string | null, informacoes?: string) => Promise<void>;

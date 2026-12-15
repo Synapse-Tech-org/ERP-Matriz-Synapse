@@ -11,7 +11,7 @@ vi.mock("@/lib/config/textos-provider", () => ({
     gestao: { v2: { buscaGlobal: "Buscar" } },
     automacao: {
       titulo: "Automação",
-      emBreve: { selo: "Em breve", personalidade: "Personalidade da IA", parametro: "Sem efeito." },
+      emBreve: { selo: "Em breve", parametro: "Sem efeito." },
       v2: TEXTOS_AUTOMACAO_V2_PADRAO,
     },
   }),
@@ -21,7 +21,7 @@ import { MolduraAutomacaoV2 } from "./moldura-automacao-v2";
 
 function montar(administrador: boolean, selecionar = vi.fn()) {
   render(
-    <MolduraAutomacaoV2 aba="geral" administrador={administrador} onSelecionar={selecionar} resumo={null}>
+    <MolduraAutomacaoV2 aba="geral" administrador={administrador} contagens={{ conhecimento: "15" }} onSelecionar={selecionar} resumo={null}>
       <p>Conteúdo</p>
     </MolduraAutomacaoV2>,
   );
@@ -33,12 +33,19 @@ describe("MolduraAutomacaoV2", () => {
     const menu = montar(true);
 
     const nomes = (grupo: string) => within(menu.getByRole("group", { name: grupo })).getAllByRole("button")
-      .map((botao) => botao.textContent?.replace("Em breve", "").replace(/[^\p{L} -]/gu, "").trim());
-    expect(nomes("Assistente de IA")).toEqual(["Comportamento", "Personalidade", "Base de conhecimento", "Distribuição"]);
-    expect(nomes("Mensagens automáticas")).toEqual(["Mensagens do sistema", "Follow-up", "Fidelização", "Finalização"]);
+      .map((botao) => botao.textContent?.replace(/[^\p{L} -]/gu, "").trim());
+    expect(nomes("Assistente de IA")).toEqual(["Personalidade", "Base de conhecimento", "Distribuição", "Funil e comandos"]);
+    expect(nomes("Mensagens automáticas")).toEqual(["Mensagens do sistema", "Regras de envio", "Follow-up", "Fidelização"]);
     for (const botao of menu.getAllByRole("button")) expect(botao).toBeEnabled();
-    expect(menu.getByRole("button", { name: /Personalidade/ })).toHaveTextContent("Em breve");
+    // O número é só visual: não entra no nome do botão.
+    expect(menu.getByRole("button", { name: "Base de conhecimento" })).toHaveTextContent("15");
     expect(menu.getAllByRole("button").at(-1)).toHaveTextContent("Avançado");
+  });
+
+  it("cada item tem um ícone diferente", () => {
+    const menu = montar(true);
+    const icones = menu.getAllByRole("button").map((botao) => botao.querySelector('[data-slot="icone-frontend-v2"]')?.textContent);
+    expect(new Set(icones).size).toBe(icones.length);
   });
 
   it("só mostra Avançado para administrador", () => {

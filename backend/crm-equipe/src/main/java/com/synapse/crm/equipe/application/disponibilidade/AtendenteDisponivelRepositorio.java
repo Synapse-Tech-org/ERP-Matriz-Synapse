@@ -27,6 +27,13 @@ public interface AtendenteDisponivelRepositorio {
     DiagnosticoDoRodizio diagnosticar(EscopoDoRodizio escopo);
 
     /**
+     * Quem seria elegivel ao rodizio se estivesse online: ativo, papel que recebe, ligado para a IA, fora de ferias e
+     * (com setores) fora de setor que nao recebe da triagem, mas offline/ausente ou com a presenca bloqueada pela
+     * gestao. Ordenados por nome (e id). Nunca inclui quem esta desligado para a IA, inativo ou de ferias.
+     */
+    List<AtendenteDisponivelParaIa> listarIndisponiveisParaIa(EscopoDoRodizio escopo);
+
+    /**
      * Um usuario especifico, se ele passa nos MESMOS filtros do rodizio (ativo, papel que recebe, disponivel para a
      * IA, ONLINE) e, com {@code comSetores} (capacidade "setores" ligada), se pertence a um setor ativo que recebe da
      * triagem — quem nao tem setor nao e elegivel aqui (E231 (a)). Busca por chave primaria; usada para honrar o

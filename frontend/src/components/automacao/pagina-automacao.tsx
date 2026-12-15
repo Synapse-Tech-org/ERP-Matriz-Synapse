@@ -27,7 +27,7 @@ import {
   useDatasFestivas, useMutacaoDataFestiva, useAlternarDataFestiva, useExcluirDataFestiva,
   useRegrasFidelizacao, useRegrasFollowUp, useTelemetriaAutomacao,
 } from "@/lib/automacao/use-automacao";
-import { CHAVE_LIMITE_DIARIO_DO_RESUMO } from "@/lib/automacao/mapa-de-chaves";
+import { CHAVE_LIMITE_DIARIO_DO_RESUMO, destinoDaChave } from "@/lib/automacao/mapa-de-chaves";
 import { pertenceAsConfiguracoesGerais } from "@/lib/gestao/configuracoes-gerais";
 import type {
   FidelizacaoPayload, FollowUpPayload, RegraFidelizacao,
@@ -45,10 +45,12 @@ import { AtendentesDisponiveis } from "./atendentes-disponiveis";
 import { CHAVES_CLASSIFICACAO_DO_FUNIL, ClassificacaoDoFunil } from "./classificacao-do-funil";
 import { LimiteDiarioDoResumo } from "./limite-diario-do-resumo";
 import { ErroCampo, LinhaParametro, PARAMETROS_SEM_EFEITO } from "./linha-parametro";
-import type { AbaAutomacaoV2 } from "./moldura-automacao-v2";
+import { ABA_PADRAO, type AbaAutomacaoV2 } from "./moldura-automacao-v2";
 import { ObservacoesDasConsultas } from "./observacoes-das-consultas";
 import { ConfirmacoesDasConsultas } from "./confirmacoes-das-consultas";
 import { AutomacaoV2 } from "./v2/automacao-v2";
+import type { AssuntoDaAutomacao } from "./v2/identidade";
+import { SeloDeAssunto } from "./v2/selo-de-assunto";
 
 type Aba = "geral" | "followUp" | "fidelizacao";
 type UnidadeTempo = "HORAS" | "DIAS";
@@ -77,7 +79,7 @@ export function PaginaAutomacao({ visualV2 = false, varianteClinica = false }: {
   function selecionarAba(novaAba: AbaAutomacaoV2) {
     setAba(novaAba);
     const parametros = new URLSearchParams(parametrosDaUrl.toString());
-    if (novaAba === "geral") parametros.delete("aba");
+    if (novaAba === (visualV2 ? ABA_PADRAO : "geral")) parametros.delete("aba");
     else parametros.set("aba", novaAba);
     const query = parametros.toString();
     router.replace(query ? `/automacao?${query}` : "/automacao", { scroll: false });
@@ -90,8 +92,8 @@ export function PaginaAutomacao({ visualV2 = false, varianteClinica = false }: {
         clinica={clinica}
         onSelecionar={selecionarAba}
         paineis={{
-          followUp: <PainelFollowUp textos={textos} />,
-          fidelizacao: <PainelFidelizacao textos={textos} />,
+          followUp: <PainelFollowUp textos={textos} visualV2 />,
+          fidelizacao: <PainelFidelizacao textos={textos} visualV2 />,
           observacoesConsultas: clinica ? <ObservacoesDasConsultas /> : null,
           confirmacoesConsultas: clinica ? <ConfirmacoesDasConsultas /> : null,
         }}
@@ -127,13 +129,13 @@ export function PaginaAutomacao({ visualV2 = false, varianteClinica = false }: {
 
 /** Abas que só existem no layout V2; no V1 o link cai em Geral. */
 const ABAS_SO_V2: readonly AbaAutomacaoV2[] = [
-  "personalidade", "conhecimento", "distribuicao", "sistema", "finalizacao", "avancado",
+  "personalidade", "conhecimento", "distribuicao", "sistema", "envio", "avancado",
   "observacoesConsultas", "confirmacoesConsultas",
 ];
 
 function normalizarAba(valor: string | null, visualV2: boolean): AbaAutomacaoV2 {
-  if (valor === "followUp" || valor === "fidelizacao") return valor;
-  return (visualV2 && ABAS_SO_V2.find((aba) => aba === valor)) || "geral";
+  if (valor === "followUp" || valor === "fidelizacao" || valor === "geral") return valor;
+  return visualV2 ? ABAS_SO_V2.find((aba) => aba === valor) ?? ABA_PADRAO : "geral";
 }
 
 /** Aba Geral do layout V1. */
@@ -150,7 +152,7 @@ function GeralAutomacao({ textos }: { textos: Textos }) {
   const preenchimento = parametros.data?.find((p) => p.chave === "ia.preenchimento_automatico");
   const limiteDiario = parametros.data?.find((p) => p.chave === CHAVE_LIMITE_DIARIO_DO_RESUMO);
   // As chaves de Gestão › Configurações gerais são editadas lá; aqui ficariam em dois lugares.
-  const parametrosAvancados = parametros.data?.filter((p) => !p.chave.startsWith("clinica.") && !pertenceAsConfiguracoesGerais(p.chave) && !CHAVES_CLASSIFICACAO_DO_FUNIL.includes(p.chave) && p.chave !== CHAVE_LIMITE_DIARIO_DO_RESUMO);
+  const parametrosAvancados = parametros.data?.filter((p) => !p.chave.startsWith("clinica.") && !destinoDaChave(p.chave).aposentada && !pertenceAsConfiguracoesGerais(p.chave) && !CHAVES_CLASSIFICACAO_DO_FUNIL.includes(p.chave) && p.chave !== CHAVE_LIMITE_DIARIO_DO_RESUMO);
 
   return (
     <div className="space-y-6">
@@ -209,7 +211,7 @@ function LinhaRecurso({ titulo, descricao, ativo, editavel, onChange }: { titulo
   );
 }
 
-function PainelFollowUp({ textos }: { textos: Textos }) {
+function PainelFollowUp({ textos, visualV2 = false }: { textos: Textos; visualV2?: boolean }) {
   const t = textos.automacao;
   const query = useRegrasFollowUp();
   const mutacao = useMutacaoRegraFollowUp();
@@ -230,7 +232,7 @@ function PainelFollowUp({ textos }: { textos: Textos }) {
     <>
       <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,45rem)_23.75rem]" data-slot="automacao-sequencia">
         <section className="min-w-0 space-y-4" data-slot="automacao-lista-regras">
-          <CabecalhoLista contagem={interpolar(dados.length === 1 ? t.regras.followUpContagemSingular : t.regras.followUpsContagem, { quantidade: String(dados.length) })} botao={t.regras.novoFollowUp} pendente={mutacao.isPending} onNovo={!podeEditarRegras ? undefined : () => mutacao.mutate(
+          <CabecalhoLista assunto={visualV2 ? "regrasFollowUp" : undefined} contagem={interpolar(dados.length === 1 ? t.regras.followUpContagemSingular : t.regras.followUpsContagem, { quantidade: String(dados.length) })} botao={t.regras.novoFollowUp} pendente={mutacao.isPending} onNovo={!podeEditarRegras ? undefined : () => mutacao.mutate(
             { dados: { tempoMinutos: 60, texto: t.regras.mensagemNovaFollowUp, ativo: false } },
             { onSuccess: (criada) => { setNovoId(criada.id); setAtivoId(criada.id); setPreview(previewFollowUp(criada, t)); } },
           )} />
@@ -250,7 +252,7 @@ function PainelFollowUp({ textos }: { textos: Textos }) {
   );
 }
 
-function PainelFidelizacao({ textos }: { textos: Textos }) {
+function PainelFidelizacao({ textos, visualV2 = false }: { textos: Textos; visualV2?: boolean }) {
   const t = textos.automacao;
   const papel = useAuthStore((estado) => estado.papel);
   const podeEditarConfiguracao = papel === "GESTOR" || papel === "ADMINISTRADOR";
@@ -275,6 +277,7 @@ function PainelFidelizacao({ textos }: { textos: Textos }) {
     <>
       <ConfiguracaoFidelizacao
         textos={textos}
+        visualV2={visualV2}
         permitido={podeEditarConfiguracao}
         dados={configuracao.data ?? []}
         carregando={configuracao.isLoading}
@@ -284,7 +287,7 @@ function PainelFidelizacao({ textos }: { textos: Textos }) {
       />
       <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,45rem)_23.75rem]">
         <section className="min-w-0 space-y-4" data-slot="automacao-lista-regras">
-          <CabecalhoLista contagem={interpolar(dados.length === 1 ? t.regras.mensagemContagemSingular : t.regras.mensagensContagem, { quantidade: String(dados.length) })} botao={t.regras.novaMensagem} pendente={mutacao.isPending} onNovo={!podeEditarRegras ? undefined : () => mutacao.mutate(
+          <CabecalhoLista assunto={visualV2 ? "regrasFidelizacao" : undefined} contagem={interpolar(dados.length === 1 ? t.regras.mensagemContagemSingular : t.regras.mensagensContagem, { quantidade: String(dados.length) })} botao={t.regras.novaMensagem} pendente={mutacao.isPending} onNovo={!podeEditarRegras ? undefined : () => mutacao.mutate(
             { dados: { diasSemContato: 30, mensagem: t.regras.mensagemNovaFidelizacao, ativo: false } },
             { onSuccess: (criada) => { setNovoId(criada.id); setAtivoId(criada.id); setPreview(previewFidelizacao(criada, t)); } },
           )} />
@@ -308,6 +311,7 @@ type MutacaoConfiguracao = ReturnType<typeof useAtualizarConfiguracaoFidelizacao
 
 function ConfiguracaoFidelizacao({
   textos,
+  visualV2,
   permitido,
   dados,
   carregando,
@@ -316,6 +320,7 @@ function ConfiguracaoFidelizacao({
   onTentarNovamente,
 }: {
   textos: Textos;
+  visualV2: boolean;
   permitido: boolean;
   dados: ConfiguracaoFidelizacaoParametro[];
   carregando: boolean;
@@ -344,9 +349,9 @@ function ConfiguracaoFidelizacao({
     <section className="mb-7 space-y-5" aria-labelledby="configuracao-fidelizacao">
       <h2 className="text-xs font-bold tracking-widest text-muted-foreground" id="configuracao-fidelizacao">{t.titulo}</h2>
       {aniversario && aniversarioMensagem && (
-        <article className="rounded-xl border bg-card p-6">
+        <article className="rounded-xl border bg-card p-6" data-slot="automacao-cartao">
           <div className="flex items-center gap-2.5">
-            <Cake className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />
+            {visualV2 ? <SeloDeAssunto assunto="aniversario" /> : <Cake className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />}
             <h2 className="text-base font-bold">{t.aniversario.titulo}</h2>
             <div className="ml-auto"><Switch checked={aniversario.valor === "true"} aria-label={t.aniversario.alternar} onCheckedChange={(valor) => mutacao.mutate({ chave: aniversario.chave, valor: String(valor) })} /></div>
           </div>
@@ -355,9 +360,9 @@ function ConfiguracaoFidelizacao({
           <FeedbackConfiguracao t={t} mutacao={mutacao} />
         </article>
       )}
-      <article className="rounded-xl border bg-card p-6">
+      <article className="rounded-xl border bg-card p-6" data-slot="automacao-cartao">
         <div className="flex items-center gap-2.5">
-          <Gift className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />
+          {visualV2 ? <SeloDeAssunto assunto="festivas" /> : <Gift className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />}
           <h2 className="text-base font-bold">{t.festivas.titulo}</h2>
         </div>
         <div className="mt-4 space-y-2">
@@ -455,8 +460,8 @@ function FeedbackConfiguracao({ t, mutacao }: { t: Textos["automacao"]["fideliza
   return null;
 }
 
-function CabecalhoLista({ contagem, botao, pendente, onNovo }: { contagem: string; botao: string; pendente: boolean; onNovo?: () => void }) {
-  return <div className="flex items-center justify-between gap-4"><span className="text-sm font-bold text-muted-foreground">{contagem}</span>{onNovo && <Button variant="outline" size="sm" disabled={pendente} onClick={onNovo}><Plus className="size-(--tamanho-icone-interface)" />{botao}</Button>}</div>;
+function CabecalhoLista({ assunto, contagem, botao, pendente, onNovo }: { assunto?: AssuntoDaAutomacao; contagem: string; botao: string; pendente: boolean; onNovo?: () => void }) {
+  return <div className="flex items-center justify-between gap-4"><span className="flex items-center gap-3 text-sm font-bold text-muted-foreground">{assunto && <SeloDeAssunto assunto={assunto} />}{contagem}</span>{onNovo && <Button variant="outline" size="sm" disabled={pendente} onClick={onNovo}><Plus className="size-(--tamanho-icone-interface)" />{botao}</Button>}</div>;
 }
 
 function CardFollowUp({ regra, ativo, autoFocus, t, onAtivar, onSalvar, onAlternar, onExcluir }: {

@@ -8,7 +8,8 @@ import type { ParametroAutomacao } from "@/lib/automacao/types";
 import { useAtualizarParametroAutomacao } from "@/lib/automacao/use-automacao";
 import { useTextos } from "@/lib/config/textos-provider";
 
-import { erroDoValor, limitesDe, useTextoDaChave } from "./v2/cartao-de-ajustes";
+import { useTextoDaChave } from "./v2/cartao-de-ajustes";
+import { erroDoValor, limitesDe } from "./v2/valor-do-parametro";
 
 /**
  * Limite diário em Recursos de IA (layout V1). No V2 a chave aparece pelo mapa de chaves, com os mesmos

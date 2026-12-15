@@ -1,8 +1,10 @@
 package com.synapse.crm.equipe.application.disponibilidade;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -10,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.synapse.crm.equipe.application.setor.HabilitacaoDeSetores;
 import com.synapse.crm.equipe.application.setor.SetorRepositorio;
+import com.synapse.crm.equipe.domain.disponibilidade.AtendenteDaLista;
 import com.synapse.crm.equipe.domain.disponibilidade.AtendenteDisponivelParaIa;
 import com.synapse.crm.equipe.domain.disponibilidade.DiagnosticoDoRodizio;
 import com.synapse.crm.equipe.domain.setor.Setor;
@@ -43,6 +46,26 @@ public class ListarAtendentesDisponiveisUseCase {
     @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER, readOnly = true)
     public List<AtendenteDisponivelParaIa> executar() {
         return disponibilidade.listarDisponiveisParaIa(escopo(null));
+    }
+
+    /**
+     * A lista mostrada ao cliente: os disponiveis na ordem do rodizio e, com {@code incluirIndisponiveis}, depois
+     * os indisponiveis (por nome). Sem o parametro e exatamente {@link #executar()}, todos com
+     * {@code disponivel = true}.
+     */
+    @PreAuthorize("hasRole('SERVICO')")
+    @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER, readOnly = true)
+    public List<AtendenteDaLista> listarParaEscolha(boolean incluirIndisponiveis) {
+        EscopoDoRodizio escopo = escopo(null);
+        List<AtendenteDaLista> lista = disponibilidade.listarDisponiveisParaIa(escopo).stream()
+                .map(AtendenteDaLista::disponivel)
+                .collect(Collectors.toCollection(ArrayList::new));
+        if (incluirIndisponiveis) {
+            disponibilidade.listarIndisponiveisParaIa(escopo).stream()
+                    .map(AtendenteDaLista::indisponivel)
+                    .forEach(lista::add);
+        }
+        return List.copyOf(lista);
     }
 
     /** Rodizio restrito a um setor. {@code setorId} invalido vira {@link SetorDeDistribuicaoInvalidoException}. */

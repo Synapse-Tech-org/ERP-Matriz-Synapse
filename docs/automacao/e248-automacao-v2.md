@@ -1,5 +1,7 @@
 # E248 — Automação V2: relatório
 
+> Abas, cartões e férias mudaram na E250. Vale [e250-automacao-mockup.md](e250-automacao-mockup.md) onde os dois divergirem.
+
 Base: `codex/frontend-automacao-hml` (`6f35fe3`). Só o layout V2 muda; o V1 fica como estava. `automacao/`, rotas, chaves de configuração e banco não mudam. Em `automacao.mensagens_sistema`, o backend passou a aceitar três mensagens a mais (ver o catálogo).
 
 ## Nova organização

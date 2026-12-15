@@ -2,7 +2,7 @@ import type { ObservacaoHttp, TransporteJson } from '../../followup/http.js';
 import { objeto, texto } from '../json.js';
 import { lerSaidaResponses } from './responses.js';
 import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
-import { instrucoesPerfil } from './perfil.js';
+import { instrucoesPerfil, mesclarPerfil } from './perfil.js';
 import { destinoDaFerramenta, ferramentaTransferencia, ferramentaTransferenciaSetor, setorDaFerramenta,
   ferramentaPedirEscolhaSetor, validarEscolhaSetor,
   type SolicitarTransferencia } from './transferencia.js';
@@ -28,6 +28,8 @@ export interface DadosAtendimento {
   saudacao_inicial?:string;
   estado_atendimento?: EstadoOperacionalPrompt;
   roteamentoSetor?: RoteamentoSetor;
+  // Perfil vindo do CRM (ia.perfil.*): sobrescreve o do banco da automacao e nao entra no template.
+  perfilCrm?: readonly {chave:string;valor:string}[];
 }
 
 type Fala = { role:'user'|'assistant'; content:string };
@@ -48,10 +50,11 @@ export class ModeloDeAtendimento {
     mensagem:string, historico:unknown[], contexto:DadosAtendimento,
     transferir?: SolicitarTransferencia, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno) {
     // Uma leitura por mensagem: as duas chamadas usam a mesma configuracao.
-    const parametros = await repositorio.listarPrompts();
+    const { perfilCrm = [], ...dadosContexto } = contexto;
+    const parametros = mesclarPerfil(await repositorio.listarPrompts(),perfilCrm);
     const prompts = lerPrompts(parametros);
     prompts.global = [prompts.global, instrucoesPerfil(parametros)].filter(Boolean).join('\n');
-    return this.responder({...modelos,...prompts,regras:lerRegrasPrompt(parametros)}, mensagem, historico, contexto, transferir, registrar, diagnostico,
+    return this.responder({...modelos,...prompts,regras:lerRegrasPrompt(parametros)}, mensagem, historico, dadosContexto, transferir, registrar, diagnostico,
       this.cardChatbot && resumoTransferenciaHabilitado(parametros));
   }
 

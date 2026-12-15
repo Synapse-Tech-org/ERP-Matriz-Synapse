@@ -167,6 +167,25 @@ class AtendenteDisponivelRepositorioJdbc implements AtendenteDisponivelRepositor
                %s
             """.formatted(FILTRO_SEM_BLOQUEIO_DE_PRESENCA);
 
+    /**
+     * Os elegiveis que so nao estao no rodizio agora por presenca: nao online ou com a presenca bloqueada pela gestao.
+     * Mesmos filtros de {@link #SQL_MENOR_CARGA} (ativo, nao teste, papel, ligado para a IA), mais fora das ferias; o
+     * filtro de setor entra antes do ORDER BY, como nas outras consultas. Ordem por nome para a lista ser estavel.
+     */
+    private static final String SQL_INDISPONIVEIS_PARA_IA =
+            """
+            SELECT u.id, u.nome, u.email
+              FROM disponibilidade_atendente_ia d
+              JOIN usuario u ON u.id = d.atendente_id
+             WHERE d.disponivel_para_ia = TRUE AND u.ativo = TRUE AND NOT u.usuario_teste
+               AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+               AND (u.status_presenca <> 'ONLINE'
+                    OR COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA')
+                                AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE))
+               %s
+             ORDER BY u.nome, u.id
+            """.formatted(FiltrosDeFerias.FORA_DAS_FERIAS);
+
     private final JdbcTemplate jdbc;
     private final JdbcTemplate configuracaoJdbc;
 
@@ -182,17 +201,11 @@ class AtendenteDisponivelRepositorioJdbc implements AtendenteDisponivelRepositor
         String base = distribuicaoSequencialAtiva() ? SQL_SEQUENCIAL : SQL_MENOR_CARGA;
         RowMapper<AtendenteDisponivelParaIa> mapeador = (linha, indice) -> new AtendenteDisponivelParaIa(
                 UUID.fromString(linha.getString("id")), linha.getString("nome"), linha.getString("email"));
-        if (feriasAtivas()) {
-            String sql = comFerias(base, escopo);
-            if (escopo.excluirSetoresQueNaoRecebem()) {
-                sql = antesDoOrderBy(sql, FILTRO_SETOR_QUE_NAO_RECEBE.strip());
-            }
-            return jdbc.query(sql, mapeador, doSetor(sql, escopo));
+        String sql = comFerias(base, escopo);
+        if (escopo.excluirSetoresQueNaoRecebem()) {
+            sql = antesDoOrderBy(sql, FILTRO_SETOR_QUE_NAO_RECEBE.strip());
         }
-        // Antes do ORDER BY final: o filtro e mais uma condicao do WHERE, sem tocar nos CTEs nem na ordem.
-        String sql = comEscopo(base, base.lastIndexOf("ORDER BY"), escopo);
-        // Escopo GLOBAL: a mesma chamada sem argumentos de sempre (nao troca o tipo de statement).
-        return escopo.setorId() == null ? jdbc.query(sql, mapeador) : jdbc.query(sql, mapeador, escopo.setorId());
+        return jdbc.query(sql, mapeador, doSetor(sql, escopo));
     }
 
     @Override
@@ -201,8 +214,7 @@ class AtendenteDisponivelRepositorioJdbc implements AtendenteDisponivelRepositor
                 ? DiagnosticoDoRodizio.ESTRATEGIA_SEQUENCIAL
                 : DiagnosticoDoRodizio.ESTRATEGIA_MENOR_CARGA;
         // O funil ja exclui contas de teste; o setor complementa esse mesmo WHERE.
-        boolean comFerias = feriasAtivas();
-        String sql = comFerias ? funilComFerias(escopo) : SQL_FUNIL + condicoes(escopo);
+        String sql = funilComFerias(escopo);
         RowMapper<DiagnosticoDoRodizio> mapeador = (linha, indice) -> new DiagnosticoDoRodizio(
                 estrategia,
                 linha.getLong("ativos"),
@@ -213,17 +225,26 @@ class AtendenteDisponivelRepositorioJdbc implements AtendenteDisponivelRepositor
         if (escopo.setorId() == null) {
             return jdbc.queryForObject(sql, mapeador);
         }
-        Object[] setor = comFerias ? doSetor(sql, escopo) : new Object[] {escopo.setorId()};
-        return jdbc.queryForObject(sql, mapeador, setor);
+        return jdbc.queryForObject(sql, mapeador, doSetor(sql, escopo));
+    }
+
+    @Override
+    public List<AtendenteDisponivelParaIa> listarIndisponiveisParaIa(EscopoDoRodizio escopo) {
+        String sql = SQL_INDISPONIVEIS_PARA_IA;
+        if (escopo.excluirSetoresQueNaoRecebem()) {
+            sql = antesDoOrderBy(sql, FILTRO_SETOR_QUE_NAO_RECEBE.strip());
+        }
+        return jdbc.query(
+                sql,
+                (linha, indice) -> new AtendenteDisponivelParaIa(
+                        UUID.fromString(linha.getString("id")), linha.getString("nome"), linha.getString("email")));
     }
 
     @Override
     public Optional<AtendenteDisponivelParaIa> disponivelPorId(UUID usuarioId, boolean comSetores) {
         // Os dois filtros: pertencer a um setor que recebe E nao estar em nenhum que nao recebe (se um dia o
         // UNIQUE(usuario_id) for removido, quem tem Diretoria junto com Vendas continua fora do vinculo direto).
-        String base = feriasAtivas()
-                ? comFerias(SQL_DISPONIVEL_POR_ID, new EscopoDoRodizio(null, comSetores))
-                : SQL_DISPONIVEL_POR_ID;
+        String base = comFerias(SQL_DISPONIVEL_POR_ID, new EscopoDoRodizio(null, comSetores));
         String sql = comSetores ? base + FILTRO_EM_SETOR_QUE_RECEBE + FILTRO_SETOR_QUE_NAO_RECEBE : base;
         return jdbc.query(
                         sql,
@@ -284,32 +305,6 @@ class AtendenteDisponivelRepositorioJdbc implements AtendenteDisponivelRepositor
     private static Object[] doSetor(String sql, EscopoDoRodizio escopo) {
         int quantos = (int) sql.chars().filter(caractere -> caractere == '?').count();
         return Collections.nCopies(quantos, escopo.setorId()).toArray();
-    }
-
-    private boolean feriasAtivas() {
-        return configuracaoJdbc.query(
-                SQL_ESTRATEGIA,
-                resultados -> resultados.next() && Boolean.parseBoolean(resultados.getString("valor")),
-                FiltrosDeFerias.CHAVE);
-    }
-
-    private static String comEscopo(String sql, int posicaoDoOrderBy, EscopoDoRodizio escopo) {
-        if (escopo.eGlobal()) {
-            return sql;
-        }
-        return sql.substring(0, posicaoDoOrderBy) + condicoes(escopo).strip() + "\n"
-                + sql.substring(posicaoDoOrderBy);
-    }
-
-    private static String condicoes(EscopoDoRodizio escopo) {
-        StringBuilder condicoes = new StringBuilder();
-        if (escopo.setorId() != null) {
-            condicoes.append(FILTRO_DO_SETOR);
-        }
-        if (escopo.excluirSetoresQueNaoRecebem()) {
-            condicoes.append(FILTRO_SETOR_QUE_NAO_RECEBE);
-        }
-        return condicoes.toString();
     }
 
     /**

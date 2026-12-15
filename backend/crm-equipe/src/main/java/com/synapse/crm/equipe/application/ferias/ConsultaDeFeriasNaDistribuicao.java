@@ -22,7 +22,7 @@ public class ConsultaDeFeriasNaDistribuicao {
     @PreAuthorize("hasRole('SERVICO')")
     @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER, readOnly = true)
     public Ferias.Decisao decisaoPara(UUID usuarioId) {
-        if (!ferias.habilitada() || !ferias.emFeriasNaDistribuicao(usuarioId)) {
+        if (!ferias.emFeriasNaDistribuicao(usuarioId)) {
             return Ferias.Decisao.SEM_FERIAS;
         }
         return ferias.substitutoNaDistribuicao(usuarioId)

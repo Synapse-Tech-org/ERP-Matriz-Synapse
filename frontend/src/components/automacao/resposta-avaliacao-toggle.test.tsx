@@ -13,10 +13,12 @@ const parametros = vi.hoisted(() => ({ data: [] as unknown[] }));
 vi.mock("@/lib/config/textos-provider", () => ({ useTextos: () => TextosSchema.parse(JSON.parse(readFileSync(resolve(process.cwd(), "../backend/crm-app/src/main/resources/textos.json"), "utf8"))) }));
 vi.mock("@/lib/auth/auth-store", () => ({ useAuthStore: (seletor: (s: unknown) => unknown) => seletor({ papel: "GESTOR" }) }));
 vi.mock("@/components/shell/cabecalho-lista-v2", () => ({ CabecalhoListaV2: () => null }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams("aba=sistema") }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams("aba=envio") }));
+vi.mock("@/lib/equipe/use-equipe", () => ({ useEquipe: () => ({ data: undefined }) }));
 vi.mock("@/lib/automacao/use-automacao", () => ({
   useConfiguracaoAutomacao: () => ({ data: parametros.data, isLoading: false, isError: false, refetch: vi.fn() }),
   useAtualizarParametroAutomacao: () => ({ mutate: atualizarParametro, isPending: false, isError: false }),
+  useRegrasFollowUp: () => ({ data: undefined }),
   useTelemetriaAutomacao: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
 }));
 
@@ -31,7 +33,7 @@ beforeEach(() => {
 });
 
 describe("toggle Resposta de avaliação no atendimento encerrado", () => {
-  it("fica em Mensagens do sistema, no cartão de avaliação, desligado", () => {
+  it("fica em Regras de envio, no cartão de avaliação, desligado", () => {
     render(<PaginaAutomacao visualV2 />);
 
     expect(screen.getByRole("heading", { name: textos.automacao.v2.grupos.avaliacao.titulo })).toBeInTheDocument();

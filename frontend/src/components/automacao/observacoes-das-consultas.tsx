@@ -11,6 +11,8 @@ import { useAtualizarParametroAutomacao, useConfiguracaoAutomacao } from "@/lib/
 import { useTextos } from "@/lib/config/textos-provider";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 
+import { SeloDeAssunto } from "./v2/selo-de-assunto";
+
 const chave = "clinica.observacoes_consultas";
 const esquema = z.array(z.object({ id: z.uuid(), tipo: z.string(), observacao: z.string() }));
 type Linha = z.infer<typeof esquema>[number];
@@ -58,6 +60,7 @@ function Editor({ inicial }: { inicial: Linha[] }) {
         ...linha, tipo: linha.tipo.trim(), observacao: linha.observacao.trim(),
       }))) });
     }}>
+      <div className="flex items-center gap-3 text-[15.5px] font-semibold"><SeloDeAssunto assunto="observacoesClinicas" /><h2>{t.titulo}</h2></div>
       {linhas.length === 0 && <p className="rounded-xl bg-muted/30 p-5 text-sm text-muted-foreground">{t.vazio}</p>}
       {linhas.map((linha) => (
         <div key={linha.id} className="grid gap-3 border-b pb-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">

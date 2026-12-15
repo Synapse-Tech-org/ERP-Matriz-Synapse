@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -54,6 +55,11 @@ function parametros() {
   ];
 }
 
+const abrirV2 = () => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <PaginaAutomacao visualV2 />
+  </QueryClientProvider>,
+);
 const campo = () => screen.getByRole("spinbutton", { name: ROTULO });
 const vemDepois = (antes: Element, depois: Element) =>
   Boolean(antes.compareDocumentPosition(depois) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -65,9 +71,9 @@ beforeEach(() => {
   Object.assign(estado, { aba: "geral", papel: "GESTOR", comLimite: true, valor: "0" });
 });
 
-describe.each([["V1", false], ["V2", true]])("limite diário do resumo no layout %s", (_, visualV2) => {
+describe("limite diário do resumo no layout V1", () => {
   it("aparece logo abaixo dos interruptores, com ajuda, unidade e faixa", () => {
-    render(<PaginaAutomacao visualV2={visualV2} />);
+    render(<PaginaAutomacao />);
     const limite = campo();
     expect(limite).toHaveValue(0);
     expect(limite).toHaveAttribute("min", "0");
@@ -80,7 +86,7 @@ describe.each([["V1", false], ["V2", true]])("limite diário do resumo no layout
   });
 
   it("salva pela mesma rota dos outros parâmetros", async () => {
-    render(<PaginaAutomacao visualV2={visualV2} />);
+    render(<PaginaAutomacao />);
     expect(salvar()).toBeDisabled();
     fireEvent.change(campo(), { target: { value: "300" } });
     fireEvent.click(salvar());
@@ -89,9 +95,9 @@ describe.each([["V1", false], ["V2", true]])("limite diário do resumo no layout
   });
 
   it("acompanha o valor que voltou do servidor", () => {
-    const { rerender } = render(<PaginaAutomacao visualV2={visualV2} />);
+    const { rerender } = render(<PaginaAutomacao />);
     estado.valor = "450";
-    rerender(<PaginaAutomacao visualV2={visualV2} />);
+    rerender(<PaginaAutomacao />);
     expect(campo()).toHaveValue(450);
     expect(salvar()).toBeDisabled();
   });
@@ -102,7 +108,7 @@ describe.each([["V1", false], ["V2", true]])("limite diário do resumo no layout
     ["1.5", t.v2.comum.erroNumero],
     ["", t.v2.comum.valorObrigatorio],
   ])("recusa %j sem enviar", (invalido, mensagem) => {
-    render(<PaginaAutomacao visualV2={visualV2} />);
+    render(<PaginaAutomacao />);
     fireEvent.change(campo(), { target: { value: invalido } });
     expect(campo()).toHaveAttribute("aria-invalid", "true");
     expect(campo()).toHaveAccessibleDescription(expect.stringContaining(mensagem));
@@ -113,14 +119,58 @@ describe.each([["V1", false], ["V2", true]])("limite diário do resumo no layout
 
   it("sem permissão de edição, fica somente leitura", () => {
     definirCapacidadesDeTeste({ negadas: ["automacao.editar_parametros"] });
-    render(<PaginaAutomacao visualV2={visualV2} />);
+    render(<PaginaAutomacao />);
     expect(campo()).toBeDisabled();
     expect(screen.queryByRole("button", { name: t.salvar })).not.toBeInTheDocument();
   });
 
   it("não inventa o campo quando a instância ainda não tem a chave", () => {
     estado.comLimite = false;
-    render(<PaginaAutomacao visualV2={visualV2} />);
+    render(<PaginaAutomacao />);
+    expect(screen.queryByRole("spinbutton", { name: ROTULO })).not.toBeInTheDocument();
+  });
+});
+
+describe("limite diário do resumo no layout V2", () => {
+  const titulo = t.v2.parametros.titulo;
+  const abrir = () => {
+    Object.assign(estado, { aba: "personalidade" });
+    abrirV2();
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(titulo) }));
+  };
+
+  it("fica em Parâmetros avançados, com ajuda, unidade e faixa", () => {
+    abrir();
+    expect(campo()).toHaveValue(0);
+    expect(campo()).toHaveAttribute("max", "100000");
+    expect(campo()).toHaveAccessibleDescription(expect.stringContaining(`${AJUDA} 0 = sem limite.`));
+    expect(screen.getByText("0 a 100000 · por dia")).toBeInTheDocument();
+  });
+
+  it("salva pela barra da aba", async () => {
+    abrir();
+    fireEvent.change(campo(), { target: { value: "300" } });
+    fireEvent.click(screen.getByRole("button", { name: t.v2.comum.salvar }));
+    await waitFor(() => expect(gravar).toHaveBeenCalledWith({ chave: CHAVE, valor: "300" }));
+  });
+
+  it.each(["-1", "100001", "1.5", ""])("recusa %j sem enviar", (invalido) => {
+    abrir();
+    fireEvent.change(campo(), { target: { value: invalido } });
+    expect(campo()).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: t.v2.comum.salvar })).toBeDisabled();
+    expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it("sem permissão de edição, fica somente leitura", () => {
+    definirCapacidadesDeTeste({ negadas: ["automacao.editar_parametros"] });
+    abrir();
+    expect(campo()).toBeDisabled();
+  });
+
+  it("não inventa o campo quando a instância ainda não tem a chave", () => {
+    estado.comLimite = false;
+    abrir();
     expect(screen.queryByRole("spinbutton", { name: ROTULO })).not.toBeInTheDocument();
   });
 });
@@ -135,7 +185,7 @@ describe("limite diário fora dos parâmetros avançados", () => {
 
   it("não aparece na aba Avançado do layout V2", () => {
     Object.assign(estado, { aba: "avancado", papel: "ADMINISTRADOR" });
-    render(<PaginaAutomacao visualV2 />);
+    abrirV2();
     expect(screen.getByRole("heading", { level: 1, name: "Avançado" })).toBeInTheDocument();
     expect(screen.queryByText(CHAVE)).not.toBeInTheDocument();
   });

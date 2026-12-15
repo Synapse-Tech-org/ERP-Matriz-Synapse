@@ -1,9 +1,7 @@
 package com.synapse.crm.equipe.infrastructure.persistencia;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -21,7 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 import javax.sql.DataSource;
 
@@ -31,29 +28,33 @@ import org.junit.jupiter.api.Test;
 import com.synapse.crm.equipe.application.disponibilidade.EscopoDoRodizio;
 
 /**
- * O SQL que o rodizio executa, capturado no JDBC. O arquivo {@code rodizio-sql-base.txt} foi gerado a partir do
- * repositorio ANTES das ferias (E242, base {@code db98f14}): com a chave desligada as consultas tem de continuar
- * identicas, byte a byte. {@code rodizio-sql-ferias.txt} e o SQL com a chave ligada (estrategia balanceada), para a
- * mudanca nele aparecer no diff. Regerar so de proposito, com {@code -Dsynapse.rodizio.gravar-sql=true}.
+ * O SQL que o rodizio executa, capturado no JDBC. As ferias valem sempre (a chave {@code ia.distribuicao.ferias_substituicao}
+ * nao e mais lida): {@code rodizio-sql-ferias.txt} e o SQL do rodizio e {@code rodizio-sql-indisponiveis.txt} o da lista
+ * com indisponiveis (E250). Regerar so de proposito, com {@code -Dsynapse.rodizio.gravar-sql=true}.
  */
 class AtendenteDisponivelRepositorioSqlTest {
 
-    private static final String ARQUIVO = "rodizio-sql-base.txt";
+    private static final String ARQUIVO_INDISPONIVEIS = "rodizio-sql-indisponiveis.txt";
     private static final String ARQUIVO_FERIAS = "rodizio-sql-ferias.txt";
 
     @Test
-    @DisplayName("chave de ferias desligada: as consultas do rodizio sao identicas as de antes")
-    void chaveDesligadaExecutaOMesmoSqlDaBase() throws Exception {
-        conferir(ARQUIVO, capturar(false));
-    }
-
-    @Test
-    @DisplayName("chave de ferias ligada: as consultas filtram ferias e incluem o substituto")
-    void chaveLigadaExecutaOSqlComFerias() throws Exception {
-        String atual = capturar(true);
+    @DisplayName("as consultas do rodizio sempre filtram ferias e incluem o substituto")
+    void rodizioExecutaOSqlComFerias() throws Exception {
+        String atual = capturar();
 
         assertThat(atual).contains("ferias_usuario", "substituto_em_ferias");
         conferir(ARQUIVO_FERIAS, atual);
+    }
+
+    @Test
+    @DisplayName("a lista com indisponiveis le so quem esta ligado para a IA e fora das ferias, sem parametros soltos")
+    void listaDeIndisponiveisExecutaOSqlEsperado() throws Exception {
+        String atual = capturarIndisponiveis();
+
+        assertThat(atual).contains("d.disponivel_para_ia = TRUE", "ferias_usuario", "ORDER BY u.nome, u.id");
+        assertThat(atual).contains("u.status_presenca <> 'ONLINE'", "presenca_gestao_ate");
+        assertThat(atual).doesNotContain("= ?");
+        conferir(ARQUIVO_INDISPONIVEIS, atual);
     }
 
     private static void conferir(String arquivo, String atual) throws IOException {
@@ -71,9 +72,9 @@ class AtendenteDisponivelRepositorioSqlTest {
     }
 
     /** Todas as variantes publicas do rodizio; a leitura de configuracao fica de fora do que se compara. */
-    private static String capturar(boolean ferias) throws SQLException {
+    private static String capturar() throws SQLException {
         List<String> executado = new ArrayList<>();
-        DataSource dataSource = dataSourceQueGrava(executado, ferias);
+        DataSource dataSource = dataSourceQueGrava(executado);
         var repositorio = new AtendenteDisponivelRepositorioJdbc(dataSource, dataSource);
         UUID setor = new UUID(0, 1);
         var escopos = List.of(
@@ -91,6 +92,20 @@ class AtendenteDisponivelRepositorioSqlTest {
         return saida.toString();
     }
 
+    /** A lista de indisponiveis, nos tres escopos do rodizio. */
+    private static String capturarIndisponiveis() throws SQLException {
+        List<String> executado = new ArrayList<>();
+        DataSource dataSource = dataSourceQueGrava(executado);
+        var repositorio = new AtendenteDisponivelRepositorioJdbc(dataSource, dataSource);
+        var escopos = List.of(EscopoDoRodizio.GLOBAL, new EscopoDoRodizio(null, true));
+
+        StringBuilder saida = new StringBuilder();
+        for (EscopoDoRodizio escopo : escopos) {
+            registrar(saida, "listarIndisponiveis " + escopo, executado, () -> repositorio.listarIndisponiveisParaIa(escopo));
+        }
+        return saida.toString();
+    }
+
     private static void registrar(StringBuilder saida, String titulo, List<String> executado, Runnable chamada) {
         executado.clear();
         chamada.run();
@@ -100,7 +115,7 @@ class AtendenteDisponivelRepositorioSqlTest {
                 .forEach(sql -> saida.append(sql.replace("\r\n", "\n")).append("\n---\n"));
     }
 
-    private static DataSource dataSourceQueGrava(List<String> executado, boolean ferias)
+    private static DataSource dataSourceQueGrava(List<String> executado)
             throws SQLException {
         DataSource dataSource = mock(DataSource.class);
         Connection conexao = mock(Connection.class);
@@ -115,15 +130,9 @@ class AtendenteDisponivelRepositorioSqlTest {
         when(conexao.prepareStatement(anyString())).thenAnswer(chamada -> {
             String sql = chamada.getArgument(0);
             PreparedStatement preparado = mock(PreparedStatement.class);
-            // Cada chave de configuracao e lida pelo nome: so a de ferias muda entre as duas capturas.
-            AtomicReference<String> parametro = new AtomicReference<>("");
-            doAnswer(definicao -> {
-                parametro.set(definicao.getArgument(1));
-                return null;
-            }).when(preparado).setString(anyInt(), anyString());
             when(preparado.executeQuery()).thenAnswer(ignorado -> {
                 executado.add(sql);
-                return resultado(sql, Boolean.toString(ferias && FiltrosDeFerias.CHAVE.equals(parametro.get())));
+                return resultado(sql, "false");
             });
             return preparado;
         });

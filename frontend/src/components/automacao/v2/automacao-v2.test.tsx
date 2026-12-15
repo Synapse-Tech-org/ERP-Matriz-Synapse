@@ -29,6 +29,7 @@ vi.mock("@/lib/automacao/use-automacao", () => ({
   useTelemetriaAutomacao: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
   useRecursosIa: () => ({ data: undefined, isLoading: true, isError: false, refetch: vi.fn() }),
   useAtualizarResumoIa: () => ({ mutate: vi.fn(), isPending: false }),
+  useRegrasFollowUp: () => ({ data: undefined }),
 }));
 
 const textos = TextosSchema.parse(JSON.parse(readFileSync(resolve(process.cwd(), "../backend/crm-app/src/main/resources/textos.json"), "utf8")));
@@ -37,10 +38,6 @@ const t = textos.automacao.v2;
 const parametro = (chave: string, valor: string, tipo = "TEXT", extra: Record<string, unknown> = {}) =>
   ({ chave, valor, tipo, unidade: null, valorMin: null, valorMax: null, descricao: `Descrição de ${chave}`, atualizadoEm: "2026-01-01T00:00:00Z", ...extra });
 
-const FAQ = [
-  { pergunta: "Qual o horário?", resposta: "Das 8h às 18h.", ativo: true, categoria: "geral" },
-  { pergunta: "Vocês entregam?", resposta: "Sim.", ativo: false },
-];
 const MENSAGENS = [
   { chave: "BOAS_VINDAS", texto: "Olá!", ativo: true },
   { chave: "SEM_ATENDENTES_DISPONIVEIS", texto: "{nome}, já voltamos.", ativo: true },
@@ -60,138 +57,94 @@ beforeEach(() => {
   estado.papel = "GESTOR";
 });
 
-describe("Base de conhecimento", () => {
-  const faq = () => [parametro("ia.faq", JSON.stringify(FAQ))];
-
-  it("lista com contagem, edita e grava o array inteiro com campos desconhecidos e ordem", async () => {
-    abrir("conhecimento", faq());
-    expect(screen.getByText("2 perguntas, 1 ativas")).toBeInTheDocument();
-
-    const cartao = screen.getByRole("article", { name: "Qual o horário?" });
-    fireEvent.click(within(cartao).getByRole("button", { name: t.faq.editar }));
-    const dialogo = screen.getByRole("dialog");
-    expect(within(dialogo).getByRole("button", { name: t.comum.salvar })).toBeDisabled();
-    fireEvent.change(within(dialogo).getByLabelText(t.faq.resposta), { target: { value: "Das 9h às 17h." } });
-    fireEvent.click(within(dialogo).getByRole("button", { name: t.comum.salvar }));
-
-    await waitFor(() => expect(gravar).toHaveBeenCalledTimes(1));
-    expect(gravar.mock.calls[0][0].chave).toBe("ia.faq");
-    expect(valorGravado()).toEqual([{ ...FAQ[0], resposta: "Das 9h às 17h." }, FAQ[1]]);
-  });
-
-  it("cria pergunta nova só com os dois campos preenchidos", async () => {
-    abrir("conhecimento", faq());
-    fireEvent.click(screen.getByRole("button", { name: t.faq.nova }));
-    const dialogo = screen.getByRole("dialog");
-    const salvar = within(dialogo).getByRole("button", { name: t.comum.salvar });
-    fireEvent.change(within(dialogo).getByLabelText(t.faq.pergunta), { target: { value: "Aceita cartão?" } });
-    expect(salvar).toBeDisabled();
-    fireEvent.change(within(dialogo).getByLabelText(t.faq.resposta), { target: { value: "Sim." } });
-    fireEvent.click(salvar);
-
-    await waitFor(() => expect(gravar).toHaveBeenCalled());
-    expect(valorGravado()).toEqual([...FAQ, { pergunta: "Aceita cartão?", resposta: "Sim.", ativo: true }]);
-  });
-
-  it("desativa na hora e exclui só depois de confirmar", async () => {
-    abrir("conhecimento", faq());
-    fireEvent.click(screen.getByRole("switch", { name: t.faq.ativar.replace("{pergunta}", "Qual o horário?") }));
-    await waitFor(() => expect(gravar).toHaveBeenCalled());
-    expect(valorGravado()[0]).toEqual({ ...FAQ[0], ativo: false });
-
-    gravar.mockClear();
-    const cartao = screen.getByRole("article", { name: "Vocês entregam?" });
-    fireEvent.click(within(cartao).getByRole("button", { name: t.faq.excluir }));
-    expect(gravar).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: t.faq.excluir }));
-    await waitFor(() => expect(gravar).toHaveBeenCalled());
-    expect(valorGravado()).toEqual([FAQ[0]]);
-  });
-
-  it("busca pela pergunta ou pela resposta", () => {
-    abrir("conhecimento", faq());
-    fireEvent.change(screen.getByRole("searchbox", { name: t.faq.buscar }), { target: { value: "entregam" } });
-    expect(screen.getAllByRole("article")).toHaveLength(1);
-  });
-
-  it("valor inválido vira aviso e nada é sobrescrito", () => {
-    abrir("conhecimento", [parametro("ia.faq", "[{\"pergunta\":\"sem resposta\",\"ativo\":true}]")]);
-    expect(screen.getByText(t.comum.conteudoInvalidoTitulo)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: t.faq.nova })).not.toBeInTheDocument();
-    expect(gravar).not.toHaveBeenCalled();
-  });
-
-  it("estado vazio oferece criar a primeira pergunta", () => {
-    abrir("conhecimento", [parametro("ia.faq", "[]")]);
-    expect(screen.getByRole("button", { name: t.faq.criarPrimeira })).toBeInTheDocument();
-  });
-});
-
 describe("Mensagens do sistema", () => {
   const mensagens = () => [parametro("automacao.mensagens_sistema", JSON.stringify(MENSAGENS))];
-  const cartaoDe = (chave: keyof typeof t.mensagens.eventos) =>
-    screen.getByRole("region", { name: t.mensagens.eventos[chave].nome });
+  const abrirMensagem = (chave: keyof typeof t.mensagens.eventos) => {
+    const { nome } = t.mensagens.eventos[chave];
+    fireEvent.click(within(screen.getByRole("navigation", { name: t.mensagens.lista })).getByRole("button", { name: new RegExp(nome) }));
+    return screen.getByRole("region", { name: nome });
+  };
 
-  it("mostra o catálogo e preserva as outras mensagens ao salvar", async () => {
+  it("lista o catálogo por etapa, com a situação, e preserva as outras mensagens ao salvar", async () => {
     abrir("sistema", mensagens());
-    for (const evento of Object.values(t.mensagens.eventos)) {
-      expect(screen.getByRole("heading", { name: evento.nome })).toBeInTheDocument();
-    }
+    const lista = within(screen.getByRole("navigation", { name: t.mensagens.lista }));
+    expect(lista.getAllByRole("button")).toHaveLength(Object.keys(t.mensagens.eventos).length);
+    for (const etapa of Object.values(t.mensagens.etapas)) expect(lista.getByRole("group", { name: etapa })).toBeInTheDocument();
+    expect(lista.getByRole("button", { name: /Sem atendentes disponíveis.*Ligada/ })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: t.mensagens.outrasTitulo })).toHaveTextContent("Olá!");
 
-    const cartao = cartaoDe("SEM_ATENDENTES_DISPONIVEIS");
-    fireEvent.change(within(cartao).getByLabelText(t.mensagens.texto), { target: { value: "{nome},\njá voltamos!" } });
-    fireEvent.click(within(cartao).getByRole("button", { name: t.comum.salvar }));
+    const editor = abrirMensagem("SEM_ATENDENTES_DISPONIVEIS");
+    fireEvent.change(within(editor).getByLabelText(t.mensagens.texto), { target: { value: "{nome},\njá voltamos!" } });
+    fireEvent.click(screen.getByRole("button", { name: t.comum.salvar }));
 
     await waitFor(() => expect(gravar).toHaveBeenCalled());
     expect(valorGravado()).toEqual([MENSAGENS[0], { ...MENSAGENS[1], texto: "{nome},\njá voltamos!" }]);
   });
 
+  it("o rascunho de uma mensagem sobrevive à troca para outra e tudo é salvo junto", async () => {
+    abrir("sistema", mensagens());
+    const primeira = abrirMensagem("SEM_ATENDENTES_DISPONIVEIS");
+    fireEvent.change(within(primeira).getByLabelText(t.mensagens.texto), { target: { value: "Um" } });
+    const segunda = abrirMensagem("PEDIDO_DE_AVALIACAO");
+    fireEvent.change(within(segunda).getByLabelText(t.mensagens.texto), { target: { value: "Dois" } });
+    expect(screen.getAllByText(t.mensagens.naoSalva)).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: t.comum.salvar }));
+    await waitFor(() => expect(gravar).toHaveBeenCalledTimes(1));
+    expect(valorGravado().map((item: { texto: string }) => item.texto)).toEqual(["Olá!", "Um", "Dois"]);
+  });
+
   it("insere a variável e avisa quando o evento não a fornece", () => {
     abrir("sistema", mensagens());
-    const cartao = cartaoDe("FORA_DO_EXPEDIENTE");
-    const campo = within(cartao).getByLabelText(t.mensagens.texto) as HTMLTextAreaElement;
-    fireEvent.click(within(cartao).getByRole("button", { name: t.mensagens.inserir.replace("{variavel}", t.mensagens.variaveis.horario) }));
+    const editor = abrirMensagem("FORA_DO_EXPEDIENTE");
+    const campo = within(editor).getByLabelText(t.mensagens.texto) as HTMLTextAreaElement;
+    fireEvent.click(within(editor).getByRole("button", { name: t.mensagens.inserir.replace("{variavel}", t.mensagens.variaveis.horario) }));
     expect(campo.value).toBe("{{horario}}");
     fireEvent.change(campo, { target: { value: "Fale com {atendente}" } });
-    expect(cartao).toHaveTextContent("{atendente}");
+    expect(within(editor).getByRole("alert")).toHaveTextContent("atendente");
   });
 
   it("não liga nem salva mensagem vazia", () => {
     abrir("sistema", mensagens());
-    const novo = cartaoDe("PEDIDO_DE_AVALIACAO");
-    fireEvent.click(within(novo).getByRole("switch"));
-    expect(within(novo).getByRole("alert")).toHaveTextContent(t.mensagens.erroAtivaVazia);
+    const nova = abrirMensagem("PEDIDO_DE_AVALIACAO");
+    fireEvent.click(within(nova).getByRole("switch"));
+    expect(within(nova).getByRole("alert")).toHaveTextContent(t.mensagens.erroAtivaVazia);
 
-    const ligada = cartaoDe("SEM_ATENDENTES_DISPONIVEIS");
+    const ligada = abrirMensagem("SEM_ATENDENTES_DISPONIVEIS");
     fireEvent.change(within(ligada).getByLabelText(t.mensagens.texto), { target: { value: "   " } });
-    expect(within(ligada).getByRole("button", { name: t.comum.salvar })).toBeDisabled();
+    expect(screen.getByRole("button", { name: t.comum.salvar })).toBeDisabled();
     expect(gravar).not.toHaveBeenCalled();
   });
 
-  it("sem texto ligado, a mensagem da fila informa o texto padrão que a automação envia", () => {
-    abrir("sistema", mensagens());
-    const cartao = cartaoDe("TRANSFERENCIA_AGUARDANDO_ATENDENTE");
+  it.each(["TRANSFERENCIA_AGUARDANDO_ATENDENTE", "ATENDENTE_ESCOLHIDO_INDISPONIVEL"] as const)(
+    "%s sem texto ligado informa o texto padrão que a automação envia", (chave) => {
+      abrir("sistema", mensagens());
+      const editor = abrirMensagem(chave);
+      expect(editor).toHaveTextContent(t.mensagens.textosPadrao[chave]);
+      expect(editor).not.toHaveTextContent(t.mensagens.naoConfigurada);
+    });
 
-    expect(cartao).toHaveTextContent(t.mensagens.textosPadrao.TRANSFERENCIA_AGUARDANDO_ATENDENTE);
-    expect(cartao).toHaveTextContent(t.mensagens.somenteFila);
-    expect(cartao).not.toHaveTextContent(t.mensagens.naoConfigurada);
+  it("a prévia mostra o padrão quando a mensagem está desligada e os botões da escolha", () => {
+    abrir("sistema", mensagens());
+    abrirMensagem("ATENDENTE_ESCOLHIDO_INDISPONIVEL");
+    const previa = screen.getByRole("complementary", { name: t.mensagens.comoRecebe });
+    expect(previa).toHaveTextContent("Carlos não está disponível agora");
+    expect(previa).toHaveTextContent(t.distribuicao.botaoEsse);
   });
 
   it("chave duplicada gravada hoje bloqueia o editor", () => {
     abrir("sistema", [parametro("automacao.mensagens_sistema", JSON.stringify([MENSAGENS[0], MENSAGENS[0]]))]);
     expect(screen.getByText(t.comum.conteudoInvalidoTitulo)).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: t.mensagens.eventos.PEDIDO_DE_AVALIACAO.nome })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: t.mensagens.lista })).not.toBeInTheDocument();
   });
 });
 
 describe("controles por tipo e salvamento", () => {
-  const CHAVE = "ia.contexto.mensagens";
+  const CHAVE = "automacao_proativa.cooldown_horas";
   const limite = () => [parametro(CHAVE, "20", "INT", { valorMin: 5, valorMax: 100 })];
   const rotulo = t.chaves[CHAVE].rotulo;
 
   it("número: o botão só acende com mudança válida e grava o texto digitado", async () => {
-    abrir("geral", limite());
+    abrir("envio", limite());
     const salvar = screen.getByRole("button", { name: t.comum.salvar });
     const campo = screen.getByLabelText(rotulo);
     expect(salvar).toBeDisabled();
@@ -207,7 +160,7 @@ describe("controles por tipo e salvamento", () => {
 
   it("erro ao salvar aparece no campo e em aviso, e o rascunho fica", async () => {
     gravar.mockRejectedValue(new Error("falhou"));
-    abrir("geral", limite());
+    abrir("envio", limite());
     fireEvent.change(screen.getByLabelText(rotulo), { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: t.comum.salvar }));
 
@@ -216,16 +169,16 @@ describe("controles por tipo e salvamento", () => {
   });
 
   it("com alteração pendente, trocar de aba pede confirmação", () => {
-    abrir("geral", limite());
+    abrir("envio", limite());
     fireEvent.change(screen.getByLabelText(rotulo), { target: { value: "40" } });
-    fireEvent.click(screen.getByRole("button", { name: t.menu.finalizacao }));
+    fireEvent.click(screen.getByRole("button", { name: t.menu.geral }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(trocarUrl).not.toHaveBeenCalled();
   });
 
   it("sem permissão fica tudo em leitura", () => {
     definirCapacidadesDeTeste({ negadas: ["automacao.editar_parametros"] });
-    abrir("geral", limite());
+    abrir("envio", limite());
     expect(screen.getByText(t.comum.somenteLeitura)).toBeInTheDocument();
     expect(screen.getByLabelText(rotulo)).toBeDisabled();
     expect(screen.queryByRole("button", { name: t.comum.salvar })).not.toBeInTheDocument();
@@ -234,7 +187,7 @@ describe("controles por tipo e salvamento", () => {
 
 describe("expediente das mensagens sistemáticas", () => {
   it("grava as janelas e mantém o aviso de salvo quando o valor novo volta do CRM", async () => {
-    abrir("sistema", [parametro("sistematicas.expediente", JSON.stringify([{ dia: 1, inicio: "08:00", fim: "18:00" }]))]);
+    abrir("envio", [parametro("sistematicas.expediente", JSON.stringify([{ dia: 1, inicio: "08:00", fim: "18:00" }]))]);
     gravar.mockImplementation(async ({ chave, valor }: { chave: string; valor: string }) => {
       estado.parametros = [parametro(chave, valor)];
     });
@@ -248,7 +201,7 @@ describe("expediente das mensagens sistemáticas", () => {
 });
 
 describe("abas e links antigos", () => {
-  it.each(["geral", "conhecimento", "distribuicao"] as const)("?aba=%s abre a aba equivalente", (aba) => {
+  it.each(["personalidade", "geral", "conhecimento", "distribuicao", "sistema", "envio"] as const)("?aba=%s abre a aba equivalente", (aba) => {
     abrir(aba, []);
     expect(screen.getByRole("heading", { level: 1, name: t.paginas[aba].titulo })).toBeInTheDocument();
   });
@@ -265,8 +218,14 @@ describe("abas e links antigos", () => {
     expect(screen.queryByText("automacao.mensagens_sistema")).not.toBeInTheDocument();
   });
 
-  it("quem não é administrador cai em Comportamento", () => {
-    abrir("avancado", []);
-    expect(screen.getByRole("heading", { level: 1, name: t.paginas.geral.titulo })).toBeInTheDocument();
+  it("a chave aposentada das férias não aparece nem em Avançado", () => {
+    estado.papel = "ADMINISTRADOR";
+    abrir("avancado", [parametro("ia.distribuicao.ferias_substituicao", "true", "BOOLEAN")]);
+    expect(screen.queryByText("ia.distribuicao.ferias_substituicao")).not.toBeInTheDocument();
+  });
+
+  it.each(["finalizacao", "qualquer-coisa", "avancado"])("?aba=%s, sem acesso ou sem aba, cai na padrão", (aba) => {
+    abrir(aba, []);
+    expect(screen.getByRole("heading", { level: 1, name: t.paginas.personalidade.titulo })).toBeInTheDocument();
   });
 });

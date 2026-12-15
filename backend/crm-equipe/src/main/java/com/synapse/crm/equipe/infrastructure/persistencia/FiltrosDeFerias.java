@@ -3,12 +3,11 @@ package com.synapse.crm.equipe.infrastructure.persistencia;
 import com.synapse.crm.equipe.application.disponibilidade.EscopoDoRodizio;
 
 /**
- * Trechos de SQL que so entram no rodizio com {@code ia.distribuicao.ferias_substituicao} ligada. O alias {@code u}
+ * Trechos de SQL de ferias do rodizio (sempre aplicados; a chave {@code ia.distribuicao.ferias_substituicao} nao e mais lida).
+ * O alias {@code u}
  * e o candidato e {@code d} a linha de disponibilidade dele, que pode nao existir (LEFT JOIN).
  */
 final class FiltrosDeFerias {
-
-    static final String CHAVE = "ia.distribuicao.ferias_substituicao";
 
     static final String PERIODO_ATIVO =
             "f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim";

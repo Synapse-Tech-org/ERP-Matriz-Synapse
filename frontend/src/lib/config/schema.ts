@@ -1947,11 +1947,6 @@ export const TextosSchema = z.object({
       titulo: z.string().default("Fila aguardando atendente"),
       ajuda: z.string().default("A automação coloca a conversa na fila e o CRM tenta de novo, entregando ao primeiro atendente elegível que ficar online."),
     }).prefault({}),
-    feriasNaDistribuicao: z.object({
-      quando: z.string().default("Alguém da equipe está de férias"),
-      titulo: z.string().default("Respeitar férias e substitutos"),
-      ajuda: z.string().default("Quem está de férias sai da distribuição e o substituto cadastrado assume. As férias são agendadas em Gestão, Equipe, na ficha de cada pessoa."),
-    }).prefault({}),
     respostaDeAvaliacao: z.object({
       quando: z.string().default("O cliente responde ao convite de avaliação"),
       titulo: z.string().default("Manter a resposta na conversa encerrada"),
@@ -1959,7 +1954,6 @@ export const TextosSchema = z.object({
     }).prefault({}),
     emBreve: z.object({
       selo: z.string().default("Em breve"),
-      personalidade: z.string().default("Personalidade da IA"),
       parametro: z.string().default("Este ajuste ainda não tem efeito nesta versão."),
     }).prefault({}),
     confirmacoesConsultas: z.object({
