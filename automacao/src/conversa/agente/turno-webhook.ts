@@ -257,7 +257,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       return "TRIAGEM_SETORES_ENVIADOS";
     };
     const transferir = async (destino:string|null, equipe:ReadonlyArray<Atendente> = [], porLista = false,
-      origem: "modelo" | "clique" | "nome" = "modelo", nomeConfirmado?: string, setorEscolhido?: string,
+      origem: "modelo" | "clique" | "nome" | "incerteza" = "modelo", nomeConfirmado?: string, setorEscolhido?: string,
       informacoes?: string) => {
         dadosChatbot = informacoes;
         await garantirLote();
@@ -270,6 +270,13 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         await confirmarAtendimentoComIa();
         const horario = expediente ?? usarExpediente(parametros ?? await distribuicao.listarParametros(),await executor.listarFaq());
         retorno = horario.retorno;
+        if (origem==="incerteza") {
+          if (!distribuirPorSetor || perguntarSetor || horario.aberto===false)
+            throw new Error("FERRAMENTA_NAO_PERMITIDA");
+          registrar?.("TRIAGEM_SETOR_MENU_POR_INCERTEZA");
+          resultadoTransferencia = await escolherSetor();
+          return;
+        }
         const politica = horario.aberto===false && origem==="modelo" && destino===null ? politicaFora : null;
         const setorId = setorEscolhido;
         const listarFallback = async (politica: DistribuicaoForaExpediente) => {
@@ -534,6 +541,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           return [];
         },
         transferir: (setor, equipe, informacoes) => transferir(null,equipe,false,"modelo",undefined,setor,informacoes),
+        pedirEscolha: informacoes => transferir(null,[],false,"incerteza",undefined,undefined,informacoes),
       },
       ...(registrar ? { registrar } : {}),
       ...(diagnostico ? { diagnostico } : {}),

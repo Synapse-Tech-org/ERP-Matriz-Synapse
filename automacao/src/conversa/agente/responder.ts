@@ -30,7 +30,8 @@ export async function responderAoCliente(deps:DependenciasResposta,
         "expediente_aberto"|"encaminhamento_fora_expediente_ativo"|"atendentes_disponiveis"|"menu_setores_habilitado"|"setor_automatico_habilitado"|"tem_historico">;
     listarDestinosNominais?: () => Promise<readonly Atendente[] | undefined>;
     roteamentoSetor?: { listar: NonNullable<DadosAtendimento["roteamentoSetor"]>["listar"];
-      transferir: (id: string | undefined, equipe: readonly Atendente[], informacoes?:string) => Promise<void> };
+      transferir: (id: string | undefined, equipe: readonly Atendente[], informacoes?:string) => Promise<void>;
+      pedirEscolha?: (informacoes?: string) => Promise<void> };
     registrar?: RegistrarDecisaoConversa; diagnostico?: DiagnosticoTurno }) {
   const [distribuicao,faq] = await Promise.all([deps.distribuicao.consultar(),deps.faq.listarAtivas()]);
   const p = distribuicao.politicas;
@@ -55,6 +56,7 @@ export async function responderAoCliente(deps:DependenciasResposta,
       turno.registrar?.("FERRAMENTA_TRANSFERENCIA_ACIONADA");
       await roteamento.transferir(id, distribuicao.equipe, informacoes);
     },
+    ...(roteamento.pedirEscolha ? { pedirEscolha: roteamento.pedirEscolha } : {}),
   };
   const resposta = await deps.modelo.responderComBanco(deps.prompts,modelos,turno.mensagem,historico,{
     ...turno.contexto,
