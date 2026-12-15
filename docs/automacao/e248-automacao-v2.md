@@ -40,6 +40,7 @@ Fonte única: `frontend/src/lib/automacao/mapa-de-chaves.ts`. `clinica.*` contin
 | `ia.transferir_apos_mensagens` | Comportamento | Quando a IA transfere | pelo tipo (interruptor, número ou texto) | Sugerir transferência após |
 | `transferencia.por_lista` | Comportamento | Quando a IA transfere | pelo tipo (interruptor, número ou texto) | Transferir por lista |
 | `ia.preenchimento_automatico` | Comportamento | Ficha do cliente e resumo | pelo tipo (interruptor, número ou texto) | Preenchimento automático |
+| `resumo.limite_diario` | Comportamento | Ficha do cliente e resumo | pelo tipo (interruptor, número ou texto) | Limite diário do resumo (E250) |
 | `ia.preenchimento_automatico.intervalo_horas` | Comportamento | Ficha do cliente e resumo | pelo tipo (interruptor, número ou texto) | Intervalo entre preenchimentos |
 | `ia.resumo.intervalo_horas` | Comportamento | Ficha do cliente e resumo | pelo tipo (interruptor, número ou texto) | Intervalo entre resumos |
 | `automacao.comando_reset` | Comportamento | Comandos de reinício | pelo tipo (interruptor, número ou texto) | Comando para voltar à IA |

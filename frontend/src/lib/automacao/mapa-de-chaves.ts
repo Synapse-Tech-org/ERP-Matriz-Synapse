@@ -46,6 +46,9 @@ export interface DestinoDaChave {
   unidade?: string;
 }
 
+/** Nome fixado pela automação, que lê esta chave; por isso destoa do prefixo `ia.resumo.*`. */
+export const CHAVE_LIMITE_DIARIO_DO_RESUMO = "resumo.limite_diario";
+
 const em = (aba: AbaDeChave, grupo: GrupoDeChaves, extra: Partial<DestinoDaChave> = {}): DestinoDaChave =>
   ({ aba, grupo, editor: "generico", ...extra });
 const proprio = (aba: AbaDeChave): DestinoDaChave => ({ aba, editor: "proprio" });
@@ -67,6 +70,7 @@ export const MAPA_DE_CHAVES: Readonly<Record<string, DestinoDaChave>> = {
   "ia.transferir_apos_mensagens": em("geral", "transferencia"),
   "transferencia.por_lista": em("geral", "transferencia"),
   "ia.preenchimento_automatico": em("geral", "ficha"),
+  [CHAVE_LIMITE_DIARIO_DO_RESUMO]: em("geral", "ficha"),
   "ia.preenchimento_automatico.intervalo_horas": em("geral", "ficha"),
   "ia.resumo.intervalo_horas": em("geral", "ficha"),
   "automacao.comando_reset": em("geral", "comandos"),

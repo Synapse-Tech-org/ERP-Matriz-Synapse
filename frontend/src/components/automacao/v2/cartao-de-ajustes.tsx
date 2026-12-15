@@ -22,7 +22,8 @@ import { useAlteracaoPendente, useAutomacaoV2 } from "./contexto";
 const LIMITE_TEXTO_LONGO = 4096;
 const EDITORES_EM_LINHA = new Set(["generico", "texto-longo", "leitura"]);
 
-type TextoDaChave = { rotulo: string; ajuda: string };
+/** `unidade` só quando a tela mostra algo diferente da unidade gravada no parâmetro. */
+type TextoDaChave = { rotulo: string; ajuda: string; unidade?: string };
 
 export function useTextoDaChave(): (chave: string) => TextoDaChave {
   const chaves = useTextos().automacao.v2.chaves as Record<string, TextoDaChave | undefined>;
@@ -50,7 +51,7 @@ export function DetalhesTecnicos({ chaves }: { chaves: readonly string[] }) {
   );
 }
 
-function limitesDe(parametro: ParametroAutomacao) {
+export function limitesDe(parametro: ParametroAutomacao) {
   const destino = destinoDaChave(parametro.chave);
   return {
     min: parametro.valorMin ?? destino.min,
@@ -60,7 +61,7 @@ function limitesDe(parametro: ParametroAutomacao) {
 }
 
 /** Mesmas recusas do CRM (vazio, tipo e faixa), mostradas no campo antes de enviar. */
-function erroDoValor(parametro: ParametroAutomacao, valor: string, t: TextosAutomacaoV2["comum"]): string | null {
+export function erroDoValor(parametro: ParametroAutomacao, valor: string, t: TextosAutomacaoV2["comum"]): string | null {
   const limpo = valor.trim();
   if (!limpo) return t.valorObrigatorio;
   if (parametro.tipo !== "INT" && parametro.tipo !== "DECIMAL") return null;
@@ -204,11 +205,12 @@ function AjusteEditavel({ parametro, valor, desabilitado, erro, onChange }: {
   onChange: (valor: string) => void;
 }) {
   const comum = useTextos().automacao.v2.comum;
-  const { rotulo, ajuda } = useTextoDaChave()(parametro.chave);
+  const { rotulo, ajuda, unidade: unidadeDaTela } = useTextoDaChave()(parametro.chave);
   const id = useId();
   const longo = destinoDaChave(parametro.chave).editor === "texto-longo";
   const numerico = parametro.tipo === "INT" || parametro.tipo === "DECIMAL";
-  const { min, max, unidade } = limitesDe(parametro);
+  const { min, max, unidade: unidadeDoParametro } = limitesDe(parametro);
+  const unidade = unidadeDaTela ?? unidadeDoParametro;
   const limiteDoTexto = numerico ? undefined : max ?? (longo ? LIMITE_TEXTO_LONGO : undefined);
   // Valor já gravado acima do limite continua editável, sem ser cortado pelo navegador.
   const maximoDeCaracteres = limiteDoTexto && Math.max(limiteDoTexto, parametro.valor.length);

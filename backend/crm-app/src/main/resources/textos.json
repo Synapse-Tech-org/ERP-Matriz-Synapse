@@ -2853,6 +2853,11 @@
           "rotulo": "Preenchimento automático",
           "ajuda": "Preenche dados do cliente (nome, empresa, endereço) a partir da conversa."
         },
+        "resumo.limite_diario": {
+          "rotulo": "Limite diário do resumo",
+          "ajuda": "O resumo e o preenchimento automático podem rodar, juntos ou separadamente, até o número de vezes definido neste campo por dia, somando toda a instância. O limite renova à meia-noite, no horário de Brasília. 0 = sem limite.",
+          "unidade": "por dia"
+        },
         "ia.preenchimento_automatico.intervalo_horas": {
           "rotulo": "Intervalo entre preenchimentos",
           "ajuda": "Tempo mínimo para a IA reavaliar a ficha do mesmo cliente."
