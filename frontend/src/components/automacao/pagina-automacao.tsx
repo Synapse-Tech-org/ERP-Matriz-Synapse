@@ -27,7 +27,7 @@ import {
   useDatasFestivas, useMutacaoDataFestiva, useAlternarDataFestiva, useExcluirDataFestiva,
   useRegrasFidelizacao, useRegrasFollowUp, useTelemetriaAutomacao,
 } from "@/lib/automacao/use-automacao";
-import { destinoDaChave } from "@/lib/automacao/mapa-de-chaves";
+import { CHAVE_LIMITE_DIARIO_DO_RESUMO, destinoDaChave } from "@/lib/automacao/mapa-de-chaves";
 import { pertenceAsConfiguracoesGerais } from "@/lib/gestao/configuracoes-gerais";
 import type {
   FidelizacaoPayload, FollowUpPayload, RegraFidelizacao,
@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 
 import { AtendentesDisponiveis } from "./atendentes-disponiveis";
 import { CHAVES_CLASSIFICACAO_DO_FUNIL, ClassificacaoDoFunil } from "./classificacao-do-funil";
+import { LimiteDiarioDoResumo } from "./limite-diario-do-resumo";
 import { ErroCampo, LinhaParametro, PARAMETROS_SEM_EFEITO } from "./linha-parametro";
 import { ABA_PADRAO, type AbaAutomacaoV2 } from "./moldura-automacao-v2";
 import { ObservacoesDasConsultas } from "./observacoes-das-consultas";
@@ -149,8 +150,9 @@ function GeralAutomacao({ textos }: { textos: Textos }) {
   const atualizarParametro = useAtualizarParametroAutomacao();
   const podeEditarParametros = capacidades.pode("automacao.editar_parametros");
   const preenchimento = parametros.data?.find((p) => p.chave === "ia.preenchimento_automatico");
+  const limiteDiario = parametros.data?.find((p) => p.chave === CHAVE_LIMITE_DIARIO_DO_RESUMO);
   // As chaves de Gestão › Configurações gerais são editadas lá; aqui ficariam em dois lugares.
-  const parametrosAvancados = parametros.data?.filter((p) => !p.chave.startsWith("clinica.") && !destinoDaChave(p.chave).aposentada && !pertenceAsConfiguracoesGerais(p.chave) && !CHAVES_CLASSIFICACAO_DO_FUNIL.includes(p.chave));
+  const parametrosAvancados = parametros.data?.filter((p) => !p.chave.startsWith("clinica.") && !destinoDaChave(p.chave).aposentada && !pertenceAsConfiguracoesGerais(p.chave) && !CHAVES_CLASSIFICACAO_DO_FUNIL.includes(p.chave) && p.chave !== CHAVE_LIMITE_DIARIO_DO_RESUMO);
 
   return (
     <div className="space-y-6">
@@ -168,6 +170,7 @@ function GeralAutomacao({ textos }: { textos: Textos }) {
             <div className="mt-4 divide-y">
               <LinhaRecurso titulo={t.recursosIa.resumo} descricao={t.recursosIa.resumoDescricao} ativo={recursos.data.resumo.ativo} editavel={podeEditarParametros} onChange={(ativo) => atualizarResumo.mutate({ ...recursos.data!.resumo, ativo })} />
               {preenchimento && <LinhaRecurso titulo={t.recursosIa.preenchimento} descricao={t.recursosIa.preenchimentoDescricao} ativo={recursos.data.preenchimentoAutomatico} editavel={podeEditarParametros} onChange={(ativo) => atualizarParametro.mutate({ chave: preenchimento.chave, valor: String(ativo) })} />}
+              {limiteDiario && <LimiteDiarioDoResumo key={limiteDiario.valor} parametro={limiteDiario} podeEditar={podeEditarParametros} />}
             </div>
           )}
         </section>

@@ -8,6 +8,8 @@ import { ControlePostgres } from "../dist/src/followup/controle-postgres.js";
 import { AtendimentosPostgres } from "../dist/src/followup/atendimentos-postgres.js";
 import { ProcessarAtendimento } from "../dist/src/followup/processar-atendimento.js";
 import { ExecutarRodada } from "../dist/src/followup/rodada.js";
+import { LimpezaExpedienteFollowup } from "../dist/src/followup/limpeza-expediente.js";
+import { chaveLimpezaFollowup } from "../dist/src/followup/configuracao-limpeza.js";
 import { RepositorioExecucoesPostgres } from "../dist/src/operacao/postgres.js";
 import { lerRegrasCrm } from "../dist/src/followup/configuracao-crm.js";
 import { iniciarConversa } from "../dist/src/conversa/runtime.js";
@@ -412,6 +414,30 @@ try {
         try { await conversa?.fechar(); }
         finally { await new Promise((resolve,reject)=>servidor.close(erro=>erro?reject(erro):resolve())); }
     }
+    const rodadaLimpeza = randomUUID(), leadLimpeza = randomUUID();
+    const estadosLimpeza = ["ADIADO", "RESERVADO", "EM_ENVIO", "INCERTO", "ENVIADO", "ADIADO", "ADIADO"];
+    for (const [i, status] of estadosLimpeza.entries()) {
+        await pool.query(`INSERT INTO public.follow_ups_temporary
+            (follow_up_config_id,lead_id,crm_atendimento_id,status,executor,lead_ultima_mensagem_em,whatsapp_message_id)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+            ["ev15-fixture-"+i,leadLimpeza,randomUUID(),status,i===5?"N8N":"TYPESCRIPT",
+                i===6?"2026-11-13T18:01:00-03:00":"2026-11-13T17:00:00-03:00",i===4?"recebido":null]);
+    }
+    const dbLimpeza = await pool.connect();
+    try {
+        await dbLimpeza.query("INSERT INTO automacao_infra.followup_rodada(id) VALUES($1)",[rodadaLimpeza]);
+        const limpeza = new LimpezaExpedienteFollowup(crmPool,()=>Date.parse("2026-11-13T18:05:00-03:00"));
+        const faixa = [{dia:5,inicio:"08:00",fim:"18:00"}];
+        assert.equal(await limpeza.executar(dbLimpeza,rodadaLimpeza,faixa,leadLimpeza),undefined);
+        await dbLimpeza.query("INSERT INTO automacao_infra.prompt_conversa(chave,valor,atualizado_por) VALUES($1,'true','fixture')",[chaveLimpezaFollowup]);
+        await limpeza.executar(dbLimpeza,rodadaLimpeza,faixa,leadLimpeza);
+        await limpeza.executar(dbLimpeza,rodadaLimpeza,faixa,leadLimpeza);
+        const {rows} = await dbLimpeza.query(
+            "SELECT status FROM public.follow_ups_temporary WHERE lead_id=$1 ORDER BY follow_up_config_id",[leadLimpeza]);
+        assert.deepEqual(rows.map(r=>r.status),["CANCELADO_FIM_EXPEDIENTE",...estadosLimpeza.slice(1)]);
+        const detalhe = await painel.detalhar("fu_"+rodadaLimpeza);
+        assert.ok(detalhe.etapas.some(e=>e.nome==="FOLLOWUPS_CANCELADOS_FIM_EXPEDIENTE (1)"));
+    } finally { dbLimpeza.release(); }
     // O ponto de entrada real de pg-boss executa o handler. Nenhum cron de negocio e ativado aqui.
     await boss.start();
     await boss.createQueue("fixture");

@@ -468,6 +468,8 @@ services:
       AUTOMACAO_NUMEROS_TESTE: ${AUTOMACAO_NUMEROS_TESTE:-}
       AUTOMACAO_CRM_URL: ${AUTOMACAO_CRM_URL:-http://synapse-backend-internal:8080}
       AUTOMACAO_TOKEN: ${AUTOMACAO_TOKEN:-}
+      ALERTAS_AUTOMACAO_WEBHOOK_URL: ${ALERTAS_AUTOMACAO_WEBHOOK_URL:-}
+      AUTOMACAO_PAINEL_DOMINIO: ${AUTOMACAO_PAINEL_DOMINIO:-}
       AUTOMACAO_DB_HOST: postgres
       AUTOMACAO_DB_PORT: "5432"
       AUTOMACAO_DB_NAME: ${AUTOMACAO_DB_NAME:-}
@@ -652,6 +654,8 @@ services:
         target: /opt/automacao/migrations/V21__ajustar_regra_do_router_a_duas_categorias.sql
       - source: automacao-migracao-v22
         target: /opt/automacao/migrations/V22__resumo_manual.sql
+      - source: automacao-migracao-v23
+        target: /opt/automacao/migrations/V23__alertas_operacionais.sql
     networks:
       - synapse-internal
     deploy:
@@ -879,3 +883,5 @@ configs:
     file: ../automacao/banco/migrations/V21__ajustar_regra_do_router_a_duas_categorias.sql
   automacao-migracao-v22:
     file: ../automacao/banco/migrations/V22__resumo_manual.sql
+  automacao-migracao-v23:
+    file: ../automacao/banco/migrations/V23__alertas_operacionais.sql

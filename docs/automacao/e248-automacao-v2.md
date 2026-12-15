@@ -1,5 +1,7 @@
 # E248 — Automação V2: relatório
 
+> Abas, cartões e férias mudaram na E250. Vale [e250-automacao-mockup.md](e250-automacao-mockup.md) onde os dois divergirem.
+
 Base: `codex/frontend-automacao-hml` (`6f35fe3`). Só o layout V2 muda; o V1 fica como estava. `automacao/`, rotas, chaves de configuração e banco não mudam. Em `automacao.mensagens_sistema`, o backend passou a aceitar três mensagens a mais (ver o catálogo).
 
 ## Nova organização
@@ -40,6 +42,7 @@ Fonte única: `frontend/src/lib/automacao/mapa-de-chaves.ts`. `clinica.*` contin
 | `ia.transferir_apos_mensagens` | Comportamento | Quando a IA transfere | pelo tipo (interruptor, número ou texto) | Sugerir transferência após |
 | `transferencia.por_lista` | Comportamento | Quando a IA transfere | pelo tipo (interruptor, número ou texto) | Transferir por lista |
 | `ia.preenchimento_automatico` | Comportamento | Ficha do cliente e resumo | pelo tipo (interruptor, número ou texto) | Preenchimento automático |
+| `resumo.limite_diario` | Comportamento | Ficha do cliente e resumo | pelo tipo (interruptor, número ou texto) | Limite diário do resumo (E250) |
 | `ia.preenchimento_automatico.intervalo_horas` | Comportamento | Ficha do cliente e resumo | pelo tipo (interruptor, número ou texto) | Intervalo entre preenchimentos |
 | `ia.resumo.intervalo_horas` | Comportamento | Ficha do cliente e resumo | pelo tipo (interruptor, número ou texto) | Intervalo entre resumos |
 | `automacao.comando_reset` | Comportamento | Comandos de reinício | pelo tipo (interruptor, número ou texto) | Comando para voltar à IA |

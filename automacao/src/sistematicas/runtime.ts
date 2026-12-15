@@ -39,8 +39,10 @@ export class RuntimeSistematicas {
     await this.fila.start();
     await this.fila.createQueue("sistematicas-hora", { policy: "singleton", retryLimit: 0, expireInSeconds: 3600 });
     await this.fila.work("sistematicas-hora", { localConcurrency: 1 }, async () => this.rodada.executar());
-    // Atualiza o mesmo agendamento persistido, sem criar uma segunda rotina.
-    await this.fila.schedule("sistematicas-hora", "*/20 * * * *");
+    // Duas expressoes na mesma fila: 00:00, 00:40, 01:20, 02:00 (UTC).
+    // A chave padrao substitui o cron legado, em vez de deixa-lo rodando junto.
+    await this.fila.schedule("sistematicas-hora", "0,40 0-23/2 * * *");
+    await this.fila.schedule("sistematicas-hora", "20 1-23/2 * * *", null, { key: "hora-impar" });
   }
   async fechar() {
     try { await this.fila.stop({ graceful: true, timeout: 60000 }); }

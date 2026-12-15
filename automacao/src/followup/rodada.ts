@@ -3,6 +3,7 @@ import type { ConsultaAtendimentos, CrmFollowup } from "./contratos.js";
 import type { ProcessarAtendimento } from "./processar-atendimento.js";
 import { FalhaIntegracao } from "./http.js";
 import { codigoFalha, motivoInterrupcao, type FaseRodada } from "./falhas.js";
+import type { LimpezaExpedienteFollowup } from "./limpeza-expediente.js";
 
 export interface OpcoesRodada {
   intervaloMinutos: number;
@@ -18,6 +19,7 @@ export class ExecutarRodada {
     private readonly processador: ProcessarAtendimento,
     private readonly config: OpcoesRodada,
     private readonly parando: () => boolean,
+    private readonly limpeza?: LimpezaExpedienteFollowup,
   ) {}
 
   async executar(id: string): Promise<void> {
@@ -82,6 +84,10 @@ export class ExecutarRodada {
         );
         fase = "RECUPERAR_REGISTROS_CRM";
         await this.processador.recuperarRegistros();
+        fase = "LIMPAR_FIM_EXPEDIENTE";
+        verificarCoordenacao();
+        const corte = await this.limpeza?.executar(trava, id, config.expedienteLimpeza, config.leadTeste);
+        if (corte !== undefined) config.corteLimpeza = corte;
         while (ate) {
           verificarCoordenacao();
           fase = "BUSCAR_ATENDIMENTOS_CRM";

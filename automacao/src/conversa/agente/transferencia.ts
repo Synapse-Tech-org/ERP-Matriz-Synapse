@@ -36,6 +36,25 @@ export const ferramentaTransferenciaSetor = {
   },
 } as const;
 
+export const ferramentaPedirEscolhaSetor = {
+  type: "function",
+  function: {
+    name: "pedir_escolha_de_setor",
+    strict: true,
+    parameters: { type: "object", properties: {}, required: [], additionalProperties: false },
+  },
+} as const;
+
+export function validarEscolhaSetor(argumentos: unknown): void {
+  let dados: unknown;
+  if (typeof argumentos === "string") {
+    try { dados = JSON.parse(argumentos); }
+    catch { throw new Error("TRANSFERENCIA_ARGUMENTOS_INVALIDOS"); }
+  }
+  if (!dados || typeof dados !== "object" || Array.isArray(dados) || Object.keys(dados).length)
+    throw new Error("TRANSFERENCIA_ARGUMENTOS_INVALIDOS");
+}
+
 export function setorDaFerramenta(argumentos: unknown, setores: readonly { id: string }[]): string | undefined {
   if (typeof argumentos !== "string") return undefined;
   let dados: unknown;

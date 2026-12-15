@@ -16,11 +16,13 @@ export const gruposRegras = [
   ] },
   { titulo: "Escolha do destino", campos: [
     campo("escolhaSetor","Menu de setores",
-      "Na triagem, quando a distribui\u00e7\u00e3o por setor est\u00e1 ligada e o expediente n\u00e3o consta como fechado. Tem prioridade sobre o aviso de falta de atendentes."),
+      "Na triagem, quando Perguntar o setor ao cliente est\u00e1 ligado no painel, a distribui\u00e7\u00e3o por setor est\u00e1 ligada no CRM e o expediente n\u00e3o consta como fechado."),
     campo("transferenciaNominal","Atendente por nome",
       "Na triagem que recebe a ferramenta de transfer\u00eancia. A instru\u00e7\u00e3o fica dispon\u00edvel antes de a IA decidir se o cliente pediu algu\u00e9m pelo nome."),
-    campo("transferenciaSetor","Setor pelo assunto",
-      "Na triagem, apenas quando a ferramenta de setor est\u00e1 dispon\u00edvel com destinos eleg\u00edveis. Pode entrar junto com a regra de atendente por nome."),
+    campo("setorAutomatico","Setor autom\u00e1tico na triagem",
+      "Na triagem normal, com distribui\u00e7\u00e3o por setor no CRM, menu desligado e setores eleg\u00edveis."),
+    campo("transferenciaSetor","Setor fora do expediente",
+      "Na triagem com encaminhamento fora do expediente ativo e setores eleg\u00edveis."),
   ] },
   { titulo: "Confirma\u00e7\u00e3o", campos: [
     campo("confirmarTransferencia","Confirma\u00e7\u00e3o de transfer\u00eancia",

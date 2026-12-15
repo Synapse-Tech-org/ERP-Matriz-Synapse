@@ -7,6 +7,7 @@ export const chavesRegrasPrompt = {
   escolhaSetor: "conversa.ia.regra.escolha_setor",
   transferenciaNominal: "conversa.ia.regra.transferencia_nominal",
   transferenciaSetor: "conversa.ia.regra.transferencia_setor",
+  setorAutomatico: "conversa.ia.regra.setor_automatico",
   confirmarTransferencia: "conversa.ia.regra.confirmar_transferencia",
   saudacao: "conversa.ia.regra.saudacao",
   apresentar: "conversa.ia.regra.apresentar",
@@ -36,6 +37,7 @@ export interface EstadoOperacionalPrompt {
   encaminhamento_fora_expediente_ativo?: boolean;
   atendentes_disponiveis?: number;
   menu_setores_habilitado?: boolean;
+  setor_automatico_habilitado?: boolean | undefined;
   tem_historico?: boolean;
 }
 
@@ -62,7 +64,7 @@ export function instrucoesDaResposta(regras: RegrasPrompt, contexto: {
     regras.confirmarTransferencia,
     operacional && regras[operacional],
     contexto.transferencia && regras.transferenciaNominal,
-    contexto.setor && regras.transferenciaSetor,
+    contexto.setor && (estado?.setor_automatico_habilitado ? regras.setorAutomatico : regras.transferenciaSetor),
     contexto.transferencia && contexto.resumo && regras.resumo,
     saudacao && regras.saudacao?.replaceAll(variavelSaudacao,saudacao),
   ].filter((valor): valor is string => typeof valor === "string" && Boolean(valor.trim()));

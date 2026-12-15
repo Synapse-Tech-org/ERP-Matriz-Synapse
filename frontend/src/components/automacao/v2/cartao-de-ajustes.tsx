@@ -23,7 +23,8 @@ import { ehNumerico, limitesDe } from "./valor-do-parametro";
 const LIMITE_TEXTO_LONGO = 4096;
 const EDITORES_EM_LINHA = new Set(["generico", "texto-longo", "leitura"]);
 
-type TextoDaChave = { rotulo: string; ajuda: string };
+/** `unidade` só quando a tela mostra algo diferente da unidade gravada no parâmetro. */
+type TextoDaChave = { rotulo: string; ajuda: string; unidade?: string };
 
 export function useTextoDaChave(): (chave: string) => TextoDaChave {
   const chaves = useTextos().automacao.v2.chaves as Record<string, TextoDaChave | undefined>;
@@ -146,11 +147,12 @@ function AjusteEditavel({ parametro, valor, desabilitado, erro, onChange }: {
   onChange: (valor: string) => void;
 }) {
   const comum = useTextos().automacao.v2.comum;
-  const { rotulo, ajuda } = useTextoDaChave()(parametro.chave);
+  const { rotulo, ajuda, unidade: unidadeDaTela } = useTextoDaChave()(parametro.chave);
   const id = useId();
   const longo = destinoDaChave(parametro.chave).editor === "texto-longo";
   const numerico = ehNumerico(parametro);
-  const { min, max, unidade } = limitesDe(parametro);
+  const { min, max, unidade: unidadeDoParametro } = limitesDe(parametro);
+  const unidade = unidadeDaTela ?? unidadeDoParametro;
   const limiteDoTexto = numerico ? undefined : max ?? (longo ? LIMITE_TEXTO_LONGO : undefined);
   // Valor já gravado acima do limite continua editável, sem ser cortado pelo navegador.
   const maximoDeCaracteres = limiteDoTexto && Math.max(limiteDoTexto, parametro.valor.length);

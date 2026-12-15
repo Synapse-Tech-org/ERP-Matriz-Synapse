@@ -19,6 +19,7 @@ export class FalhaAtendimento extends Error {
 export type FaseRodada =
   | "BUSCAR_CONFIGURACAO_CRM"
   | "RECUPERAR_REGISTROS_CRM"
+  | "LIMPAR_FIM_EXPEDIENTE"
   | "BUSCAR_ATENDIMENTOS_CRM"
   | "PROCESSAR_ATENDIMENTOS"
   | "PERSISTIR_PROGRESSO"

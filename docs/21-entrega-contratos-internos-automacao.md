@@ -276,6 +276,30 @@ O EV-05 não cria job no CRM. O n8n executa o cron (cinco horas) e usa
 `preenchimentoAutomatico.intervaloHoras`. Os intervalos vêm de `configuracao_automacao` e têm
 faixa persistida (1–720 horas).
 
+**Limite diário (`resumo.limite_diario`, V144).** Publicado na lista `parametros` de
+`GET /internal/v1/automation-config` e em `GET /internal/v1/automation-config/resumo.limite_diario`, no mesmo
+formato dos demais; não aparece em `/automation-config/ev05`.
+
+```json
+{
+  "chave": "resumo.limite_diario",
+  "valor": "0",
+  "unidade": "execucoes",
+  "tipo": "INT",
+  "valorMin": 0,
+  "valorMax": 100000,
+  "descricao": "Máximo de execuções de resumo e preenchimento automático por dia, somando toda a instância. 0 = sem limite. Renova à meia-noite, no horário de Brasília.",
+  "atualizadoEm": "2026-12-15T12:00:00Z"
+}
+```
+
+- `valor` é texto com um inteiro de 0 a 100000. **`0` = sem limite** (valor inicial), e não "nenhuma execução".
+- O limite soma resumo e preenchimento automático, juntos ou separados, na instância inteira. Não é por lead
+  nem por atendimento.
+- A contagem renova à meia-noite de `America/Sao_Paulo`.
+- Quem conta e respeita o limite é a automação. O CRM só guarda e publica o valor: não conta execuções e não
+  bloqueia nada, nem o pedido sob demanda da seção 5.1, que também passa pela automação.
+
 `GET /internal/v1/ev05/candidatos` pagina somente `EM_ATENDIMENTO` (`atendimentoId`, `leadId`,
 `situacao`, `atualizadoEm`). Para cada candidato, o workflow pode consultar `.../leads/{leadId}/resumo`,
 `.../leads/{leadId}/preenchimento` e `.../atendimentos/{atendimentoId}/contexto`. O contexto é

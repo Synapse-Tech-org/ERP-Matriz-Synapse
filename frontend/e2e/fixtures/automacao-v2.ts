@@ -53,6 +53,7 @@ const linhas: Linha[] = [
   ["ia.transferir_apos_mensagens", "8", "INT", { unidade: "mensagens", valorMin: 1, valorMax: 50 }],
   ["transferencia.por_lista", "false", "BOOLEAN"],
   ["ia.preenchimento_automatico", "false", "BOOLEAN"],
+  ["resumo.limite_diario", "0", "INT", { unidade: "execucoes", valorMin: 0, valorMax: 100000 }],
   ["ia.preenchimento_automatico.intervalo_horas", "12", "INT", { unidade: "horas", valorMin: 1, valorMax: 168 }],
   ["ia.resumo.intervalo_horas", "12", "INT", { unidade: "horas", valorMin: 1, valorMax: 168 }],
   ["ia.resumo.a_cada_mensagens", "10", "INT", { unidade: "mensagens" }],
@@ -127,12 +128,14 @@ export interface OpcoesAutomacao {
   parametros?: typeof parametrosFixture;
   papel?: "ADMINISTRADOR" | "GESTOR" | "SUBGESTOR" | "ATENDENTE";
   podeEditar?: boolean;
+  /** Sem `gestao_layout_v2`, abre o layout V1. */
+  features?: string[];
 }
 
 /** Monta a área Automação V2 sem backend. Devolve as escritas feitas em `/automacao/config`. */
 export async function prepararAutomacaoV2(page: Page, opcoes: OpcoesAutomacao = {}) {
-  const { papel = "ADMINISTRADOR", podeEditar = true } = opcoes;
-  const fixture = await prepararFrontendV2(page, { features: ["gestao_layout_v2"] });
+  const { papel = "ADMINISTRADOR", podeEditar = true, features = ["gestao_layout_v2"] } = opcoes;
+  const fixture = await prepararFrontendV2(page, { features });
   let parametros = (opcoes.parametros ?? parametrosFixture).map((item) => ({ ...item }));
   const escritas: { chave: string; valor: string }[] = [];
   await page.route("**/api/auth/refresh", (rota) => rota.fulfill({

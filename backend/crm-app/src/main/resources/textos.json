@@ -2845,6 +2845,11 @@
           "rotulo": "Preenchimento automático",
           "ajuda": "Preenche dados do cliente (nome, empresa, endereço) a partir da conversa."
         },
+        "resumo.limite_diario": {
+          "rotulo": "Limite diário do resumo",
+          "ajuda": "O resumo e o preenchimento automático podem rodar, juntos ou separadamente, até o número de vezes definido neste campo por dia, somando toda a instância. O limite renova à meia-noite, no horário de Brasília. 0 = sem limite.",
+          "unidade": "por dia"
+        },
         "ia.preenchimento_automatico.intervalo_horas": {
           "rotulo": "Intervalo entre preenchimentos (h)",
           "ajuda": "Tempo mínimo para a IA reavaliar a ficha do mesmo cliente."
@@ -2879,7 +2884,7 @@
         },
         "ia.distribuicao.por_setor": {
           "rotulo": "Triagem por setor",
-          "ajuda": "A IA pergunta o assunto e distribui dentro do setor escolhido."
+          "ajuda": "A IA identifica o assunto e distribui dentro do setor correspondente."
         },
         "ia.distribuicao.fila_aguardando_humano": {
           "rotulo": "Fila aguardando atendente",
@@ -3005,7 +3010,7 @@
         "soDisponiveis": "Enviar na lista só atendentes disponíveis?",
         "soDisponiveisAjuda": "Desligado, a lista mostra também quem está ausente ou offline. Quem está de férias nunca aparece.",
         "setorAntes": "Triagem por setor ligada",
-        "setorAntesAjuda": "O cliente recebe o menu de setores antes da lista de atendentes. Desligue para enviar a lista direto.",
+        "setorAntesAjuda": "A conversa é entregue pelo setor, e o cliente pode não receber a lista de atendentes. Desligue para enviar a lista direto.",
         "indisponivelTitulo": "O que fazer quando o cliente escolhe um atendente que não está disponível?",
         "indisponivelDescricao": "Vale quando o nome escolhido na lista não pode atender agora.",
         "indisponivel": {

@@ -178,6 +178,7 @@ function painel(usuario: Usuario): void {
   root.querySelector<HTMLSelectElement>("#flow")?.add(new Option("Conversa IA", "conversa-agente"));
   root.querySelector<HTMLSelectElement>("#flow")?.add(new Option("Classificação do funil", "classificacao-funil"));
   root.querySelector<HTMLSelectElement>("#flow")?.add(new Option("Resumo e ficha do cliente", "resumo-manual"));
+  root.querySelector<HTMLSelectElement>("#flow")?.add(new Option("Alertas operacionais", "alertas-operacionais"));
   for (const [id, label] of Object.entries({
     product: t.produto,
     user: usuario.nome,
@@ -356,6 +357,13 @@ function painel(usuario: Usuario): void {
     }
   }
   void carregar();
+  const execucao = new URLSearchParams(window.location.search).get("execucao");
+  if (execucao && /^(ia|fu|ms|fn|ev|al)_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(execucao)) {
+    const navegacao = new URL(window.location.href);
+    navegacao.searchParams.delete("execucao");
+    window.history.replaceState(null, "", navegacao);
+    void detalhes(execucao);
+  }
 }
 
 async function detalhes(id: string): Promise<void> {

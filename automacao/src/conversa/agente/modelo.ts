@@ -4,6 +4,7 @@ import { lerSaidaResponses } from './responses.js';
 import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
 import { instrucoesPerfil, mesclarPerfil } from './perfil.js';
 import { destinoDaFerramenta, ferramentaTransferencia, ferramentaTransferenciaSetor, setorDaFerramenta,
+  ferramentaPedirEscolhaSetor, validarEscolhaSetor,
   type SolicitarTransferencia } from './transferencia.js';
 import { formatoIntencao, lerIntencao } from './intencao.js';
 import { diagnosticarHttp } from '../diagnostico-http.js';
@@ -18,6 +19,7 @@ import { instrucoesDaResposta, lerRegrasPrompt, type EstadoOperacionalPrompt } f
 interface RoteamentoSetor {
   listar(): Promise<readonly SetorTriagem[]>;
   transferir(id: string | undefined, informacoes?: string): Promise<void>;
+  pedirEscolha?(informacoes?: string): Promise<void>;
 }
 
 export interface DadosAtendimento {
@@ -58,7 +60,8 @@ export class ModeloDeAtendimento {
 
   private async completar(etapa:Exclude<CaminhoModelo,'OPENAI_IMAGEM'>, model:string, sistema:string, entrada:Fala, historico:Fala[],
     dados:string | undefined, diagnostico?: DiagnosticoTurno, transferir?: SolicitarTransferencia, equipe:readonly Atendente[] = [],
-    setor?: { opcoes: readonly SetorTriagem[]; transferir: RoteamentoSetor['transferir'] }, resumoAtivo = false) {
+    setor?: Pick<RoteamentoSetor, 'transferir' | 'pedirEscolha'> & { opcoes: readonly SetorTriagem[] },
+    resumoAtivo = false) {
     if (!model.trim() || !sistema.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     // Luna aceita function calling no Chat Completions apenas sem reasoning.
     const funcao = ferramentaTransferencia.function;
@@ -66,7 +69,10 @@ export class ModeloDeAtendimento {
     const ferramenta = ids.length <= 100 ? {...ferramentaTransferencia,function:{...funcao,
       parameters:{...funcao.parameters,properties:{atendenteId:{...funcao.parameters.properties.atendenteId,
         enum:[null,...ids]}}}}} : ferramentaTransferencia;
-    const ferramentasDeTransferencia = transferir ? (setor ? [ferramenta, ferramentaTransferenciaSetor] : [ferramenta]) : [];
+    const ferramentasDeTransferencia = transferir ? [ferramenta,
+      ...(setor ? [ferramentaTransferenciaSetor] : []),
+      ...(setor?.pedirEscolha ? [ferramentaPedirEscolhaSetor] : []),
+    ] : [];
     const ferramentasBase = resumoAtivo ? ferramentasDeTransferencia.map(ferramentaComInformacoes) : ferramentasDeTransferencia;
     const ferramentas = transferir ? {tools:ferramentasBase,parallel_tool_calls:false} : {};
     const raciocinio = transferir && model === 'gpt-6-luna' ? {reasoning_effort:"none" as const} : {};
@@ -125,6 +131,11 @@ export class ModeloDeAtendimento {
       if (chamada.type !== 'function') throw new Error('FERRAMENTA_NAO_PERMITIDA');
       const {argumentos,conteudo} = separarInformacoes(funcao.arguments,resumoAtivo,
         [...historico,entrada].filter(f => f.role === 'user').map(f => f.content));
+      if (setor?.pedirEscolha && funcao.name === ferramentaPedirEscolhaSetor.function.name) {
+        validarEscolhaSetor(argumentos);
+        await setor.pedirEscolha(conteudo);
+        return null;
+      }
       if (setor && funcao.name === ferramentaTransferenciaSetor.function.name) {
         const destino = setorDaFerramenta(argumentos, setor.opcoes);
         if (conteudo) await setor.transferir(destino,conteudo);
@@ -164,7 +175,10 @@ export class ModeloDeAtendimento {
     // Somente a triagem de transferencia precisa do catalogo de setores.
     const setores = ferramentaTriagem
       ? await roteamentoSetor?.listar() ?? [] : [];
-    const setor = setores.length && roteamentoSetor ? { opcoes:setores, transferir:roteamentoSetor.transferir } : undefined;
+    const pedirEscolha = contexto.estado_atendimento?.setor_automatico_habilitado ? roteamentoSetor?.pedirEscolha : undefined;
+    const setor = setores.length && roteamentoSetor ? {
+      opcoes:setores, transferir:roteamentoSetor.transferir, ...(pedirEscolha ? {pedirEscolha} : {}),
+    } : undefined;
     const instrucoes = instrucoesDaResposta(config.regras ?? {},{
       estado:contexto.estado_atendimento,saudacao:contexto.saudacao_inicial,institucional,
       transferencia:!!ferramentaTriagem,setor:!!setor,resumo:resumoAtivo,

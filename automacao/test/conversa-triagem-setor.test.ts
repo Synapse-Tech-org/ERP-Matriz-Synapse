@@ -48,11 +48,11 @@ test("catalogo usa login tecnico e exclui setores inativos ou fora da triagem", 
   assert.equal(criarCatalogoEquipe({},{chamar:async()=>assert.fail("sem credencial tecnica")}),undefined);
 });
 
-function fixture() {
+function fixture(modo: "menu" | "automatico" | "invalido" | "sem-setor" | "incerteza" = "menu") {
   let setores = [vendas,suporte], vinculado = false, recusado = false, transferido = false;
   let triagemPorSetor = true;
   const transferencias:unknown[] = [], registros:unknown[] = [], botoes:PedidoMensagem[] = [];
-  const textos:string[] = [];
+  const textos:string[] = [], pedidosModelo:unknown[] = [];
   const http:TransporteJson = {chamar:async(url,_headers,corpo)=>{
     if (url.includes("/mensagens-recebidas/atendimento?")) return {
       atendimentoId:"at1",ativo:true,status:transferido?"EM_ATENDIMENTO":"EM_IA",
@@ -82,31 +82,75 @@ function fixture() {
   const modelo = new ModeloDeAtendimento({chamar:async(_url,_headers,corpo)=>{
     if (!(corpo as {tools?: unknown}).tools)
       return {choices:[{finish_reason:"stop",message:{content:"TRIAGEM_OU_TRANSFERENCIA"}}]};
+    pedidosModelo.push(corpo);
+    const setor = modo==="automatico" || modo==="invalido";
+    const nome = modo==="incerteza" ? "pedir_escolha_de_setor" : setor ? "transferir_para_setor" : "transferir_atendimento";
+    const argumentos = modo==="incerteza" ? {} : setor ?
+      {setorId:modo==="automatico" ? suporte.id : "inventado"} : {atendenteId:null};
     return {choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",
-      function:{name:"transferir_atendimento",arguments:JSON.stringify({atendenteId:null})}}]}}]};
+      function:{name:nome,arguments:JSON.stringify(argumentos)}}]}}]};
   }},"http://modelo","fixture");
   const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"fixture"},{
-    agente:{modelo,prompts:{listarPrompts:async()=>Object.values(chavesPrompt).map(chave=>({chave,valor:"teste"}))},
+    agente:{modelo,prompts:{listarPrompts:async()=>[
+      ...Object.values(chavesPrompt).map(chave=>({chave,valor:"teste"})),
+      ...(modo==="menu" ? [{chave:"conversa.transferencia.perguntar_setor",valor:"true"}] : []),
+      {chave:"conversa.ia.regra.setor_automatico",valor:"Instrucao editavel"},
+    ]},
       canal:{enviar:async(_telefone,texto)=>{textos.push(texto);return "wamid.texto";}}},
     modelos:{modeloRouter:"router",modeloInstitucional:"institucional",modeloTriagem:"triagem"},
-    memoria:{historico:async()=>[],registrarTurno:async()=>{},resetar:async()=>{}},
+    memoria:{historico:async()=>[{type:"human",content:"O equipamento ja comprado quebrou."}],
+      registrarTurno:async()=>{},resetar:async()=>{}},
     http,agora:()=>new Date("2026-12-04T15:00:00Z"),
     catalogoEquipe:{listarSetores:async()=>setores,listarDestinosNominais:async()=>[ana]},
     enviarBotoes:async pedido=>{ botoes.push(pedido);return "wamid.menu"; },
   });
   const clique = (id:string):MensagemRecebida => ({...entrada,mensagemId:"clique",
     conteudo:{tipo:"clique",origem:"botao",opcaoId:id,rotulo:"rotulo nao confiavel"}});
-  return { processar,clique,botoes,transferencias,registros,textos,
+  return { processar,clique,botoes,transferencias,registros,textos,pedidosModelo,
     desativarSuporte:()=>{setores=[vendas];},ligarVinculado:()=>{vinculado=true;},recusar:()=>{recusado=true;},
     desligarTriagem:()=>{triagemPorSetor=false;} };
 }
 
-test("menu de setores grava BOTOES e o clique envia apenas o setorId assinado",async()=>{
+test("por padrao a IA recebe o catalogo e transfere ao setor sem perguntar ao cliente",async()=>{
+  const f = fixture("automatico");
+  assert.equal(await f.processar("turno",entrada),"TRANSFERIDO_NO_CRM");
+  assert.deepEqual(f.transferencias,[{setorId:suporte.id}]);
+  assert.deepEqual(f.botoes,[]);
+  const corpo = JSON.stringify(f.pedidosModelo[0]);
+  assert.match(corpo,/Instrucao editavel/);
+  assert.match(corpo,/O equipamento ja comprado quebrou/);
+  assert.match(corpo,/LISTA_DE_SETORES/);
+  assert.match(corpo,/transferir_para_setor/);
+});
+
+test("setor ausente ou inventado nao aciona menu nem transfere pelo rodizio geral",async()=>{
+  for (const modo of ["invalido","sem-setor"] as const) {
+    const f = fixture(modo);
+    assert.equal(await f.processar("turno",entrada),"TRANSFERENCIA_FALHA_COM_AVISO");
+    assert.deepEqual(f.transferencias,[]);
+    assert.deepEqual(f.botoes,[]);
+  }
+});
+
+test("a IA pode abrir o menu por incerteza mesmo com o toggle desligado",async()=>{
+  const f = fixture("incerteza");
+  const decisoes:string[] = [];
+  assert.equal(await f.processar("turno",entrada,d=>decisoes.push(d)),"TRIAGEM_SETORES_ENVIADOS");
+  assert.ok(decisoes.includes("TRIAGEM_SETOR_MENU_POR_INCERTEZA"));
+  assert.match(JSON.stringify(f.pedidosModelo[0]),/pedir_escolha_de_setor/);
+  assert.deepEqual(f.transferencias,[]);
+  assert.deepEqual(f.botoes[0]?.botoes.map(b=>b.titulo),["Vendas","Suporte"]);
+  assert.equal(await f.processar("click",f.clique(f.botoes[0]!.botoes[1]!.id)),"TRANSFERIDO_NO_CRM");
+  assert.deepEqual(f.transferencias,[{setorId:suporte.id}]);
+});
+
+test("toggle ligado grava BOTOES e o clique envia apenas o setorId assinado",async()=>{
   const f = fixture();
   assert.equal(await f.processar("turno",entrada),"TRIAGEM_SETORES_ENVIADOS");
   assert.deepEqual(f.botoes[0]?.botoes.map(b=>b.titulo),["Vendas","Suporte"]);
   assert.equal((f.registros[0] as {tipo:string}).tipo,"BOTOES");
   assert.deepEqual(f.transferencias,[]);
+  assert.doesNotMatch(JSON.stringify(f.pedidosModelo[0]),/Instrucao editavel|transferir_para_setor|pedir_escolha_de_setor/);
   const id = f.botoes[0]!.botoes[1]!.id;
   assert.equal(await f.processar("forjado",f.clique(id+"a")),"TRIAGEM_SETOR_OPCAO_INVALIDA_OU_EXPIRADA");
   assert.deepEqual(f.transferencias,[]);

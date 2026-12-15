@@ -37,7 +37,7 @@ function horarioDaFaq(faq:Faq) {
 
 export function lerExpedienteFaq(faq:Faq) { return horarioDaFaq(faq)?.periodos ?? []; }
 
-function lerExpedienteCrm(parametros:ParametrosConversa) {
+export function lerExpedienteCrm(parametros:ParametrosConversa) {
   const prefixo = "alerta.horario_cliente.";
   const valores = new Map(parametros.filter(p=>typeof p.chave==="string" && p.chave.startsWith(prefixo))
     .map(p=>[String(p.chave).slice(prefixo.length),String(p.valor).trim().toLowerCase()]));

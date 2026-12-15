@@ -114,6 +114,8 @@ export function avaliarFollowup(
   }
   if (config.exigeJanela && agora - lead >= config.janelaLivreMinutos * 60000)
     return ignorar("JANELA_LIVRE_FECHADA");
+  if (config.corteLimpeza !== undefined && lead < config.corteLimpeza)
+    return ignorar("CICLO_CANCELADO_FIM_EXPEDIENTE");
   const usadas = new Set(
     anteriores.filter((e) => e.status !== "ADIADO").map((e) => e.regraId),
   );

@@ -65,7 +65,9 @@ class FeriasController {
     }
 
     @GetMapping("/api/v1/ferias/vigentes")
-    @Operation(summary = "Quem está de férias agora")
+    @Operation(
+            summary = "Quem está de férias agora",
+            description = "Um item por usuário com férias vigentes, com o último dia do período. Vazio quando ninguém está de férias.")
     List<Vigente> vigentes() {
         return ferias.vigentes().entrySet().stream()
                 .map(item -> new Vigente(item.getKey(), item.getValue()))

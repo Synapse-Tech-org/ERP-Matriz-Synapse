@@ -12,6 +12,7 @@ import { CatalogoFunilCrm } from "./operacao/funil-crm.js";
 import { criarArmazemSessoesRedis } from "./operacao/sessoes-redis.js";
 import { carregarFollowup } from "./followup/configuracao.js";
 import { RuntimeFollowup } from "./followup/runtime.js";
+import { RuntimeAlertas } from "./operacao/alertas-discord.js";
 import { RuntimeSistematicas } from "./sistematicas/runtime.js";
 import { RuntimeFunil } from "./funil/runtime.js";
 import { ClienteCrmFunil } from "./funil/crm.js";
@@ -31,6 +32,7 @@ if (followupConfig && !banco) throw new Error("FOLLOWUP_EXIGE_BANCO_AUTOMACAO");
 if (followupConfig && banco?.schema !== "public")
   throw new Error("FOLLOWUP_EXIGE_SCHEMA_PUBLIC_DOS_CONTROLES_COMPARTILHADOS");
 let followup: RuntimeFollowup | undefined;
+let alertas: RuntimeAlertas | undefined;
 let sistematicas: RuntimeSistematicas | undefined;
 let funil: RuntimeFunil | undefined;
 let conversa: Awaited<ReturnType<typeof iniciarConversa>> | undefined;
@@ -93,6 +95,8 @@ async function prepararBanco(): Promise<void> {
   if (!repositorio || encerrando) return;
   try {
     await repositorio.preparar();
+    if (configuracao.automacaoHabilitada && banco && !encerrando && !alertas)
+      alertas = new RuntimeAlertas(banco, process.env, codigo => app.log.warn({ codigo }));
     if (configuracao.automacaoHabilitada && tokenResumo && tokenCrm && chaveIA && banco && !ev05 && !encerrando) {
       const modelo = new ModeloEv05(new HttpJson(120000), chaveIA,
         process.env.AUTOMACAO_CONVERSA_MODELO_ATENDIMENTO?.trim() || "gpt-5.6-luna");
@@ -175,6 +179,7 @@ app.addHook("onClose", async () => {
   await followup?.fechar();
   await sistematicas?.fechar();
   await funil?.fechar();
+  await alertas?.fechar();
   await repositorio?.fechar();
 });
 
