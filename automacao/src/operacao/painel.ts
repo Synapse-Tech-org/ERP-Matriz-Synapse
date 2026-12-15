@@ -5,6 +5,7 @@ import { camposPerfil, validarPerfil } from "../conversa/agente/perfil.js";
 import { chaveResumoTransferencia, resumoTransferenciaHabilitado } from "../conversa/agente/configuracao-resumo-transferencia.js";
 import { chaveLimpezaFollowup } from "../followup/configuracao-limpeza.js";
 import { chaveAlertasDiscord } from "./configuracao-alertas.js";
+import { chaveMenuSetores } from "../conversa/agente/configuracao-menu-setores.js";
 import rateLimit from "@fastify/rate-limit";
 import arquivos from "@fastify/static";
 import type { FastifyInstance } from "fastify";
@@ -162,7 +163,7 @@ export function registrarPainel(
         const parametros = await painel.prompts.listarPrompts();
         const salvos = new Map(parametros.map(p=>[p.chave,p.valor]));
         const campos = Array.from(permitidas,chave=>({chave,valor:salvos.get(chave)??""}));
-        for (const chave of [chaveLimpezaFollowup, chaveAlertasDiscord])
+        for (const chave of [chaveLimpezaFollowup, chaveAlertasDiscord, chaveMenuSetores])
           campos.push({chave,valor:String(salvos.get(chave)==="true")});
         if (admiteResumoTransferencia) campos.push({
           chave:chaveResumoTransferencia,valor:String(resumoTransferenciaHabilitado(parametros)),
@@ -175,7 +176,7 @@ export function registrarPainel(
       }, async (req, reply) => {
         const {chave} = req.params;
         const {valor} = req.body;
-        if (chave === chaveResumoTransferencia || chave === chaveLimpezaFollowup || chave === chaveAlertasDiscord) {
+        if ([chaveResumoTransferencia, chaveLimpezaFollowup, chaveAlertasDiscord, chaveMenuSetores].includes(chave)) {
           if (chave === chaveResumoTransferencia && !admiteResumoTransferencia) return reply.code(404).send();
           if (valor !== "true" && valor !== "false") return reply.code(400).send();
         } else {

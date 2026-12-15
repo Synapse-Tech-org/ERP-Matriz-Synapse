@@ -11,6 +11,7 @@ import { DistribuicaoCrm } from "../crm/distribuicao.js";
 import type { CanalLista, ListaConversa } from "../envio-lista.js";
 import { opcoesTransferencia, prefixoOpcaoSetor, type Atendente } from "./opcoes-transferencia.js";
 import { opcoesTriagemSetor, triagemPorSetorHabilitada } from "./triagem-setor.js";
+import { chaveMenuSetores } from "./configuracao-menu-setores.js";
 import type { EquipeCrm } from "../crm/equipe.js";
 import type { PedidoMensagem } from "../../followup/contratos.js";
 import { decidirExpediente } from "./expediente-transferencia.js";
@@ -69,7 +70,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     let entrada = m.conteudo;
     if (entrada.tipo === "midia" && (!recursos.buffer || entrada.formato==="video")) return "CONTEUDO_NAO_SUPORTADO";
     const parametros = entrada.tipo==="texto" || lote ? await distribuicao.listarParametros() : undefined;
-    const escolherPorSetor = triagemPorSetorHabilitada(parametros ?? []);
+    const distribuirPorSetor = triagemPorSetorHabilitada(parametros ?? []);
     const comando = !lote && entrada.tipo==="texto" ? identificarComando(entrada.texto,parametros ?? []) : undefined;
     if (comando?.tipo==="ignorado") return "COMANDO_FORA_DO_PILOTO";
     const sair = comando?.tipo==="sair";
@@ -197,7 +198,10 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       return "RESET_CONFIRMADO";
     }
     const canal: CanalTexto = { enviar:(telefone,texto) => enviar(telefone,texto) };
-    const executor = criarAtendimentoCrm(env, http, { ...agente, canal });
+    let promptsDoTurno: ReturnType<typeof agente.prompts.listarPrompts> | undefined;
+    const listarPrompts = () => promptsDoTurno ??= agente.prompts.listarPrompts();
+    const executor = criarAtendimentoCrm(env, http, { ...agente, canal, prompts: { listarPrompts } });
+    let perguntarSetor = false;
     const variaveisContato = {nome:m.nomeContato ?? ""};
     const historico = entrada.tipo==="texto" && !sair ? await memoria.historico(atendimento,100) : [];
     if (entrada.tipo==="texto" && !sair) diagnostico?.registrar("MEMORIA_LIDA", { mensagens:historico.length });
@@ -289,10 +293,16 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           // O CRM prioriza o vinculado elegivel antes de distribuir no setor.
           destino = null;
           registrar?.("TRANSFERENCIA_FORA_EXPEDIENTE_POR_SETOR");
-        } else if (origem==="modelo" && escolherPorSetor && horario.aberto!==false) {
-          resultadoTransferencia = await escolherSetor();
-          return;
-        } else registrar?.(porLista ? "TRANSFERENCIA_POR_LISTA" : destino ? "TRANSFERENCIA_POR_NOME" : "TRANSFERENCIA_POR_RODIZIO");
+        } else if (origem==="modelo" && destino===null && distribuirPorSetor && horario.aberto!==false) {
+          if (!setorId) {
+            if (!perguntarSetor) registrar?.("TRIAGEM_SETOR_SEM_DESTINO_VALIDO");
+            resultadoTransferencia = perguntarSetor ? await escolherSetor() : await avisoFalha();
+            return;
+          }
+          registrar?.("TRIAGEM_SETOR_ESCOLHIDO_PELA_IA");
+        } else if (!setorId) {
+          registrar?.(porLista ? "TRANSFERENCIA_POR_LISTA" : destino ? "TRANSFERENCIA_POR_NOME" : "TRANSFERENCIA_POR_RODIZIO");
+        }
         if (!politica && !setorEscolhido && horario.aberto===false &&
           (historico.length || politicaForaInvalida) && destino===null) {
           resultadoTransferencia = await avisarForaExpediente(horario.texto);
@@ -503,6 +513,8 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       await transferir(destino,equipe,true,"clique");
       return finalizarTransferencia();
     }
+    if (distribuirPorSetor)
+      perguntarSetor = (await listarPrompts()).some(p => p.chave === chaveMenuSetores && p.valor === "true");
     const resposta = await executor.responder(modelos, {
       telefone: m.telefone, mensagem: entrada.texto, historico,
       transferir: async (destino,equipe,porLista,escolhido,informacoes) => {
@@ -513,10 +525,12 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         ? recursos.catalogoEquipe?.listarDestinosNominais() : undefined,
       roteamentoSetor: {
         listar: async () => {
-          if (!politicaFora) return [];
+          const automatica = distribuirPorSetor && !perguntarSetor && expediente?.aberto!==false;
+          if (!politicaFora && !automatica) return [];
           const setores = await recursos.catalogoEquipe?.listarSetores().catch(() => undefined);
           if (setores) return setores;
-          registrar?.("TRANSFERENCIA_FORA_EXPEDIENTE_CATALOGO_INDISPONIVEL");
+          registrar?.(automatica ? "TRIAGEM_SETOR_CATALOGO_INDISPONIVEL" :
+            "TRANSFERENCIA_FORA_EXPEDIENTE_CATALOGO_INDISPONIVEL");
           return [];
         },
         transferir: (setor, equipe, informacoes) => transferir(null,equipe,false,"modelo",undefined,setor,informacoes),
@@ -534,7 +548,9 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           : null;
         return {faq_horario:horario.texto || null,expediente_aberto:horario.aberto,
           encaminhamento_fora_expediente_ativo:politicaFora !== null,atendentes_disponiveis:disponiveis,
-          menu_setores_habilitado:escolherPorSetor,tem_historico:historico.length > 0};
+          menu_setores_habilitado:perguntarSetor,
+          setor_automatico_habilitado:distribuirPorSetor && !perguntarSetor && horario.aberto!==false,
+          tem_historico:historico.length > 0};
       },
     }, parametros);
     if ("transferencia" in resposta && resposta.transferencia) return finalizarTransferencia();

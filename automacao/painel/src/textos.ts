@@ -55,6 +55,7 @@ export const t = {
     resumoTransferencia: "Enviar resumo na transfer\u00eancia",
     limpezaFollowup: "Limpar follow-ups no fim do expediente",
     alertasDiscord: "Enviar alertas ao Discord",
+    menuSetores: "Perguntar o setor ao cliente",
     instrucoes: "Instru\u00e7\u00f5es e contexto",
     perfil: "Personalidade",
     global: "Prompt global",

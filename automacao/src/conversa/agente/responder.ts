@@ -27,7 +27,7 @@ export async function responderAoCliente(deps:DependenciasResposta,
     contexto:Omit<DadosAtendimento,"faq"|"equipe"|"triagem"|"roteamentoSetor">; transferir?: TransferirAtendimento;
     prepararContexto?: (faq:Awaited<ReturnType<CatalogoFaq["listarAtivas"]>>, disponiveis:number) =>
       Pick<DadosAtendimento,"faq_horario"> & Pick<EstadoOperacionalPrompt,
-        "expediente_aberto"|"encaminhamento_fora_expediente_ativo"|"atendentes_disponiveis"|"menu_setores_habilitado"|"tem_historico">;
+        "expediente_aberto"|"encaminhamento_fora_expediente_ativo"|"atendentes_disponiveis"|"menu_setores_habilitado"|"setor_automatico_habilitado"|"tem_historico">;
     listarDestinosNominais?: () => Promise<readonly Atendente[] | undefined>;
     roteamentoSetor?: { listar: NonNullable<DadosAtendimento["roteamentoSetor"]>["listar"];
       transferir: (id: string | undefined, equipe: readonly Atendente[], informacoes?:string) => Promise<void> };
@@ -65,7 +65,8 @@ export async function responderAoCliente(deps:DependenciasResposta,
       ...(contexto ? {expediente_aberto:contexto.expediente_aberto,
         encaminhamento_fora_expediente_ativo:contexto.encaminhamento_fora_expediente_ativo,
         atendentes_disponiveis:contexto.atendentes_disponiveis,
-        menu_setores_habilitado:contexto.menu_setores_habilitado,tem_historico:contexto.tem_historico} : {}),
+        menu_setores_habilitado:contexto.menu_setores_habilitado,
+        setor_automatico_habilitado:contexto.setor_automatico_habilitado,tem_historico:contexto.tem_historico} : {}),
     },
     faq,equipe:destinos,triagem:{porLista:distribuicao.porLista},...(roteamentoSetor ? {roteamentoSetor} : {})
   },transferir,turno.registrar,turno.diagnostico);
