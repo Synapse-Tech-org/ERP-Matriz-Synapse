@@ -4,6 +4,7 @@ import {
   PADROES_FOLLOWUP as PADROES,
 } from "./padroes.js";
 import { objeto, textoObrigatorio } from "./http.js";
+import { lerExpedienteLimpeza } from "./limpeza-expediente.js";
 
 export interface OpcoesRegras {
   botaoSimId?: string;
@@ -87,6 +88,7 @@ export function lerRegrasCrm(
     throw new Error("BOTOES_INVALIDOS");
   const teste = regras.length === 0 ? opcoes.teste : undefined;
   if (teste) padroesUtilizados.push("REGRA_LOCAL_RESTRITA_A_LEAD_TESTE");
+  const expedienteLimpeza = lerExpedienteLimpeza(parametros);
   return {
     regras: teste ? [teste.regra] : regras,
     limiteEnvios: numero(CHAVES.limiteEnvios, PADROES.limiteEnvios, 10000),
@@ -103,6 +105,7 @@ export function lerRegrasCrm(
     exigeJanela: opcoes.exigeJanela || config.exigeTemplateForaDaJanela,
     botoes,
     padroesUtilizados,
+    ...(expedienteLimpeza ? { expedienteLimpeza } : {}),
     ...(teste ? { leadTeste: teste.leadId } : {}),
   };
 }

@@ -12,6 +12,7 @@ import { FalhaIntegracao } from "../src/followup/http.js";
 import { CrmHttpFollowup } from "../src/followup/crm-http.js";
 import { criarProvedorFollowup } from "../src/followup/provedores.js";
 import { ProcessarAtendimento } from "../src/followup/processar-atendimento.js";
+import { lerExpedienteLimpeza, ultimoFechamento } from "../src/followup/limpeza-expediente.js";
 import type {
   AtendimentoFollowup,
   ControleFollowup,
@@ -60,6 +61,36 @@ const comprovado = (): EnvioRegistrado => ({
   enviadoEm: "2026-11-10T14:00:00Z",
   encerradoEm: null,
   crmMensagemId: "m2",
+});
+
+test("EV15 usa o ultimo turno, preserva a tolerancia e encontra fechamento apos fim de semana", () => {
+  const faixas = [
+    { dia: 5, inicio: "08:00", fim: "12:00" },
+    { dia: 5, inicio: "13:00", fim: "18:00" },
+  ];
+  const corte = (iso: string) => ultimoFechamento(Date.parse(iso), faixas);
+  assert.equal(corte("2026-11-13T12:05:00-03:00"), Date.parse("2026-11-06T18:00:00-03:00"));
+  assert.equal(corte("2026-11-13T18:04:59-03:00"), Date.parse("2026-11-06T18:00:00-03:00"));
+  assert.equal(corte("2026-11-13T18:05:00-03:00"), Date.parse("2026-11-13T18:00:00-03:00"));
+  assert.equal(corte("2026-11-16T08:00:00-03:00"), Date.parse("2026-11-13T18:00:00-03:00"));
+  assert.equal(ultimoFechamento(agora, []), undefined);
+});
+
+test("EV15 distingue horario ausente para fallback de horario invalido", () => {
+  assert.equal(lerExpedienteLimpeza(new Map()), undefined);
+  assert.deepEqual(lerExpedienteLimpeza(new Map([["sistematicas.expediente", "[null]"]])), []);
+  const faixas = [{dia:2,inicio:"08:00",fim:"17:00"}];
+  assert.deepEqual(lerExpedienteLimpeza(new Map([["sistematicas.expediente",JSON.stringify(faixas)]])), faixas);
+});
+
+test("EV15 bloqueia o ciclo antigo mesmo sem reserva e libera novo contato", () => {
+  const a = atendimento();
+  const c = {...config(), corteLimpeza: Date.parse("2026-11-10T13:55:00Z")};
+  assert.equal(avaliarFollowup(a, config(), [], false, agora).acao, "ENVIAR");
+  assert.deepEqual(avaliarFollowup(a, c, [], false, agora),
+    {acao:"IGNORAR",motivo:"CICLO_CANCELADO_FIM_EXPEDIENTE"});
+  a.ultimaDoLead!.em = "2026-11-10T13:56:00Z";
+  assert.equal(avaliarFollowup(a, c, [], false, agora).acao, "ENVIAR");
 });
 
 test("CRM ausente usa defaults centralizados e registra quais foram usados", () => {

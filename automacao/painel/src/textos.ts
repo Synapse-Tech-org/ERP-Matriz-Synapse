@@ -53,6 +53,7 @@ export const t = {
     titulo: "Prompts da IA",
     selecionarCampo: "Campo de edi\u00e7\u00e3o",
     resumoTransferencia: "Enviar resumo na transfer\u00eancia",
+    limpezaFollowup: "Limpar follow-ups no fim do expediente",
     instrucoes: "Instru\u00e7\u00f5es e contexto",
     perfil: "Personalidade",
     global: "Prompt global",

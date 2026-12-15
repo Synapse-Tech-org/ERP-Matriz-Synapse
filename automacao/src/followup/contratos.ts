@@ -17,6 +17,8 @@ export interface RegrasDaRodada {
   botoes: Botao[];
   padroesUtilizados: string[];
   leadTeste?: string;
+  expedienteLimpeza?: import("../sistematicas/regras.js").Expediente[];
+  corteLimpeza?: number;
 }
 export interface Mensagem {
   id: string;

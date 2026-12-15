@@ -263,7 +263,7 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
   }
   private async detalharFollowup(id: string): Promise<DetalheExecucao | null> {
     const r = await this.pool.query(
-      `SELECT id,status,iniciado_em,finalizado_em,padroes_utilizados,motivo
+      `SELECT id,status,iniciado_em,finalizado_em,padroes_utilizados,motivo,resultados
       FROM automacao_infra.followup_rodada WHERE fluxo='followup-typescript' AND id=$1`,
       [id.slice(3)],
     );
@@ -298,6 +298,11 @@ export class RepositorioExecucoesPostgres implements RepositorioExecucoes {
       tentativas: 1,
       status: /FALHA|INCERTO|PENDENTE/.test(p.resultado) ? "erro" : "sucesso",
     }));
+    for (const codigo of ["FOLLOWUPS_CANCELADOS_FIM_EXPEDIENTE", "LIMPEZA_SEM_EXPEDIENTE"]) {
+      const total = rodada.resultados?.[codigo];
+      if (Number.isSafeInteger(total))
+        etapas.unshift({ nome: `${codigo} (${total})`, status: "sucesso", duracaoMs: 0, tentativas: 1 });
+    }
     if (rodada.motivo)
       etapas.push({
         nome: rodada.motivo,

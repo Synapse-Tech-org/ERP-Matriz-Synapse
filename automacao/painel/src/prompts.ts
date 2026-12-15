@@ -2,6 +2,7 @@ import { Save } from "lucide";
 import { camposPerfil } from "../../src/conversa/agente/perfil";
 import { chavesPrompt } from "../../src/conversa/agente/prompts";
 import { chaveResumoTransferencia } from "../../src/conversa/agente/configuracao-resumo-transferencia";
+import { chaveLimpezaFollowup } from "../../src/followup/configuracao-limpeza";
 import { limiteRegraPrompt } from "../../src/conversa/agente/regras-prompt";
 import { api } from "./api";
 import { aoCarregar, comando, elemento, falhaDeGravacao, mensagem, rotular } from "./controles";
@@ -17,7 +18,7 @@ const grupos = [
     [chave, campo.rotulo] as const) },
 ];
 
-function resumirTransferencia(valor: string, podeEditar: boolean) {
+function toggleConfiguracao(chave: string, titulo: string, valor: string, podeEditar: boolean) {
   const ajuste = elemento("div", "prompt-setting");
   const campo = elemento("input", "prompt-switch");
   campo.type = "checkbox";
@@ -25,7 +26,7 @@ function resumirTransferencia(valor: string, podeEditar: boolean) {
   campo.checked = valor === "true";
   campo.disabled = !podeEditar;
   const rotulo = elemento("label", "prompt-setting-label");
-  rotulo.append(elemento("span", "", t.prompts.resumoTransferencia), campo);
+  rotulo.append(elemento("span", "", titulo), campo);
   const aviso = elemento("p", "prompt-setting-status muted");
   aviso.setAttribute("role", "status");
   if (!podeEditar) mensagem(aviso,t.configuracao.somenteLeitura);
@@ -35,7 +36,7 @@ function resumirTransferencia(valor: string, podeEditar: boolean) {
     campo.disabled = true;
     mensagem(aviso,t.configuracao.salvando);
     try {
-      await api.salvarPrompt(chaveResumoTransferencia,String(nova));
+      await api.salvarPrompt(chave,String(nova));
       mensagem(aviso,t.prompts.salvo);
     } catch (erro) {
       campo.checked = !nova;
@@ -59,8 +60,17 @@ export function editorPrompts(podeEditar: boolean, modo: "prompts" | "regras" = 
   secao.append(cabecalho, conteudo);
   aoCarregar(conteudo, async () => {
     const salvos = new Map((await api.prompts()).map(item => [item.chave, item.valor]));
-    const resumo = salvos.get(chaveResumoTransferencia);
-    if (!regras && resumo !== undefined) cabecalho.replaceChildren(titulo,resumirTransferencia(resumo,podeEditar));
+    if (!regras) {
+      const toggles = elemento("div", "prompt-settings");
+      for (const [chave, rotulo] of [
+        [chaveResumoTransferencia, t.prompts.resumoTransferencia],
+        [chaveLimpezaFollowup, t.prompts.limpezaFollowup],
+      ] as const) {
+        const valor = salvos.get(chave);
+        if (valor !== undefined) toggles.append(toggleConfiguracao(chave,rotulo,valor,podeEditar));
+      }
+      if (toggles.childElementCount) cabecalho.append(toggles);
+    }
     const rascunhos = new Map<string, string>();
     const workspace = elemento("div", "prompt-layout");
     const navegacao = elemento("nav", "prompt-nav");

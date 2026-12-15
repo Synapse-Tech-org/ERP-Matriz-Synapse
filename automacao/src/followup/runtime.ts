@@ -9,6 +9,7 @@ import { AtendimentosPostgres } from "./atendimentos-postgres.js";
 import { ControlePostgres } from "./controle-postgres.js";
 import { ProcessarAtendimento } from "./processar-atendimento.js";
 import { ExecutarRodada } from "./rodada.js";
+import { LimpezaExpedienteFollowup } from "./limpeza-expediente.js";
 
 export class RuntimeFollowup {
   private readonly pool: Pool;
@@ -75,6 +76,7 @@ export class RuntimeFollowup {
       processador,
       config,
       () => this.encerrando,
+      new LimpezaExpedienteFollowup(this.poolCrm),
     );
   }
   estado(): boolean {
