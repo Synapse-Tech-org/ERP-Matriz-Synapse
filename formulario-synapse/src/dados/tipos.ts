@@ -128,6 +128,8 @@ export interface Pergunta {
   foco?: FocoPrevia;
   /** Demonstração padrão da coluna direita (quando a pergunta não depende de opção). */
   demo?: DemoId;
+  /** Mostra a caixa "Prefiro mandar depois pelo WhatsApp" (resposta em `${codigo}.depois`). */
+  enviarDepois?: Texto;
   /** Mostra "Não sei, escolham por mim". */
   delegavel?: boolean;
   /** Linha fixa abaixo das opções, sempre verdadeira ("Se o cliente pedir… transfere na hora"). */

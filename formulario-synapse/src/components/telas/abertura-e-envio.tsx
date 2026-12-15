@@ -125,6 +125,8 @@ export function TelaRevisao() {
   if ((r["FS-00.02.logo"] as Arquivos).depois) pendencias.push({ t: "Logo da empresa", ir: "q:FS-00.02" });
   if ((r["FS-10.02"] as Arquivos).depois) pendencias.push({ t: "3 atendimentos que terminaram em venda", ir: "q:FS-10.02" });
   if ((r["FS-10.04.arquivo"] as Arquivos | undefined)?.depois) pendencias.push({ t: "Catálogo ou tabela de produtos", ir: "q:FS-10.04" });
+  if (r["FS-12.02.depois"] === true) pendencias.push({ t: "Tipos de consulta e exame", ir: "q:FS-12.02" });
+  if (r["FS-12.06.depois"] === true) pendencias.push({ t: "Convênios aceitos", ir: "q:FS-12.06" });
   if (((r["FS-02.05"] as { atendentes: unknown[] }).atendentes.length ?? 0) === 0) pendencias.push({ t: "Nomes dos atendentes (opcional)", ir: "q:FS-02.05" });
 
   return (

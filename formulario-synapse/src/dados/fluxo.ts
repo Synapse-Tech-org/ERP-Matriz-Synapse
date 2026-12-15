@@ -86,6 +86,7 @@ function campoRespondido(campo: Campo, r: Respostas): boolean {
 /** Mensagem gentil quando falta algo (UI-05). `null` = pode seguir. */
 export function validar(p: Pergunta, r: Respostas): string | null {
   if (!p.obrigatoria) return null;
+  if (p.enviarDepois && r[`${p.codigo}.depois`] === true) return null;
   for (const campo of camposVisiveis(p, r)) {
     if (campo.opcional || campo.tipo === "nota" || campo.tipo === "interruptor" || campo.tipo === "deslizante") continue;
     if (!campoRespondido(campo, r)) {
@@ -101,6 +102,7 @@ export function validar(p: Pergunta, r: Respostas): string | null {
 /** Resumo legível de uma pergunta, para a revisão. */
 export function resumoDaPergunta(p: Pergunta, r: Respostas): string {
   const partes: string[] = [];
+  if (p.enviarDepois && r[`${p.codigo}.depois`] === true) return "Vai mandar depois pelo WhatsApp";
   for (const campo of camposVisiveis(p, r)) {
     const v = valorDe(r, campo);
     switch (campo.tipo) {

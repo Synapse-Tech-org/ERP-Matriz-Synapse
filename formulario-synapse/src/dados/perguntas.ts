@@ -1035,7 +1035,44 @@ export const CAPITULOS: Capitulo[] = [
         titulo: "Quais tipos de consulta ou exame vocês fazem? Tem alguma orientação para o paciente?",
         obrigatoria: true,
         foco: "agenda",
+        enviarDepois: "Prefiro mandar isso depois, pelo WhatsApp",
         campos: [{ tipo: "especial", id: "FS-12.02", componente: "tipos-consulta" }],
+      },
+      {
+        codigo: "FS-12.04",
+        titulo: "Mandar um lembrete antes da consulta?",
+        explicacao: "O lembrete vai primeiro. Depois dele vem o pedido de confirmação.",
+        obrigatoria: false,
+        foco: "agenda",
+        campos: [
+          {
+            tipo: "interruptor",
+            id: "FS-12.04",
+            rotulo: "Lembrete antes da consulta",
+            ligado: "O paciente recebe um lembrete alguns dias antes. A confirmação vem depois.",
+            desligado: "Sem lembrete antes da consulta.",
+            padrao: true,
+          },
+          {
+            tipo: "deslizante",
+            id: "FS-12.04.antecedencia",
+            rotulo: "Com antecedência de",
+            min: 1,
+            max: 7,
+            passo: 1,
+            padrao: 3,
+            formatar: (v) => (v === 1 ? "1 dia" : `${v} dias`),
+            quando: (r) => r["FS-12.04"] !== false,
+          },
+          {
+            tipo: "texto",
+            id: "FS-12.04.texto",
+            rotulo: "Mensagem do lembrete",
+            multilinha: true,
+            padrao: "Oi, [nome]! Passando para lembrar da sua consulta com [profissional], às [horário]. Em breve vamos pedir sua confirmação.",
+            quando: (r) => r["FS-12.04"] !== false,
+          },
+        ],
       },
       {
         codigo: "FS-12.03",
@@ -1074,30 +1111,6 @@ export const CAPITULOS: Capitulo[] = [
         ],
       },
       {
-        codigo: "FS-12.04",
-        titulo: "Mandar um lembrete no dia da consulta?",
-        obrigatoria: false,
-        foco: "agenda",
-        campos: [
-          {
-            tipo: "interruptor",
-            id: "FS-12.04",
-            rotulo: "Lembrete no dia",
-            ligado: "Algumas horas antes, o paciente recebe um lembrete.",
-            desligado: "Sem lembrete no dia.",
-            padrao: true,
-          },
-          {
-            tipo: "texto",
-            id: "FS-12.04.texto",
-            rotulo: "Mensagem do lembrete",
-            multilinha: true,
-            padrao: "Oi, [nome]! Lembrando da sua consulta hoje às [horário]. Até já!",
-            quando: (r) => r["FS-12.04"] !== false,
-          },
-        ],
-      },
-      {
         codigo: "FS-12.05",
         titulo: "E quem faltou ou cancelou, a assistente tenta reagendar?",
         obrigatoria: false,
@@ -1127,6 +1140,7 @@ export const CAPITULOS: Capitulo[] = [
         explicacao: "A lista vira uma pergunta frequente da assistente.",
         obrigatoria: false,
         foco: "chat",
+        enviarDepois: "Prefiro mandar isso depois, pelo WhatsApp",
         campos: [
           {
             tipo: "chips",

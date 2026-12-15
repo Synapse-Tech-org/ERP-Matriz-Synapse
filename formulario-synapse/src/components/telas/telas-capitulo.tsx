@@ -69,6 +69,8 @@ export function TelaPergunta({ pergunta, capitulo, indice, total, erro }: { perg
   const r = useRespostas();
   const delegar = useFormulario((s) => s.delegar);
   const delegada = useFormulario((s) => !!s.delegadas[pergunta.codigo]);
+  const definir = useFormulario((s) => s.definir);
+  const depois = pergunta.enviarDepois ? r[`${pergunta.codigo}.depois`] === true : false;
   const campos = camposVisiveis(pergunta, r);
   return (
     <div>
@@ -92,6 +94,21 @@ export function TelaPergunta({ pergunta, capitulo, indice, total, erro }: { perg
           </motion.div>
         ))}
       </div>
+      {pergunta.enviarDepois && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={depois}
+          onClick={() => definir(`${pergunta.codigo}.depois`, !depois)}
+          className={`mt-5 flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-[15px] ring-1 transition-colors duration-300 ${depois ? "bg-[var(--acento-suave)] text-texto ring-[var(--acento)]" : "bg-superficie/70 text-texto-suave ring-linha-forte hover:text-texto"}`}
+        >
+          <span className={`flex size-5 shrink-0 items-center justify-center rounded-md ring-1 transition-colors ${depois ? "bg-[var(--acento)] text-white ring-[var(--acento)]" : "bg-white ring-linha-forte"}`}>
+            {depois && <Icone nome="RiCheckLine" size={14} />}
+          </span>
+          <Icone nome="RiWhatsappLine" size={18} className="shrink-0" />
+          {texto(pergunta.enviarDepois, r)}
+        </button>
+      )}
       {pergunta.rodape && (
         <p className="mt-5 flex items-start gap-2 rounded-2xl bg-roxo-suave/70 px-4 py-3 text-sm text-[#3b2a9e] ring-1 ring-roxo-borda">
           <Icone nome="RiShieldCheckLine" size={17} className="mt-px shrink-0" /> {texto(pergunta.rodape, r)}
