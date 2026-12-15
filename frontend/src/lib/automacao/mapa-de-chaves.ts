@@ -78,10 +78,10 @@ export const MAPA_DE_CHAVES: Readonly<Record<string, DestinoDaChave>> = {
   "ia.comportamento.informar_precos_da_base": proprio("personalidade", "regras"),
   "ia.transferir_apos_mensagens": proprio("personalidade", "regras"),
   "ia.preenchimento_automatico": proprio("personalidade", "regras"),
+  [CHAVE_LIMITE_DIARIO_DO_RESUMO]: proprio("personalidade", "regras"),
   "ia.contexto.mensagens": proprio("personalidade", "parametros", { min: 5, max: 100, unidade: "mensagens" }),
   "ia.resposta.atraso_segundos": proprio("personalidade", "parametros", { min: 0, max: 30, unidade: "segundos" }),
   "ia.resposta.max_sequencia": proprio("personalidade", "parametros", { min: 1, max: 20, unidade: "mensagens" }),
-  [CHAVE_LIMITE_DIARIO_DO_RESUMO]: proprio("personalidade", "parametros"),
   "ia.preenchimento_automatico.intervalo_horas": proprio("personalidade", "parametros"),
   "ia.resumo.intervalo_horas": proprio("personalidade", "parametros"),
 

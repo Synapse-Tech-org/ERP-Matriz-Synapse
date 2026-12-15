@@ -1,18 +1,20 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 import { preencher } from "@/components/gestao/apoio";
 import { IconeFrontendV2 } from "@/components/shell/icone-frontend-v2";
 import { ErroDeCarregamento } from "@/components/ui/erro-de-carregamento";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { CHAVE_LIMITE_DIARIO_DO_RESUMO } from "@/lib/automacao/mapa-de-chaves";
 import type { ParametroAutomacao } from "@/lib/automacao/types";
 import { useAtualizarParametroAutomacao, useAtualizarResumoIa, useRecursosIa } from "@/lib/automacao/use-automacao";
 import type { TextosAutomacaoV2 } from "@/lib/config/textos-automacao-v2.padrao";
 import { useTextos } from "@/lib/config/textos-provider";
 
 import { Cartao } from "./cartao";
+import { useTextoDaChave } from "./cartao-de-ajustes";
 import { useAutomacaoV2 } from "./contexto";
 import estilos from "./personalidade.module.css";
 import type { Rascunhos } from "./use-rascunhos";
@@ -39,13 +41,14 @@ export function CartaoDeRegras({ parametros, rascunhos, podeEditar }: {
   const recursos = useRecursosIa();
   const resumo = recursos.data?.resumo;
   const transferirApos = parametros.find((p) => p.chave === CHAVE_TRANSFERIR_APOS);
+  const limiteDiario = parametros.find((p) => p.chave === CHAVE_LIMITE_DIARIO_DO_RESUMO);
   const comInterruptor = REGRAS_COM_INTERRUPTOR.flatMap((regra) => {
     const parametro = parametros.find((p) => p.chave === regra.chave && p.tipo === "BOOLEAN");
     return parametro ? [{ ...regra, parametro }] : [];
   });
   const total = comInterruptor.length + (resumo ? 1 : 0);
   const ativas = comInterruptor.filter(({ parametro }) => parametro.valor === "true").length + (resumo?.ativo ? 1 : 0);
-  if (total === 0 && !transferirApos && !recursos.isError) return null;
+  if (total === 0 && !transferirApos && !limiteDiario && !recursos.isError) return null;
 
   const daSecao = (secao: "conversa" | "depois") => comInterruptor
     .filter((regra) => regra.secao === secao)
@@ -64,10 +67,13 @@ export function CartaoDeRegras({ parametros, rascunhos, podeEditar }: {
           <RegraDeTransferencia parametro={transferirApos} rascunhos={rascunhos} podeEditar={podeEditar} />
         </Secao>
       )}
-      {(depois.length > 0 || resumo || recursos.isError) && (
+      {(depois.length > 0 || resumo || limiteDiario || recursos.isError) && (
         <Secao titulo={t.depois}>
           {resumo && <RegraDoResumo resumo={resumo} podeEditar={podeEditar} />}
           {depois}
+          {limiteDiario && (
+            <LimiteDiario parametro={limiteDiario} rascunhos={rascunhos} podeEditar={podeEditar} resumoLigado={resumo?.ativo ?? true} />
+          )}
           {recursos.isError && <li><ErroDeCarregamento mensagem={textos.erro} onTentarNovamente={() => recursos.refetch()} /></li>}
         </Secao>
       )}
@@ -87,23 +93,26 @@ function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
 
 interface TextoDaRegra { quando: string; acao: string }
 
-function LinhaDaRegra({ textos, ligada, controle, complemento, erro }: {
-  textos: TextoDaRegra;
+function LinhaDaRegra({ textos, ligada, controle, complemento, erro, ajuda }: {
+  textos: { quando: ReactNode; acao?: string };
   ligada: boolean;
   controle?: ReactNode;
   complemento?: ReactNode;
   erro?: string | null;
+  /** Explicação da linha inteira, abaixo dela. */
+  ajuda?: ReactNode;
 }) {
   return (
     <li className={estilos.regra} data-ligada={ligada}>
       <span className={estilos.quando}>{textos.quando}</span>
       <IconeFrontendV2 nome="arrow-right-line" />
       <div className={estilos.acao}>
-        <span>{textos.acao}</span>
+        {textos.acao && <span>{textos.acao}</span>}
         {complemento}
         {erro && <p role="alert">{erro}</p>}
       </div>
       {controle}
+      {ajuda}
     </li>
   );
 }
@@ -149,28 +158,51 @@ function RegraDoResumo({ resumo, podeEditar }: {
   );
 }
 
-/** Sempre vale: só a quantidade muda, por isso não tem interruptor nem entra na contagem. */
-function RegraDeTransferencia({ parametro, rascunhos, podeEditar }: { parametro: ParametroAutomacao; rascunhos: Rascunhos; podeEditar: boolean }) {
-  const textos = useTextos().automacao.v2.regras.itens.transferirApos;
+interface PropsDaQuantidade { parametro: ParametroAutomacao; rascunhos: Rascunhos; podeEditar: boolean }
+
+/** Número digitado na própria linha; quem grava é a barra de salvar da aba. */
+function Quantidade({ parametro, rascunhos, podeEditar, unidade, ...campo }: PropsDaQuantidade & { unidade?: string } & ComponentProps<typeof Input>) {
   const { min, max } = limitesDe(parametro);
-  const erro = rascunhos.erroDe(parametro);
   return (
-    <LinhaDaRegra textos={textos} ligada erro={erro} complemento={(
-      <span className={estilos.quantidade}>
-        <Input
-          type="number"
-          inputMode="numeric"
-          step="1"
-          min={min}
-          max={max}
-          aria-label={`${textos.quando}: ${textos.acao} (${textos.unidade})`}
-          aria-invalid={erro !== null}
-          value={rascunhos.valorDe(parametro)}
-          disabled={!podeEditar || rascunhos.salvando}
-          onChange={(evento) => rascunhos.editar(parametro.chave, evento.target.value)}
-        />
-        {textos.unidade}
-      </span>
+    <span className={estilos.quantidade}>
+      <Input
+        {...campo}
+        type="number"
+        inputMode="numeric"
+        step="1"
+        min={min}
+        max={max}
+        aria-invalid={rascunhos.erroDe(parametro) !== null}
+        value={rascunhos.valorDe(parametro)}
+        disabled={!podeEditar || rascunhos.salvando}
+        onChange={(evento) => rascunhos.editar(parametro.chave, evento.target.value)}
+      />
+      {unidade}
+    </span>
+  );
+}
+
+/** Sempre vale: só a quantidade muda, por isso não tem interruptor nem entra na contagem. */
+function RegraDeTransferencia(props: PropsDaQuantidade) {
+  const textos = useTextos().automacao.v2.regras.itens.transferirApos;
+  return (
+    <LinhaDaRegra textos={textos} ligada erro={props.rascunhos.erroDe(props.parametro)} complemento={(
+      <Quantidade {...props} unidade={textos.unidade} aria-label={`${textos.quando}: ${textos.acao} (${textos.unidade})`} />
     )} />
+  );
+}
+
+/** Teto de execuções do resumo e do preenchimento; continua editável com o resumo desligado. */
+function LimiteDiario({ resumoLigado, ...props }: PropsDaQuantidade & { resumoLigado: boolean }) {
+  const { rotulo, ajuda, unidade } = useTextoDaChave()(props.parametro.chave);
+  const id = useId();
+  return (
+    <LinhaDaRegra
+      textos={{ quando: <label htmlFor={id}>{rotulo}</label> }}
+      ajuda={<p id={`${id}-ajuda`} className={estilos.ajuda}>{ajuda}</p>}
+      ligada={resumoLigado}
+      erro={props.rascunhos.erroDe(props.parametro)}
+      complemento={<Quantidade {...props} unidade={unidade} id={id} className={estilos.seisDigitos} aria-describedby={`${id}-ajuda`} />}
+    />
   );
 }

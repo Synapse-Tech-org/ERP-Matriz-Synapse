@@ -14,7 +14,7 @@ const ROTULO = "Limite diário do resumo";
 const AJUDA = "O resumo e o preenchimento automático podem rodar, juntos ou separadamente, até o número de vezes "
   + "definido neste campo por dia, somando toda a instância. O limite renova à meia-noite, no horário de Brasília.";
 
-const estado = vi.hoisted(() => ({ aba: "geral", papel: "GESTOR", comLimite: true, valor: "0" }));
+const estado = vi.hoisted(() => ({ aba: "geral", papel: "GESTOR", comLimite: true, resumoAtivo: true, valor: "0" }));
 const gravar = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/config/textos-provider", () => ({ useTextos: () => textos }));
@@ -34,7 +34,7 @@ vi.mock("@/lib/automacao/use-automacao", async (importarOriginal) => ({
   useAtualizarParametroAutomacao: () => ({ mutate: gravar, mutateAsync: gravar, isPending: false, isError: false }),
   useTelemetriaAutomacao: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
   useRecursosIa: () => ({
-    data: { resumo: { ativo: true, gatilho: "AO_FINALIZAR", quantidadeMensagens: null }, preenchimentoAutomatico: true },
+    data: { resumo: { ativo: estado.resumoAtivo, gatilho: "AO_FINALIZAR", quantidadeMensagens: null }, preenchimentoAutomatico: true },
     isLoading: false, isError: false, refetch: vi.fn(),
   }),
   useAtualizarResumoIa: () => ({ mutate: vi.fn(), isPending: false }),
@@ -68,7 +68,7 @@ const salvar = () => screen.getAllByRole("button", { name: t.salvar }).find((bot
 
 beforeEach(() => {
   gravar.mockReset().mockResolvedValue(undefined);
-  Object.assign(estado, { aba: "geral", papel: "GESTOR", comLimite: true, valor: "0" });
+  Object.assign(estado, { aba: "geral", papel: "GESTOR", comLimite: true, resumoAtivo: true, valor: "0" });
 });
 
 describe("limite diário do resumo no layout V1", () => {
@@ -132,26 +132,40 @@ describe("limite diário do resumo no layout V1", () => {
 });
 
 describe("limite diário do resumo no layout V2", () => {
-  const titulo = t.v2.parametros.titulo;
+  const cartao = (titulo: string) => screen.getByRole("heading", { name: new RegExp(titulo) }).closest("section")!;
+  const interruptor = (regra: "resumo" | "preenchimento") =>
+    screen.getByRole("switch", { name: new RegExp(t.v2.regras.itens[regra].acao) });
   const abrir = () => {
-    Object.assign(estado, { aba: "personalidade" });
+    estado.aba = "personalidade";
     abrirV2();
-    fireEvent.click(screen.getByRole("button", { name: new RegExp(titulo) }));
   };
 
-  it("fica em Parâmetros avançados, com ajuda, unidade e faixa", () => {
+  it("fica no cartão Regras, abaixo do resumo e do preenchimento, com ajuda e unidade", () => {
     abrir();
+    expect(cartao(t.v2.regras.titulo)).toContainElement(campo());
+    expect(vemDepois(interruptor("resumo"), campo())).toBe(true);
+    expect(vemDepois(interruptor("preenchimento"), campo())).toBe(true);
     expect(campo()).toHaveValue(0);
+    expect(campo()).toHaveAttribute("min", "0");
     expect(campo()).toHaveAttribute("max", "100000");
-    expect(campo()).toHaveAccessibleDescription(expect.stringContaining(`${AJUDA} 0 = sem limite.`));
-    expect(screen.getByText("0 a 100000 · por dia")).toBeInTheDocument();
+    expect(campo()).toHaveAccessibleDescription(`${AJUDA} 0 = sem limite.`);
+    expect(screen.getByText("por dia")).toBeInTheDocument();
+  });
+
+  it("não se repete em Parâmetros avançados", () => {
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(t.v2.parametros.titulo) }));
+    expect(screen.getAllByRole("spinbutton", { name: ROTULO })).toHaveLength(1);
+    expect(cartao(t.v2.parametros.titulo)).not.toContainElement(campo());
   });
 
   it("salva pela barra da aba", async () => {
     abrir();
     fireEvent.change(campo(), { target: { value: "300" } });
+    expect(gravar).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: t.v2.comum.salvar }));
     await waitFor(() => expect(gravar).toHaveBeenCalledWith({ chave: CHAVE, valor: "300" }));
+    expect(gravar).toHaveBeenCalledTimes(1);
   });
 
   it.each(["-1", "100001", "1.5", ""])("recusa %j sem enviar", (invalido) => {
@@ -160,6 +174,13 @@ describe("limite diário do resumo no layout V2", () => {
     expect(campo()).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("button", { name: t.v2.comum.salvar })).toBeDisabled();
     expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it("com o resumo desligado, atenua a linha e continua editável", () => {
+    estado.resumoAtivo = false;
+    abrir();
+    expect(campo().closest("li")).toHaveAttribute("data-ligada", "false");
+    expect(campo()).toBeEnabled();
   });
 
   it("sem permissão de edição, fica somente leitura", () => {
