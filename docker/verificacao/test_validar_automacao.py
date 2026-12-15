@@ -69,6 +69,7 @@ def compose_base():
                     ("migracao-v21", "migrations/V21__ajustar_regra_do_router_a_duas_categorias.sql"),
                     ("migracao-v22", "migrations/V22__resumo_manual.sql"),
                     ("migracao-v23", "migrations/V23__alertas_operacionais.sql"),
+                    ("migracao-v24", "migrations/V24__indice_memoria_por_sessao.sql"),
                 )],
                 "deploy": {"replicas": 0, "restart_policy": {"condition": "none"}, "labels": {"traefik.enable": "false"}},
             },

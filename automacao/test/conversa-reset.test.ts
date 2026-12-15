@@ -16,8 +16,9 @@ function cenario(status = "EM_IA", falhaMemoria = false) {
   const inesperado = async () => { throw new Error("OPERACAO_INESPERADA"); };
   const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"fixture"},{
     modelos:{modeloRouter:"router",modeloInstitucional:"inst",modeloTriagem:"triagem"},
-    memoria:{historico:inesperado,registrarTurno:inesperado,async resetar(sessao) {
-      assert.equal(sessao,"atual");
+    memoria:{historico:inesperado,registrarTurno:inesperado,async resetar(lead,atendimento) {
+      assert.equal(lead,"lead-fixture");
+      assert.equal(atendimento,"atual");
       passos.push("limpar");
       if (falhaMemoria) throw new Error("BANCO_FORA");
     }},
@@ -37,7 +38,7 @@ function cenario(status = "EM_IA", falhaMemoria = false) {
       if (url.includes("/mensagens-recebidas/atendimento")) {
         assert.equal(new URL(url).searchParams.get("idExterno"),mensagem.mensagemId);
         passos.push("vinculo");
-        return {atendimentoId:"atual",ativo:status!=="FINALIZADO",status};
+        return {atendimentoId:"atual",leadId:"lead-fixture",ativo:status!=="FINALIZADO",status};
       }
       if (url.endsWith("/atual/envios-automacao/reservas")) {
         assert.deepEqual(corpo,{chave:"conversa:job"});

@@ -43,7 +43,7 @@ function fixture(o: Opcoes = {}) {
   let transferido = false, pendencia: {opcoes:string[];conteudo:string} | undefined;
   const http:TransporteJson = {chamar:async(url,_h,corpo,observador)=>{
     if (url.includes("/mensagens-recebidas/atendimento?"))
-      return {atendimentoId:"at1",ativo:true,status:transferido?"EM_ATENDIMENTO":"EM_IA"};
+      return {atendimentoId:"at1",leadId:"lead-fixture",ativo:true,status:transferido?"EM_ATENDIMENTO":"EM_IA"};
     if (url.endsWith("/automation-config")) return {parametros:[
       {chave:"transferencia.por_lista",valor:String(estado.porLista)},
       ...(estado.soDisponiveis ? [{chave:"ia.distribuicao.lista.so_disponiveis",valor:estado.soDisponiveis}] : []),
@@ -360,7 +360,7 @@ test("perfil do CRM sobrescreve o do banco; vazio mantem o do banco; invalido e 
       modelos:{modeloRouter:"r",modeloInstitucional:"i",modeloTriagem:"t"},
       memoria:{historico:async()=>[],registrarTurno:async()=>{},resetar:async()=>{}},
       http:{chamar:async(url)=>{
-        if (url.includes("/mensagens-recebidas/atendimento?")) return {atendimentoId:"at1",ativo:true,status:"EM_IA"};
+        if (url.includes("/mensagens-recebidas/atendimento?")) return {atendimentoId:"at1",leadId:"lead-fixture",ativo:true,status:"EM_IA"};
         if (url.endsWith("/automation-config")) return {parametros:[{chave:"transferencia.por_lista",valor:"false"},...crm]};
         if (url.includes("/atendentes/disponiveis")) return [ana];
         if (url.endsWith("/faq/ativas") || url.endsWith("/mensagens-sistema")) return [];

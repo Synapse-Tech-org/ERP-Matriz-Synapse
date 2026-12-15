@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { Pool, type PoolClient } from "pg";
 import { objeto } from "../conversa/json.js";
+import { MemoriaAgente } from "../conversa/agente/memoria.js";
 import type { ConfiguracaoBanco } from "../operacao/configuracao.js";
 import type { Pedido, ProcessarEv05 } from "./processar.js";
 
@@ -83,7 +84,7 @@ export class RuntimeEv05 {
         await db.query("INSERT INTO automacao_infra.followup_rodada(id,fluxo) VALUES($1,'resumo-manual') ON CONFLICT DO NOTHING",[id]);
         const prompt = await db.query("SELECT valor FROM automacao_infra.prompt_conversa WHERE chave='conversa.ia.prompt.ev05'");
         const etapas = p.iniciado ? await this.fluxo.interromper(p) :
-          await this.fluxo.executar(p, prompt.rows[0]?.valor ?? "", limite => this.consumir(db,id,limite));
+          await this.fluxo.executar(p, prompt.rows[0]?.valor ?? "", limite => this.consumir(db,id,limite), new MemoriaAgente(db));
         const sucesso = (etapas.includes("RESUMO_SALVO") || etapas.includes("RESUMO_REAPROVEITADO")) &&
           !etapas.some(c => c.startsWith("FALHA"));
         await db.query(`WITH fim AS (UPDATE automacao_infra.followup_rodada SET status=$2,finalizado_em=now(),

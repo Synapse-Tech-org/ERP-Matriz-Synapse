@@ -55,7 +55,7 @@ function fixture(modo: "menu" | "automatico" | "invalido" | "sem-setor" | "incer
   const textos:string[] = [], pedidosModelo:unknown[] = [];
   const http:TransporteJson = {chamar:async(url,_headers,corpo)=>{
     if (url.includes("/mensagens-recebidas/atendimento?")) return {
-      atendimentoId:"at1",ativo:true,status:transferido?"EM_ATENDIMENTO":"EM_IA",
+      atendimentoId:"at1",leadId:"lead-fixture",ativo:true,status:transferido?"EM_ATENDIMENTO":"EM_IA",
     };
     if (url.endsWith("/automation-config")) return {parametros:[
       {chave:"transferencia.por_lista",valor:"false"},

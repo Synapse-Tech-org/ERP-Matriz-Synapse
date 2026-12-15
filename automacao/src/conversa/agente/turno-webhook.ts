@@ -3,7 +3,7 @@ import { setTimeout as esperar } from "node:timers/promises";
 import { FalhaIntegracao, objeto, textoObrigatorio, type TransporteJson } from "../../followup/http.js";
 import type { CanalTexto } from "../envio-texto.js";
 import type { MensagemRecebida } from "../entrada.js";
-import type { MemoriaAgente } from "./memoria.js";
+import { LIMITE_LEITURA_MEMORIA, type MemoriaAgente } from "./memoria.js";
 import { criarAtendimentoCrm } from "./atendimento-crm.js";
 import type { ConfiguracaoModelo } from "./modelo.js";
 import { TransferenciaCrm } from "../crm/atendimento.js";
@@ -144,6 +144,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       [m.provedor,m.instancia,m.telefone,atendimento,"fora-expediente"]);
     let transferidoPara: { nome: string } | undefined;
     let dadosChatbot: string | undefined;
+    let falaRegistrada: string | undefined;
     let chaveTransferenciaConfirmada: string | undefined;
     const cardChatbot = recursos.cardChatbot;
     const limparInformacoesPendentes = () =>
@@ -191,11 +192,12 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         });
       } catch { throw new Error("ENVIADO_REGISTRO_CRM_PENDENTE"); }
       registrar?.("REGISTRO_CONCLUIDO_NO_CRM");
+      falaRegistrada = texto;
       return wamid;
     };
     if (comando?.tipo==="reset") {
       // A guarda acima exige que o CRM ja tenha devolvido este atendimento a IA.
-      try { await memoria.resetar(atendimento); }
+      try { await memoria.resetar(textoObrigatorio(vinculo.leadId), atendimento); }
       catch { throw new Error("RESET_MEMORIA_NAO_LIMPA"); }
       await limparInformacoesPendentes();
       registrar?.("RESET_MEMORIA_LIMPA");
@@ -208,7 +210,9 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     const executor = criarAtendimentoCrm(env, http, { ...agente, canal, prompts: { listarPrompts } });
     let perguntarSetor = false;
     const variaveisContato = {nome:m.nomeContato ?? ""};
-    const historico = entrada.tipo==="texto" && !sair ? await memoria.historico(atendimento,100) : [];
+    const leadDaMemoria = () => textoObrigatorio(vinculo.leadId);
+    const historico = entrada.tipo==="texto" && !sair
+      ? await memoria.historico(leadDaMemoria(), LIMITE_LEITURA_MEMORIA, atendimento) : [];
     if (entrada.tipo==="texto" && !sair) diagnostico?.registrar("MEMORIA_LIDA", { mensagens:historico.length });
     const agora = (recursos.agora ?? (()=>new Date()))();
     const opcoesSetor = opcoesTriagemSetor(headers["X-Synapse-Token"],[m.provedor,m.instancia,m.telefone,atendimento],agora.getTime());
@@ -504,7 +508,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       try { await transferencias.finalizar(atendimento,c.leadId,chaveListaSaida+":finalizar"); }
       catch { throw new Error("SAIR_FINALIZACAO_NAO_CONFIRMADA"); }
       registrar?.("SAIR_ATENDIMENTO_FINALIZADO");
-      try { await pendencias.limparCiclo(atendimento); }
+      try { await pendencias.limparCiclo(atendimento,c.leadId); }
       catch { throw new Error("SAIR_LIMPEZA_PENDENTE"); }
       await limparInformacoesPendentes();
       if (registroPendente) throw new Error("ENVIADO_REGISTRO_CRM_PENDENTE");
@@ -605,12 +609,19 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           tem_historico:historico.length > 0};
       },
     }, parametros);
-    if ("transferencia" in resposta && resposta.transferencia) return finalizarTransferencia();
+    const memorizar = async (respostaAoLead?: string) => {
+      try { await memoria.registrarTurno(leadDaMemoria(), entrada.texto, respostaAoLead); }
+      catch { throw new Error("CONVERSA_MEMORIA_PENDENTE"); }
+      diagnostico?.registrar("MEMORIA_GRAVADA", { mensagens:respostaAoLead ? 2 : 1 });
+    };
+    if ("transferencia" in resposta && resposta.transferencia) {
+      const resultado = await finalizarTransferencia();
+      await memorizar(falaRegistrada);
+      return resultado;
+    }
     if ("motivo" in resposta && resposta.motivo) return resposta.motivo;
     if (!("texto" in resposta)) throw new Error("RESPOSTA_AUSENTE");
-    try { await memoria.registrarTurno(atendimento, entrada.texto, resposta.texto); }
-    catch { throw new Error("ENVIADO_MEMORIA_PENDENTE"); }
-    diagnostico?.registrar("MEMORIA_GRAVADA", { mensagens:2 });
+    await memorizar(resposta.texto);
     return "ENVIADO_E_REGISTRADO";
   };
 }

@@ -38,6 +38,11 @@ function ambiente() {
   const anterior = {leadId:p.leadId, existe:false, atualizadoEm:null as string | null};
   let reservas = 0;
   const ctx = { ...p, contextoAte:corte, conteudoSuficiente:true, mensagens:[{remetente:"Lead",conteudo:"Olá"}] };
+  const falas = [{type:"human",content:"Preciso de um orçamento."},{type:"ai",content:"Vou encaminhar seu pedido."}];
+  const memoria = { async historico(lead: string, limite: number, atendimento?: string) {
+    assert.deepEqual([lead,limite,atendimento],[p.leadId,100,p.atendimentoId]);
+    return falas;
+  }};
   const ocupado = {preenchido:true};
   const ficha = { leadId:p.leadId, email:ocupado, empresa:ocupado, cpf:ocupado, localizacao:{preenchido:false},
     ultimaAvaliacaoEm:null as string | null };
@@ -58,20 +63,25 @@ function ambiente() {
   const executar = (disponivel = true) => fluxo.executar(p,"instrução editável",async limite => {
     reservas++;
     return disponivel && limite === 3;
-  });
+  }, memoria);
   const modelo = () => chamadas.filter(c => c.url.endsWith("/responses"));
-  return {config,ctx,ficha,chamadas,executar,modelo,http,anterior,reservas: () => reservas};
+  return {config,ctx,ficha,chamadas,executar,modelo,http,anterior,falas,reservas: () => reservas};
 }
 
 test("EV05: uma Responses, apenas campos vazios, mesmo corte e chaves distintas", async () => {
   const a = ambiente();
-  assert.deepEqual(await a.executar(),["ANALISE_REALIZADA","RESUMO_SALVO","FICHA_AVALIADA"]);
+  a.ctx.conteudoSuficiente = false;
+  assert.deepEqual(await a.executar(),["MEMORIA_LEAD_LIDA","ANALISE_REALIZADA","RESUMO_SALVO","FICHA_AVALIADA"]);
   assert.equal(a.modelo().length,1);
   assert.equal(a.chamadas.filter(c => c.url.includes("automation-config")).length,1);
   assert.ok(a.chamadas.some(c => c.url.endsWith("/automation-config")));
   const body = a.modelo()[0]!.corpo;
   assert.equal(body.store,false);
   assert.equal(body.input[0].content,"instrução editável");
+  assert.deepEqual(JSON.parse(body.input[1].content).mensagens, [
+    {remetente:"Cliente",conteudo:"Preciso de um orçamento."},
+    {remetente:"IA",conteudo:"Vou encaminhar seu pedido."},
+  ]);
   assert.deepEqual(body.text.format.schema.required,["resumo","localizacao"]);
   const resumo = a.chamadas.at(-2)!;
   assert.equal(resumo.headers["Idempotency-Key"],p.solicitacaoId);
@@ -134,7 +144,7 @@ test("EV05: bloqueios antes do gasto", async () => {
     (a:ReturnType<typeof ambiente>) => { a.config.parametros[0]!.valor = "0"; },
     (a:ReturnType<typeof ambiente>) => { a.config.parametros[0]!.valor = "1.5"; },
     (a:ReturnType<typeof ambiente>) => { a.config.parametros.push({ chave: "resumo.limite_diario", valor: "3" }); },
-    (a:ReturnType<typeof ambiente>) => { a.ctx.conteudoSuficiente = false; },
+    (a:ReturnType<typeof ambiente>) => { a.falas.length = 0; },
     (a:ReturnType<typeof ambiente>) => { a.ctx.leadId = randomUUID(); },
     (a:ReturnType<typeof ambiente>) => { a.config.resumo.habilitado = a.config.preenchimentoAutomatico.habilitado = false; },
   ]) {
@@ -145,7 +155,7 @@ test("EV05: bloqueios antes do gasto", async () => {
     assert.equal(a.chamadas.at(-1)!.corpo.status,"FALHOU");
   }
   const a = ambiente();
-  assert.deepEqual(await a.executar(false),["LIMITE_DIARIO_ATINGIDO"]);
+  assert.deepEqual(await a.executar(false),["MEMORIA_LEAD_LIDA","LIMITE_DIARIO_ATINGIDO"]);
   assert.equal(a.modelo().length,0);
 });
 

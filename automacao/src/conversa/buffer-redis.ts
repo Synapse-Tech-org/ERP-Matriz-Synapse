@@ -27,6 +27,7 @@ const adicionar = `${agora}
   redis.call('RPUSH',fila,ARGV[3])
   redis.call('EXPIRE',fila,ARGV[2])
   redis.call('ZADD',KEYS[1],math.min(agora+ARGV[4],inicio+ARGV[5]),KEYS[2])
+  redis.call('EXPIRE',KEYS[1],ARGV[2])
   return 1`;
 
 // Reserva, leitura e retirada do lote sao uma unica operacao. Mensagens

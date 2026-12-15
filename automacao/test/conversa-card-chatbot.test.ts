@@ -75,7 +75,7 @@ function cenario(modo: "direto"|"fila200"|"fila202"|"recusado"|"lista", erroCard
       function:{name:"transferir_atendimento",arguments:resumoAtivo==="true" ? argumentos : '{"atendenteId":null}'}}]}}]};
   }},"https://modelo.invalid","fixture",true,true);
   const http:TransporteJson = {async chamar(rota,headers,corpo,observar) {
-    if (rota.includes("/mensagens-recebidas/atendimento?")) return {atendimentoId:"at",status:"EM_IA",ativo:true};
+    if (rota.includes("/mensagens-recebidas/atendimento?")) return {atendimentoId:"at",leadId:"lead-fixture",status:"EM_IA",ativo:true};
     if (rota.endsWith("/automation-config")) return {parametros:[
       {chave:"transferencia.por_lista",valor:String(modo==="lista")},
       {chave:"ia.distribuicao.fila_aguardando_humano",valor:String(modo.startsWith("fila"))}]};

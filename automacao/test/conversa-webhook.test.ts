@@ -52,7 +52,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
       leituras++;
       assert.ok([idEntradaCrm(mensagem!),idEntradaCrm({...mensagem!,mensagemId:"clique1"})]
         .includes(new URL(url).searchParams.get("idExterno") ?? ""));
-      return { ativo:true, status:transferido || (opcao==="assumido" && leituras>1) ? "EM_ATENDIMENTO" : "EM_IA", atendimentoId:"at1" };
+      return { ativo:true, status:transferido || (opcao==="assumido" && leituras>1) ? "EM_ATENDIMENTO" : "EM_IA", atendimentoId:"at1", leadId:"lead-fixture" };
     }
     if (url.endsWith("/faq/ativas")) return expediente
       ? [{pergunta:"Qual o horario de atendimento?",resposta:"Segunda a sexta das 8h as 23h"}] : [];
@@ -175,7 +175,10 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     },
       listarDestinosNominais:async()=>[{usuarioId:atendente,nome:"Ana Souza"},
         ...(expediente.nominal==="ambiguo" ? [{usuarioId:setorVendas,nome:"Ana Silva"}] : [])]}} : {}),
-    memoria:{historico:async () => expediente ? [{type:"human",content:"conversa anterior"}] : [],registrarTurno:async () => { passos.push("memoria"); },
+    memoria:{historico:async (lead,limite,atendimento) => {
+      assert.deepEqual([lead,limite,atendimento],["lead-fixture",100,"at1"]);
+      return expediente ? [{type:"human",content:"conversa anterior"}] : [];
+    },registrarTurno:async (lead) => { assert.equal(lead,"lead-fixture"); passos.push("memoria"); },
       resetar:async () => { throw new Error("Nao deve resetar em turnos comuns"); }},
     agente:{ modelo, prompts:{listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"prompt fixture"}))},
       canal:{enviar:async n => {
@@ -305,7 +308,7 @@ test("triagem transfere por escolha ou rodizio; nao confirma sem retorno do CRM 
   for (const opcao of ["transferir especifico","transferir rodizio"]) {
     const {passos,processar} = simular(opcao);
     assert.equal(await processar("job",mensagem!),"TRANSFERIDO_NO_CRM");
-    assert.deepEqual(passos,["modelo","modelo","transferencia"]);
+    assert.deepEqual(passos,["modelo","modelo","transferencia","memoria"]);
   }
   const semConfirmacao = simular("transferir sem confirmacao");
   await assert.rejects(semConfirmacao.processar("job",mensagem!),/TRANSFERENCIA_NAO_CONFIRMADA/);
@@ -373,7 +376,7 @@ test("fora do expediente o modelo escolhe pelo nome em texto livre sem regex; am
   const pedido = pedir("Oi! Era com a Ana Souza que eu tava vendo aquilo... consegue me passar pra ela?");
   const etapas:string[]=[];
   assert.equal(await s.processar("job",pedido,e=>etapas.push(e)),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
-  assert.deepEqual(s.passos,["modelo","modelo","transferencia","lembrete","reserva","canal","registro"]);
+  assert.deepEqual(s.passos,["modelo","modelo","transferencia","lembrete","reserva","canal","registro","memoria"]);
   assert.ok(etapas.includes("HORARIO_FONTE_CRM") && etapas.includes("LEMBRETE_RETORNO_CONFIRMADO_NO_CRM"));
   const falha = simular("transferir fora",undefined,{falharLembrete:true,nominal:"unico"});
   await assert.rejects(falha.processar("job",pedido),/TRANSFERIDO_LEMBRETE_NAO_CONFIRMADO/);
@@ -386,7 +389,7 @@ test("fora do expediente, a IA recebe o catalogo e encaminha por setor com o vin
   const etapas:string[] = [];
   assert.equal(await s.processar("job",m,e=>etapas.push(e)),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
   assert.ok(etapas.includes("TRANSFERENCIA_FORA_EXPEDIENTE_POR_SETOR"));
-  assert.deepEqual(s.passos.slice(2),["transferencia","lembrete","reserva","canal","registro"]);
+  assert.deepEqual(s.passos.slice(2),["transferencia","lembrete","reserva","canal","registro","memoria"]);
   assert.equal(s.consultasSetores(),1);
 });
 
@@ -395,7 +398,7 @@ test("setor indisponivel envia lista de fallback, sem atribuir no rodizio global
   const s = simular("transferir fora",undefined,{distribuiFora:true,escolhaSetor:"valida",recusado:true});
   assert.equal(await s.processar("job",m),"LISTA_ATENDENTES_ENVIADA");
   assert.match(s.listas[0]!.texto,/atendente vinculado/);
-  assert.deepEqual(s.passos.slice(2),["transferencia","reserva","lista","registro"]);
+  assert.deepEqual(s.passos.slice(2),["transferencia","reserva","lista","registro","memoria"]);
   const clique:MensagemRecebida = {...m,mensagemId:"clique1",conteudo:{tipo:"clique",origem:"lista",
     opcaoId:s.listas[0]!.opcoes[0]!.id,rotulo:"Ana"}};
   assert.equal(await s.processar("clique",clique),"TRANSFERIDO_COM_LEMBRETE_E_AVISO");
@@ -409,7 +412,7 @@ test("sem setor ou atendentes, o fallback nao tenta o rodizio global nem envia l
   const m:MensagemRecebida = {...mensagem!,conteudo:{tipo:"texto",texto:"Quero falar com um atendente"}};
   const s = simular("transferir fora",undefined,{distribuiFora:true,semEquipe:true});
   assert.equal(await s.processar("job",m),"FORA_EXPEDIENTE_FALLBACK_SEM_EQUIPE");
-  assert.deepEqual(s.passos.slice(2),["reserva","canal","registro"]);
+  assert.deepEqual(s.passos.slice(2),["reserva","canal","registro","memoria"]);
   assert.equal(s.consultasSetores(),1);
 });
 
@@ -440,7 +443,7 @@ test("aviso configurado e enviado e registrado so depois da transferencia confir
   for (const opcao of ["transferir com aviso","transferir rodizio com aviso"]) {
     const {passos,processar} = simular(opcao);
     assert.equal(await processar("job",mensagem!),"TRANSFERIDO_COM_AVISO_REGISTRADO");
-    assert.deepEqual(passos,["modelo","modelo","transferencia","reserva","canal","registro"]);
+    assert.deepEqual(passos,["modelo","modelo","transferencia","reserva","canal","registro","memoria"]);
   }
 });
 

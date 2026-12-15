@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { sessaoDoLead } from "./memoria.js";
 
 export interface ContatoPendencia {
   leadId: string;
@@ -17,7 +18,7 @@ export interface PendenciasAtendente {
   aberta(contato: ContatoPendencia): Promise<PendenciaAtendente | null>;
   reivindicar(id: string): Promise<boolean>;
   resolver(id: string, concluida: boolean): Promise<void>;
-  limparCiclo(atendimento: string): Promise<void>;
+  limparCiclo(atendimento: string, leadId?: string): Promise<void>;
 }
 
 export class PendenciasAtendentePostgres implements PendenciasAtendente {
@@ -59,12 +60,13 @@ export class PendenciasAtendentePostgres implements PendenciasAtendente {
       [id, concluida ? "CONCLUIDA" : "AGUARDANDO"]);
   }
 
-  async limparCiclo(atendimento: string) {
+  async limparCiclo(atendimento: string, leadId?: string) {
     // CTEs fazem a limpeza no mesmo commit, sem apagar envios aceitos ou incertos.
     await this.banco.query(
-      `WITH memoria AS (DELETE FROM public.n8n_chat_histories WHERE session_id=$1)
+      `WITH memoria AS (DELETE FROM public.n8n_chat_histories WHERE session_id IN ($1,$2))
         UPDATE public.follow_ups_temporary SET status='CANCELADO_SAIDA_CLIENTE',updated_at=now()
         WHERE crm_atendimento_id=$1 AND enviado_em IS NULL AND whatsapp_message_id IS NULL
-          AND status NOT IN ('ENVIADO','EM_ENVIO','INCERTO','CANCELADO_SAIDA_CLIENTE')`, [atendimento]);
+          AND status NOT IN ('ENVIADO','EM_ENVIO','INCERTO','CANCELADO_SAIDA_CLIENTE')`,
+      [atendimento, leadId ? sessaoDoLead(leadId) : null]);
   }
 }

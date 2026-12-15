@@ -1,5 +1,6 @@
 import { setTimeout as esperar } from "node:timers/promises";
-import { lista, objeto, texto } from "../conversa/json.js";
+import { lista, objeto } from "../conversa/json.js";
+import { lerFalasMemoria, LIMITE_LEITURA_MEMORIA, type MemoriaAgente } from "../conversa/agente/memoria.js";
 import { FalhaIntegracao, type TransporteJson } from "../followup/http.js";
 import { campos, type Campo, type ModeloEv05 } from "./modelo.js";
 
@@ -50,7 +51,8 @@ export class ProcessarEv05 {
     } catch { return ["FALHA_INTERRUPCAO", "FALHA_CALLBACK"]; }
   }
 
-  async executar(p: Pedido, prompt: string, reservar: (limite: number) => Promise<boolean>) {
+  async executar(p: Pedido, prompt: string, reservar: (limite: number) => Promise<boolean>,
+    memoria: Pick<MemoriaAgente, "historico">) {
     const { solicitacaoId, atendimentoId, leadId } = p;
     const lead = "ev05/leads/" + leadId;
     const status = (status: string, erroCodigo?: string) => this.crm(lead + "/resumo-status",
@@ -95,11 +97,15 @@ export class ProcessarEv05 {
       const ctx = await this.crm("ev05/atendimentos/" + atendimentoId + "/contexto");
       if (ctx.atendimentoId !== atendimentoId || ctx.leadId !== leadId ||
           !Number.isFinite(Date.parse(String(ctx.contextoAte)))) return falhar("FALHA_CONTEXTO");
-      const mensagens = lista(ctx.mensagens).map(objeto)
-        .map(m => ({ remetente: texto(m.remetente) || "", conteudo: texto(m.conteudo)?.trim() || "" }))
-        .filter(m => m.conteudo);
-      if (ctx.conteudoSuficiente !== true || !mensagens.length) return falhar("CONTEXTO_INSUFICIENTE");
+      // O CRM autoriza o atendimento e fornece o corte da escrita, nao as falas para a IA.
+      const falas = lerFalasMemoria(await memoria.historico(leadId, LIMITE_LEITURA_MEMORIA, atendimentoId));
+      if (!falas.some(f => f.role === "user")) {
+        etapas.push("MEMORIA_LEAD_VAZIA");
+        return falhar("CONTEXTO_INSUFICIENTE");
+      }
+      const mensagens = falas.map(f => ({ remetente: f.role === "user" ? "Cliente" : "IA", conteudo: f.content }));
       if (JSON.stringify(mensagens).length > 64000) return falhar("FALHA_CONTEXTO_GRANDE");
+      etapas.push("MEMORIA_LEAD_LIDA");
 
       let camposVazios: Campo[] = [];
       if (ficha.habilitado === true) {

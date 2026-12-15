@@ -42,7 +42,7 @@ function turnoDeTeste(opcao: "fila"|"replay"|"outro409") {
   const envios:string[] = [];
   const modelo = simularModelo("ferramenta").modelo;
   const http:TransporteJson = {async chamar(url,_headers,corpo,observar) {
-    if (url.includes("/mensagens-recebidas/atendimento?")) return {ativo:true,atendimentoId:"at",status:"EM_IA"};
+    if (url.includes("/mensagens-recebidas/atendimento?")) return {ativo:true,atendimentoId:"at",leadId:"lead-fixture",status:"EM_IA"};
     if (url.endsWith("/automation-config")) return {parametros:[
       {chave:"transferencia.por_lista",valor:"false"},
       {chave:"ia.distribuicao.fila_aguardando_humano",valor:"true"},

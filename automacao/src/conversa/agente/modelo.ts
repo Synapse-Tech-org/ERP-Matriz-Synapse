@@ -1,5 +1,6 @@
 import type { ObservacaoHttp, TransporteJson } from '../../followup/http.js';
 import { objeto, texto } from '../json.js';
+import { lerFalasMemoria, type Fala } from './memoria.js';
 import { lerSaidaResponses } from './responses.js';
 import { lerPrompts, preencherContexto, type Parametro } from './prompts.js';
 import { instrucoesPerfil, mesclarPerfil } from './perfil.js';
@@ -32,7 +33,6 @@ export interface DadosAtendimento {
   perfilCrm?: readonly {chave:string;valor:string}[];
 }
 
-type Fala = { role:'user'|'assistant'; content:string };
 type RespostaModelo = { intencao:string; texto:string } | { intencao:string; transferencia:true };
 export interface ConfiguracaoModelo {
   modeloRouter:string; modeloInstitucional:string; modeloTriagem:string;
@@ -160,12 +160,7 @@ export class ModeloDeAtendimento {
     const intencao = lerIntencao(await this.completar('OPENAI_ROUTER',config.modeloRouter,
       [config.router,config.regras?.router].filter(Boolean).join('\n\n'),entrada,[],undefined,diagnostico));
     registrar?.(`ROUTER_${intencao}`);
-    const falas: Fala[] = [];
-    for (const bruto of historico) {
-      const m = objeto(bruto);
-      const conteudo = texto(m.content ?? objeto(m.data).content);
-      if (conteudo && (m.type==='human' || m.type==='ai')) falas.push({role:m.type==='ai'?'assistant':'user',content:conteudo});
-    }
+    const falas = lerFalasMemoria(historico);
     const institucional = intencao==='DUVIDA_INSTITUCIONAL';
     registrar?.(institucional ? 'CAMINHO_INSTITUCIONAL' : 'CAMINHO_TRIAGEM');
     const regras = institucional?config.institucional:config.triagem;

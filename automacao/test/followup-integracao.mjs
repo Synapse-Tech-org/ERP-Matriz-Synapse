@@ -13,6 +13,7 @@ import { chaveLimpezaFollowup } from "../dist/src/followup/configuracao-limpeza.
 import { RepositorioExecucoesPostgres } from "../dist/src/operacao/postgres.js";
 import { lerRegrasCrm } from "../dist/src/followup/configuracao-crm.js";
 import { iniciarConversa } from "../dist/src/conversa/runtime.js";
+import { MemoriaAgente } from "../dist/src/conversa/agente/memoria.js";
 import { chavesPrompt } from "../dist/src/conversa/agente/prompts.js";
 import { PendenciasAtendentePostgres } from "../dist/src/conversa/agente/pendencia-atendente.js";
 import { idConversa } from "../dist/src/conversa/webhook.js";
@@ -354,7 +355,12 @@ try {
 
     // Fila e memoria reais, com CRM e provedor simulados na rede local do teste.
     const telefoneTeste = "5511999990001";
-    const sessaoReset = randomUUID(), outraSessao = randomUUID();
+    const sessaoReset = randomUUID(), outraSessao = randomUUID(), leadReset = randomUUID();
+    const sessaoUnificada = "lead:" + leadReset;
+    const memoriaAgente = new MemoriaAgente(pool);
+    await memoriaAgente.registrarTurno(leadReset,"Pedido antigo","Solicitação entendida");
+    assert.equal((await memoriaAgente.historico(leadReset,100,randomUUID())).length,2);
+    assert.deepEqual(await memoriaAgente.historico(randomUUID(),100),[]);
     await pool.query("INSERT INTO public.n8n_chat_histories(session_id,message) VALUES ($1,'{}'),($2,'{}')",
         [sessaoReset,outraSessao]);
     const entrada = {provedor:"evolution",instancia:"hml",mensagemId:"reset-fixture",telefone:telefoneTeste,
@@ -367,7 +373,7 @@ try {
         rotas.push(rota);
         const respostas = {
             "/internal/v1/automation-config":{parametros:[{chave:"automacao.comando_reset",valor:"#reset"}]},
-            "/internal/v1/mensagens-recebidas/atendimento":{atendimentoId:sessaoReset,ativo:true,status:"EM_IA"},
+            "/internal/v1/mensagens-recebidas/atendimento":{atendimentoId:sessaoReset,leadId:leadReset,ativo:true,status:"EM_IA"},
             ["/internal/v1/atendimentos/"+sessaoReset+"/envios-automacao/reservas"]:
                 {atendimentoId:sessaoReset,chave:"conversa:"+id,novaReserva:true},
             "/message/sendText/hml":{key:{id:"wamid.fixture",fromMe:true}},
@@ -401,7 +407,7 @@ try {
         assert.deepEqual(detalhe?.etapas.map(e=>e.nome),
             ["RESET_MEMORIA_LIMPA","ENVIO_ACEITO_PELO_PROVEDOR","REGISTRO_CONCLUIDO_NO_CRM","RESET_CONFIRMADO"]);
         const {rows:memoria} = await pool.query("SELECT session_id FROM public.n8n_chat_histories WHERE session_id=ANY($1)",
-            [[sessaoReset,outraSessao]]);
+            [[sessaoReset,outraSessao,sessaoUnificada]]);
         assert.deepEqual(memoria,[{session_id:outraSessao}]);
         assert.equal(rotas.filter(rota=>rota==="/message/sendText/hml").length,1);
         assert.equal(rotas.length,6,"nao ha chamada para devolver ou alterar o atendimento");
