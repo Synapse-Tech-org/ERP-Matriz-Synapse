@@ -21,6 +21,7 @@ public class ConteudoDoAgente {
     public static final String FAQ = "ia.faq";
     public static final String MENSAGENS = "automacao.mensagens_sistema";
     public static final String LISTA_ATENDENTE_INDISPONIVEL = "ia.distribuicao.lista.atendente_indisponivel";
+    public static final String SETOR_DO_VINCULO = "ia.distribuicao.setor_do_vinculo";
     public static final String PERFIL_NOME = "ia.perfil.nome";
     public static final String PERFIL_INSTRUCOES = "ia.perfil.instrucoes";
     public static final String PERFIL_TOM = "ia.perfil.tom";
@@ -60,14 +61,14 @@ public class ConteudoDoAgente {
     }
 
     /**
-     * O perfil da IA pode ficar vazio: vazio quer dizer "a automacao usa o valor do proprio painel". Nas demais chaves o
-     * valor em branco segue recusado.
+     * O perfil vazio usa o painel; o setor do vinculo vazio nao prioriza nenhum setor na triagem.
      */
     public boolean aceitaVazio(String chave) {
         return PERFIL_NOME.equals(chave)
                 || PERFIL_INSTRUCOES.equals(chave)
                 || PERFIL_TOM.equals(chave)
-                || PERFIL_TAMANHO.equals(chave);
+                || PERFIL_TAMANHO.equals(chave)
+                || SETOR_DO_VINCULO.equals(chave);
     }
 
     public void validar(String chave, String valor) {
@@ -75,6 +76,11 @@ public class ConteudoDoAgente {
             case FAQ -> faqAtiva(valor);
             case MENSAGENS -> mensagensAtivas(valor);
             case LISTA_ATENDENTE_INDISPONIVEL -> exigirUmDe(chave, valor, OPCOES_ATENDENTE_INDISPONIVEL, false);
+            case SETOR_DO_VINCULO -> {
+                if (!valor.isEmpty() && !valor.matches("(?i)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")) {
+                    throw invalida(chave, "esperado UUID do setor ou vazio");
+                }
+            }
             case PERFIL_NOME -> limitar(chave, valor, LIMITE_NOME);
             case PERFIL_INSTRUCOES -> limitar(chave, valor, LIMITE_INSTRUCOES);
             case PERFIL_TOM -> exigirUmDe(chave, valor, OPCOES_TOM, true);

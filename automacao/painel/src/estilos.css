@@ -653,6 +653,16 @@ tbody tr:hover {
   gap: 8px 20px;
   max-width: 100%;
 }
+.prompt-vinculo-editor {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prompt-vinculo-editor .config-field {
+  min-width: 0;
+  max-width: 100%;
+}
 .prompt-setting {
   display: grid;
   min-width: 0;

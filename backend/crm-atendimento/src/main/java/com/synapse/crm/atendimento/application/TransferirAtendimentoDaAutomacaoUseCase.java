@@ -64,10 +64,8 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
     }
 
     /**
-     * Rodizio, opcionalmente restrito a <em>um setor</em> (D3a). O chamador escolhe o setor, nunca o usuario. Antes
-     * do rodizio, com a chave {@code ia.distribuicao.atendente_vinculado} ligada, o atendente vinculado ao lead
-     * recebe direto se ainda estiver elegivel agora (ativo, online, disponivel para a IA, fora de setor que nao
-     * recebe da triagem); senao vale o rodizio e quem recebe passa a ser o vinculado (listener de reacao).
+     * Rodizio, opcionalmente restrito a um setor. Quando ha um setor explicito, so o setor configurado pode priorizar um
+     * vinculado elegivel do proprio setor. Sem triagem por setor, a preferencia historica continua valendo.
      */
     @PreAuthorize("hasRole('SERVICO')")
     @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER)
@@ -81,7 +79,7 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
     }
 
     /**
-     * A escolha de quem recebe, sem transferir: vinculado elegivel, depois rodizio (estrategia, setor, presenca e
+     * A escolha de quem recebe, sem transferir: setor, vinculado elegivel se permitido e rodizio (estrategia, presenca e
      * pausa de gestao). E o unico caminho do rodizio, tambem para a nova tentativa da fila e para o
      * {@code aguardar-atendente}: nenhum deles ve quem esta fora do rodizio (por exemplo, a cirurgia). Chame com o
      * lock de distribuicao em maos.
@@ -89,18 +87,18 @@ public class TransferirAtendimentoDaAutomacaoUseCase {
     @PreAuthorize("hasRole('SERVICO')")
     @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER, propagation = Propagation.MANDATORY)
     public Optional<AtendenteDisponivelParaIa> escolherDestino(UUID atendimentoId, UUID setorId) {
-        return vinculadoElegivel(atendimentoId).or(() -> primeiroDoRodizio(setorId));
+        if (setorId == null) {
+            return vinculadoElegivel(atendimentoId).or(() -> listarDisponiveis.executar().stream().findFirst());
+        }
+        // Valida o setor antes de resolver o vinculo. O repositorio exige que o setor escolhido seja o configurado.
+        var elegiveis = listarDisponiveis.executar(setorId);
+        return vinculos.vinculadoDoAtendimento(atendimentoId, setorId)
+                .flatMap(id -> elegiveis.stream().filter(atendente -> atendente.usuarioId().equals(id)).findFirst())
+                .or(() -> elegiveis.stream().findFirst());
     }
 
     private Optional<AtendenteDisponivelParaIa> vinculadoElegivel(UUID atendimentoId) {
         return vinculos.vinculadoDoAtendimento(atendimentoId).flatMap(listarDisponiveis::disponivelPorId);
-    }
-
-    /** Sem setor pedido chama exatamente o que sempre chamou ({@code executar()}), sem argumento. */
-    private Optional<AtendenteDisponivelParaIa> primeiroDoRodizio(UUID setorId) {
-        return (setorId == null ? listarDisponiveis.executar() : listarDisponiveis.executar(setorId))
-                .stream()
-                .findFirst();
     }
 
     /**

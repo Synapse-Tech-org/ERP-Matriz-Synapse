@@ -35,6 +35,13 @@ class VinculoDoLeadRepositorioJdbc implements VinculoDoLeadRepositorio {
 
     static final String CHAVE = "ia.distribuicao.atendente_vinculado";
 
+    private static final String TRIAGEM_POR_SETOR =
+            """
+            (EXISTS (SELECT 1 FROM configuracao_automacao
+                      WHERE chave = 'ia.distribuicao.por_setor' AND lower(btrim(valor)) = 'true')
+             AND EXISTS (SELECT 1 FROM feature_flag WHERE chave = 'setores' AND habilitado))
+            """;
+
     /** Só executa com a chave ligada (guarda em {@link #habilitado()}); desligada não chega aqui. */
     private static final String SQL_VINCULADO_DO_ATENDIMENTO =
             """
@@ -42,7 +49,14 @@ class VinculoDoLeadRepositorioJdbc implements VinculoDoLeadRepositorio {
               FROM atendimento a
               JOIN lead_atendente_vinculado v ON v.lead_id = a.lead_id
              WHERE a.id = ?
-            """;
+               AND ((?::uuid IS NULL AND NOT %s)
+                    OR EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+                                WHERE us.usuario_id = v.atendente_id AND s.id = ?
+                                  AND s.ativo AND s.recebe_da_triagem
+                                  AND EXISTS (SELECT 1 FROM configuracao_automacao cfg
+                                               WHERE cfg.chave = 'ia.distribuicao.setor_do_vinculo'
+                                                 AND lower(cfg.valor) = s.id::text)))
+            """.formatted(TRIAGEM_POR_SETOR);
 
     private static final String SQL_HABILITADO =
             "SELECT lower(btrim(valor)) = 'true' FROM configuracao_automacao WHERE chave = ?";
@@ -78,14 +92,14 @@ class VinculoDoLeadRepositorioJdbc implements VinculoDoLeadRepositorio {
     }
 
     @Override
-    public Optional<UUID> vinculadoDoAtendimento(UUID atendimentoId) {
+    public Optional<UUID> vinculadoDoAtendimento(UUID atendimentoId, UUID setorId) {
         if (!habilitado()) {
             return Optional.empty();
         }
         return chat.query(
                         SQL_VINCULADO_DO_ATENDIMENTO,
                         (linha, indice) -> linha.getObject("atendente_id", UUID.class),
-                        atendimentoId)
+                        atendimentoId, setorId, setorId)
                 .stream()
                 .findFirst();
     }

@@ -46,6 +46,8 @@ class DistribuicaoPorSetorEVinculadoIT extends PostgresIT {
     private static final String TOKEN = "e229-distribuicao-token";
     private static final String PREFIXO = "E229-DIST-";
     private static final String CHAVE_VINCULADO = "ia.distribuicao.atendente_vinculado";
+    private static final String CHAVE_POR_SETOR = "ia.distribuicao.por_setor";
+    private static final String CHAVE_SETOR_DO_VINCULO = "ia.distribuicao.setor_do_vinculo";
 
     @Autowired private TestRestTemplate http;
     @Autowired private JdbcTemplate jdbc;
@@ -80,6 +82,8 @@ class DistribuicaoPorSetorEVinculadoIT extends PostgresIT {
     private void desligarTudo() {
         jdbc.update("UPDATE feature_flag SET habilitado = FALSE WHERE chave = 'setores'");
         jdbc.update("UPDATE configuracao_automacao SET valor = 'false' WHERE chave = ?", CHAVE_VINCULADO);
+        jdbc.update("UPDATE configuracao_automacao SET valor = 'false' WHERE chave = ?", CHAVE_POR_SETOR);
+        definirSetorDoVinculo(null);
         CachesDeConfiguracao.aguardarSetores(flags, false);
         CachesDeConfiguracao.aguardarVinculado(vinculos, false);
     }
@@ -347,6 +351,113 @@ class DistribuicaoPorSetorEVinculadoIT extends PostgresIT {
         assertThat(transferirProximo(atendimento, "vd-1", null).getStatusCode()).isEqualTo(HttpStatus.OK);
 
         assertThat(dono(atendimento)).isEqualTo(vendedor);
+    }
+
+    @Test
+    void suporteNaoUsaOVinculoNaEscolhaMasContinuaGravandoOResponsavel() {
+        UUID vendas = ligarPreferenciaDeVendas();
+        UUID suporte = criarSetor("Suporte", true);
+        UUID vendedor = criarAtendente("VENDEDOR", vendas);
+        UUID atendenteSuporte = criarAtendente("SUPORTE", suporte);
+        UUID atendimento = criarAtendimentoNaIa("vendedor-pede-suporte");
+        UUID lead = leadDe(atendimento);
+        vincular(lead, vendedor);
+
+        assertThat(transferirProximo(atendimento, "suporte", Map.of("setorId", suporte)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(dono(atendimento)).isEqualTo(atendenteSuporte);
+        assertThat(vinculoDe(lead)).isEqualTo(atendenteSuporte);
+
+        UUID outro = criarAtendimentoNaIa("suporte-sem-vinculo");
+        assertThat(transferirProximo(outro, "suporte-novo", Map.of("setorId", suporte)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(vinculoDe(leadDe(outro))).isEqualTo(atendenteSuporte);
+    }
+
+    @Test
+    void vendasPriorizaVendedorVinculadoMasNaoVinculoLegadoDeSuporte() {
+        UUID vendas = ligarPreferenciaDeVendas();
+        UUID suporte = criarSetor("Suporte", true);
+        UUID vendedor = criarAtendente("VENDEDOR-VINCULADO", vendas);
+        UUID outroVendedor = criarAtendente("VENDEDOR-RODIZIO", vendas);
+        UUID atendenteSuporte = criarAtendente("SUPORTE", suporte);
+        criarAbertos("vendedor-ocupado", vendedor, 3);
+
+        UUID retorno = criarAtendimentoNaIa("retorno-a-vendas");
+        vincular(leadDe(retorno), vendedor);
+        jdbc.update("UPDATE setor SET nome = ? WHERE id = ?", PREFIXO + "Acessorios", vendas);
+        assertThat(transferirProximo(retorno, "vendas-retorno", Map.of("setorId", vendas)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(dono(retorno)).isEqualTo(vendedor);
+
+        UUID legado = criarAtendimentoNaIa("vinculo-legado-suporte");
+        vincular(leadDe(legado), atendenteSuporte);
+        assertThat(transferirProximo(legado, "vendas-legado", Map.of("setorId", vendas)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(dono(legado)).isEqualTo(outroVendedor);
+        assertThat(vinculoDe(leadDe(legado))).isEqualTo(outroVendedor);
+    }
+
+    @Test
+    void mudancaDaConfiguracaoValeNoProximoPedidoEApagarVoltaAoRodizio() {
+        UUID setor = ligarPreferenciaDeVendas();
+        UUID acessorios = criarSetor("Acessorios", true);
+        criarAtendente("VENDEDOR", setor);
+        UUID vinculado = criarAtendente("ACESSORIOS-VINCULADO", acessorios);
+        UUID rodizio = criarAtendente("ACESSORIOS-RODIZIO", acessorios);
+        criarAbertos("acessorios-ocupado", vinculado, 3);
+
+        UUID primeiro = criarAtendimentoNaIa("setor-ainda-nao-configurado");
+        vincular(leadDe(primeiro), vinculado);
+        assertThat(transferirProximo(primeiro, "setor-anterior", Map.of("setorId", acessorios)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(dono(primeiro)).isEqualTo(rodizio);
+
+        definirSetorDoVinculo(acessorios);
+        UUID segundo = criarAtendimentoNaIa("setor-reconfigurado");
+        vincular(leadDe(segundo), vinculado);
+        assertThat(transferirProximo(segundo, "setor-alterado", Map.of("setorId", acessorios)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(dono(segundo)).isEqualTo(vinculado);
+
+        definirSetorDoVinculo(null);
+        UUID terceiro = criarAtendimentoNaIa("setor-limpo");
+        vincular(leadDe(terceiro), vinculado);
+        assertThat(transferirProximo(terceiro, "setor-limpo", Map.of("setorId", acessorios)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(dono(terceiro)).isEqualTo(rodizio);
+    }
+
+    @Test
+    void triagemPorSetorNaoUsaVinculoSemSetorNemAceitaSetorInvalido() {
+        UUID vendas = ligarPreferenciaDeVendas();
+        UUID suporte = criarSetor("Suporte", true);
+        UUID vendedor = criarAtendente("VENDEDOR", vendas);
+        UUID atendenteSuporte = criarAtendente("SUPORTE", suporte);
+        criarAbertos("vendedor-ocupado", vendedor, 3);
+        UUID atendimento = criarAtendimentoNaIa("vinculo-sem-setor");
+        vincular(leadDe(atendimento), vendedor);
+
+        assertThat(motivo(transferirProximo(atendimento, "setor-invalido-com-vinculo", Map.of("setorId", UUID.randomUUID()))))
+                .isEqualTo("SETOR_INEXISTENTE");
+        assertThat(dono(atendimento)).isNull();
+        assertThat(transferirProximo(atendimento, "sem-setor-com-vinculo", null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(dono(atendimento)).isEqualTo(atendenteSuporte);
+        assertThat(vinculoDe(leadDe(atendimento))).isEqualTo(atendenteSuporte);
+    }
+
+    private UUID ligarPreferenciaDeVendas() {
+        ligarSetores();
+        ligarVinculado();
+        jdbc.update("UPDATE configuracao_automacao SET valor = 'true' WHERE chave = ?", CHAVE_POR_SETOR);
+        UUID vendas = criarSetor("Vendas", true);
+        definirSetorDoVinculo(vendas);
+        return vendas;
+    }
+
+    private void definirSetorDoVinculo(UUID setor) {
+        jdbc.update("UPDATE configuracao_automacao SET valor = ? WHERE chave = ?",
+                setor == null ? "" : setor.toString(), CHAVE_SETOR_DO_VINCULO);
     }
 
     @Test

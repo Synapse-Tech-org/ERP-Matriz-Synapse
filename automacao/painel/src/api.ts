@@ -3,6 +3,7 @@ import type {
   PaginaExecucoes,
 } from "../../src/operacao/contratos";
 import type { DadosEtapa, EtapaFunil } from "../../src/operacao/funil-contrato";
+import type { ConfiguracaoSetorDoVinculo } from "../../src/operacao/setor-do-vinculo-contrato";
 export type { DetalheExecucao, PaginaExecucoes };
 export interface Usuario {
   nome: string;
@@ -67,6 +68,9 @@ export const api = {
   prompts: () => chamar<{ chave: string; valor: string }[]>("/prompts"),
   salvarPrompt: (chave: string, valor: string) =>
     chamar<void>("/prompts/" + encodeURIComponent(chave), { valor }, "PUT"),
+  setorDoVinculo: () => chamar<ConfiguracaoSetorDoVinculo>("/distribuicao/setor-do-vinculo"),
+  salvarSetorDoVinculo: (setorId:string) =>
+    chamar<void>("/distribuicao/setor-do-vinculo",{setorId},"PUT"),
   etapas: () => chamar<EtapaFunil[]>("/funil/etapas"),
   criarEtapa: (dados: DadosEtapa) => chamar<EtapaFunil>("/funil/etapas", dados),
   atualizarEtapa: (id: string, dados: DadosEtapa) =>

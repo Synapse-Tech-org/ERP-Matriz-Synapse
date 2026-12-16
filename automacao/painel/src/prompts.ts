@@ -10,6 +10,7 @@ import { api } from "./api";
 import { aoCarregar, comando, elemento, falhaDeGravacao, mensagem, rotular } from "./controles";
 import { t } from "./textos";
 import { gruposRegras } from "./regras-prompt";
+import { editorSetorDoVinculo } from "./setor-do-vinculo";
 
 type CampoEditor = readonly [chave: string, rotulo: string, condicao?: string];
 const { imagem: _imagem, ...chavesEditor } = chavesPrompt;
@@ -59,6 +60,7 @@ export function editorPrompts(podeEditar: boolean, modo: "prompts" | "regras" = 
   const cabecalho = elemento("header", "prompt-heading");
   const conteudo = elemento("div");
   cabecalho.append(titulo);
+  if (!regras && podeEditar) cabecalho.append(editorSetorDoVinculo());
   secao.append(cabecalho, conteudo);
   aoCarregar(conteudo, async () => {
     const salvos = new Map((await api.prompts()).map(item => [item.chave, item.valor]));

@@ -16,7 +16,12 @@ public interface VinculoDoLeadRepositorio {
      * O atendente vinculado ao lead deste atendimento, <b>somente</b> se a chave está ligada e existe vínculo.
      * Uma consulta só: a chave desligada custa uma busca por chave primária e devolve vazio.
      */
-    Optional<UUID> vinculadoDoAtendimento(UUID atendimentoId);
+    default Optional<UUID> vinculadoDoAtendimento(UUID atendimentoId) {
+        return vinculadoDoAtendimento(atendimentoId, null);
+    }
+
+    /** Com setor explicito, so devolve um vinculado que pertence ao setor configurado para a preferencia. */
+    Optional<UUID> vinculadoDoAtendimento(UUID atendimentoId, UUID setorId);
 
     /** A chave está ligada? Consultada pelo gravador antes de qualquer escrita. */
     boolean habilitado();

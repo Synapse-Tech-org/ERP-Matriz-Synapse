@@ -85,7 +85,7 @@ class VinculoDoLeadListenerTest {
         final List<String> gravacoes = new ArrayList<>();
 
         @Override
-        public Optional<UUID> vinculadoDoAtendimento(UUID atendimentoId) {
+        public Optional<UUID> vinculadoDoAtendimento(UUID atendimentoId, UUID setorId) {
             throw new UnsupportedOperationException();
         }
 

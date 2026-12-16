@@ -21,6 +21,7 @@ import { registrarConsultaConfiguracaoDisbrel, registrarConsultaExterna } from "
 import type { CrmFunil } from "../funil/contratos.js";
 import type { CatalogoFunil } from "./funil-crm.js";
 import { registrarRotasFunil } from "./funil-rotas.js";
+import { registrarSetorDoVinculo } from "./setor-do-vinculo.js";
 import {
   registrarConsultasOperacao,
   type DependenciasOperacao,
@@ -33,6 +34,7 @@ declare module "fastify" {
 }
 export interface ConfiguracaoPainel {
   tenant?: string | undefined;
+  crmUrl?: string | undefined;
   funilDiagnostico?: Pick<CrmFunil, "catalogo"> | undefined;
   funil?: CatalogoFunil | undefined;
   prompts?: {listarPrompts(): Promise<Parametro[]>; salvarPrompt(chave:string,valor:string,usuario:string):Promise<void>} | undefined;
@@ -155,6 +157,8 @@ export function registrarPainel(
       registrarConsultasOperacao(scope,config,deps,req=>req.usuarioPainel?.papel==="ADMINISTRADOR");
       if (painel.funil && sessoes)
         registrarRotasFunil(scope, painel.funil, id => sessoes.tokenParaCrm(id));
+      if (painel.crmUrl && sessoes)
+        registrarSetorDoVinculo(scope, painel.crmUrl, id => sessoes.tokenParaCrm(id));
       const regras = conjuntoChavesRegraPrompt;
       const permitidas = new Set<string>([...Object.values(chavesPrompt), ...Object.keys(camposPerfil), ...regras]);
       const admiteResumoTransferencia = painel.tenant === "disbrel";

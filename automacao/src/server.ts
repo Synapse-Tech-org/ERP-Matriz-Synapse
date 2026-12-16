@@ -72,6 +72,7 @@ const app = criarAplicacao(
   },
   {
     tenant,
+    crmUrl,
     funilDiagnostico,
     identidade: crmUrl ? new IdentidadeCrm(crmUrl) : undefined,
     funil: crmUrl ? new CatalogoFunilCrm(crmUrl) : undefined,

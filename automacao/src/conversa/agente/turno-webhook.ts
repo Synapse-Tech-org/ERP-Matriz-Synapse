@@ -365,7 +365,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
             resultadoTransferencia = await listarFallback(politica);
             return;
           }
-          // O CRM prioriza o vinculado elegivel antes de distribuir no setor.
+          // O CRM valida o setor e so prioriza o vinculado no setor configurado.
           destino = null;
           registrar?.("TRANSFERENCIA_FORA_EXPEDIENTE_POR_SETOR");
         } else if (origem==="modelo" && destino===null && distribuirPorSetor && horario.aberto!==false) {
@@ -413,7 +413,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
           const chaveTransferencia = chave + ":transferencia";
           const confirmado = await transferencias.transferir(atendimento, destino, chaveTransferencia,setorId,
             recursos.handoffCrm);
-          // O CRM prioriza o vinculado elegivel, depois aplica o setor ao rodizio.
+          // O CRM respeita o setor na escolha, inclusive se houver um vinculo.
           transferidoPara = { nome: confirmado.nome ?? nomeConfirmado ??
             equipe.find(a => a.usuarioId === confirmado.id)?.nome ?? "" };
           chaveTransferenciaConfirmada = chaveTransferencia;
