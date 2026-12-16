@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -106,6 +107,12 @@ class VinculoDoLeadRepositorioJdbcTest {
         ResultSet resultado = mock(ResultSet.class);
         when(fonte.getConnection()).thenReturn(conexao);
         when(conexao.prepareStatement(anyString())).thenReturn(comando);
+        // O setor pode ir nulo: antes do setNull o Spring consulta o driver pela conexao do comando.
+        DatabaseMetaData banco = mock(DatabaseMetaData.class);
+        when(banco.getDatabaseProductName()).thenReturn("PostgreSQL");
+        when(banco.getDriverName()).thenReturn("PostgreSQL JDBC Driver");
+        when(comando.getConnection()).thenReturn(conexao);
+        when(conexao.getMetaData()).thenReturn(banco);
         when(comando.executeQuery()).thenReturn(resultado);
         if (booleanDaChave != null) {
             when(resultado.next()).thenReturn(true, false);
