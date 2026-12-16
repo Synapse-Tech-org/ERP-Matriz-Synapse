@@ -13,11 +13,13 @@ export interface CanalLista {
   enviar(telefone:string, lista:ListaConversa):Promise<string>;
 }
 
+export const LIMITE_TEXTO_LISTA = 1024;
+
 export function canalLista(config:ConfiguracaoProvedor, http:TransporteJson, numeros:PublicoConversa):CanalLista {
   return { async enviar(telefone, lista) {
     if (!numeroNoPublico(numeros,telefone)) throw new Error("NUMERO_NAO_PERMITIDO");
     const { texto, titulo, botao, opcoes } = lista;
-    if (!texto.trim() || texto.length>1024 || !opcoes.length || opcoes.length>10)
+    if (!texto.trim() || texto.length>LIMITE_TEXTO_LISTA || !opcoes.length || opcoes.length>10)
       throw new Error("LISTA_INVALIDA");
     const rows = opcoes.map(o=>({id:o.id,title:o.titulo,description:""}));
     if (config.tipo==="meta") {

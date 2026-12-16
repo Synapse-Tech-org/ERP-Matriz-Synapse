@@ -83,9 +83,13 @@ export class ModeloDeAtendimento {
       : sistema;
     const falaContexto: Fala[] = contextoCrmEm === 'user' && dados !== undefined ? [{role:'user',content:dados}] : [];
     const falas = [...falaContexto, ...historico, entrada];
+    const falasPedido = etapa === 'OPENAI_ROUTER' && historico.length
+      ? falas.map((fala,i) => i === 0 ? {...fala,content:'Mensagens anteriores:\n'+fala.content}
+        : i === falas.length-1 ? {...fala,content:'Mensagem atual:\n'+fala.content} : fala)
+      : falas;
     const usarResponses = this.triagemResponses && etapa === 'OPENAI_TRIAGEM';
     const rota = usarResponses ? '/responses' : '/chat/completions';
-    const messages = [{role:'system',content:promptFinal},...falas];
+    const messages = [{role:'system',content:promptFinal},...falasPedido];
     const corpo = usarResponses ? {
       model, input:messages, store:false,
       ...(transferir ? {tools:ferramentasBase.map(f=>({type:f.type,...f.function})),
@@ -106,8 +110,9 @@ export class ModeloDeAtendimento {
         ...(contextoCrmEm ? {contextoCrmEm} : {}),
         mensagens:[{papel:"system",origem:"sistema",caracteres:promptFinal.length},
           ...falaContexto.map(f => ({papel:f.role,origem:"contexto_crm" as const,caracteres:f.content.length})),
-          ...historico.map(f => ({papel:f.role,origem:"historico" as const,caracteres:f.content.length})),
-          {papel:entrada.role,origem:"mensagem_atual",caracteres:entrada.content.length}],
+          ...historico.map((f,i) => ({papel:f.role,origem:"historico" as const,
+            caracteres:falasPedido[falaContexto.length+i]!.content.length})),
+          {papel:entrada.role,origem:"mensagem_atual",caracteres:falasPedido.at(-1)!.content.length}],
         ferramentas:ferramentasBase.map(f=>f.function.name),
         corpo,
         ...(raciocinio.reasoning_effort ? {raciocinio:raciocinio.reasoning_effort} : {}),
@@ -156,11 +161,11 @@ export class ModeloDeAtendimento {
     transferir?: SolicitarTransferencia, registrar?: RegistrarDecisaoConversa, diagnostico?: DiagnosticoTurno,
     resumoAtivo = false): Promise<RespostaModelo> {
     const entrada: Fala = {role:'user',content:mensagem};
+    const falas = lerFalasMemoria(historico);
     if (!config.router.trim()) throw new Error('AGENTE_CONFIGURACAO_INCOMPLETA');
     const intencao = lerIntencao(await this.completar('OPENAI_ROUTER',config.modeloRouter,
-      [config.router,config.regras?.router].filter(Boolean).join('\n\n'),entrada,[],undefined,diagnostico));
+      [config.router,config.regras?.router].filter(Boolean).join('\n\n'),entrada,falas.slice(-2),undefined,diagnostico));
     registrar?.(`ROUTER_${intencao}`);
-    const falas = lerFalasMemoria(historico);
     const institucional = intencao==='DUVIDA_INSTITUCIONAL';
     registrar?.(institucional ? 'CAMINHO_INSTITUCIONAL' : 'CAMINHO_TRIAGEM');
     const regras = institucional?config.institucional:config.triagem;

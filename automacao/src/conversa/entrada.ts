@@ -4,7 +4,7 @@ export type ReferenciaMidia =
   | { tipo:'z-api'; url:string };
 
 export type ConteudoMidia = { tipo:'midia'; formato:'imagem'|'audio'|'video'|'documento';
-  referencia?:ReferenciaMidia; legenda?:string };
+  referencia?:ReferenciaMidia; legenda?:string; textoPreparado?:string };
 
 export type ConteudoRecebido =
   | { tipo: 'texto'; texto: string }

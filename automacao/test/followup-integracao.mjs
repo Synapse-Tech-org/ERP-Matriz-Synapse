@@ -100,6 +100,41 @@ try {
             await bufferFixture.cancelar(atBuffer,msgBuffer);
             assert.equal(await replica.vigente(loteSeguinte,atBuffer,msgBuffer),false);
             await bufferFixture.cancelar(outroBuffer,msgBuffer);
+            const audio = {...msgBuffer,mensagemId:"midia",conteudo:{tipo:"midia",formato:"audio"}};
+            await bufferFixture.adicionar(atBuffer,msgBuffer);
+            const iniciou = Promise.withResolvers();
+            const liberar = Promise.withResolvers();
+            const preparo = bufferFixture.adicionarMidia(atBuffer,audio,async limite=>{
+                assert.equal(limite,false);
+                iniciou.resolve();
+                return liberar.promise;
+            });
+            await iniciou.promise;
+            await new Promise(r=>setTimeout(r,1100));
+            assert.equal(await replica.retirar(),null,"nao responder enquanto a transcricao estiver pendente");
+            liberar.resolve("transcricao");
+            await preparo;
+            const limites = [];
+            for (let i=0;i<3;i++) await bufferFixture.adicionarMidia(atBuffer,{...audio,mensagemId:"midia-"+i},async limite=>{
+                limites.push(limite);
+                return limite ? "limite atingido" : "transcricao";
+            });
+            assert.deepEqual(limites,[false,false,true]);
+            await new Promise(r=>setTimeout(r,1100));
+            const comAudio = await replica.retirar();
+            assert.equal(comAudio.itens[1].conteudo.textoPreparado,"transcricao");
+            assert.equal(comAudio.itens.at(-1).conteudo.textoPreparado,"limite atingido");
+            await replica.concluir(comAudio);
+            const iniciouCancelamento = Promise.withResolvers();
+            const liberarCancelamento = Promise.withResolvers();
+            const preparoCancelado = bufferFixture.adicionarMidia(atBuffer,audio,async ()=>{
+                iniciouCancelamento.resolve();
+                return liberarCancelamento.promise;
+            });
+            await iniciouCancelamento.promise;
+            await replica.cancelar(atBuffer,msgBuffer);
+            liberarCancelamento.resolve("nao reinserir");
+            await assert.rejects(preparoCancelado,/BUFFER_LOTE_SUPERADO/);
         } finally { replica.fechar(); }
     } finally { bufferFixture.fechar(); }
     const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);

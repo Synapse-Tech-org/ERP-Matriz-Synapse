@@ -2,6 +2,18 @@ const cpfFormato = /^(?:\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})$/;
 const cpfsNoTexto = /(?<!\d)(?<!\d[./-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})(?!\d|[./-]\d)/g;
 const digitos = (s: string) => s.replace(/\D/g, "");
 
+// O card e montado por separarInformacoes, depois de conferir a fala do lead.
+export function cpfDoCard(conteudo: string): string | undefined {
+  const cpf = /^CPF informado: (\d{11})$/m.exec(conteudo)?.[1];
+  if (!cpf || /^(\d)\1{10}$/.test(cpf)) return;
+  for (const tamanho of [9,10]) {
+    let soma = 0;
+    for (let i = 0; i < tamanho; i++) soma += Number(cpf[i]) * (tamanho + 1 - i);
+    if ((soma * 10 % 11) % 10 !== Number(cpf[tamanho])) return;
+  }
+  return cpf;
+}
+
 const campos = {
   solicitacao: {type:["string","null"]},
   cpfInformado: {type:["string","null"]},

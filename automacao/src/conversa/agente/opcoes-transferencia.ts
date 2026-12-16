@@ -3,10 +3,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export interface Atendente { usuarioId:string; nome:string }
 export const prefixoOpcaoAtendente = "ia-atendente:";
 export const prefixoOpcaoSetor = "ia-setor:";
+export const prefixoOpcaoAjuda = "ia-ajuda:";
 // Botoes da pergunta "atendente escolhido esta indisponivel" (E250). Cada um carrega o atendente.
 export const prefixoIndisponivelOutro = "ia-indisp-outro:";
 export const prefixoIndisponivelEsse = "ia-indisp-esse:";
-type PrefixoOpcao = typeof prefixoOpcaoAtendente | typeof prefixoOpcaoSetor |
+type PrefixoOpcao = typeof prefixoOpcaoAtendente | typeof prefixoOpcaoSetor | typeof prefixoOpcaoAjuda |
   typeof prefixoIndisponivelOutro | typeof prefixoIndisponivelEsse;
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 

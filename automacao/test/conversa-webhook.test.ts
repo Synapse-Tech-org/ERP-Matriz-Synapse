@@ -12,6 +12,7 @@ import { decidirExpediente, lerExpedienteFaq, retornoExpediente } from "../src/c
 import { registrarWebhookConversa, rotaConversa } from "../src/conversa/webhook.js";
 import { criarTurnoWebhook, idEntradaCrm } from "../src/conversa/agente/turno-webhook.js";
 import { ModeloDeAtendimento } from "../src/conversa/agente/modelo.js";
+import { agruparMensagens } from "../src/conversa/agrupar-mensagens.js";
 import { chavesPrompt } from "../src/conversa/agente/prompts.js";
 import { FalhaIntegracao, type TransporteJson } from "../src/followup/http.js";
 
@@ -35,13 +36,19 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
   expediente?:{falharLembrete?:boolean; nominal?:"unico"|"ambiguo"|"id_inventado"; distribuiFora?:boolean;
     recusado?:boolean|"setor"; semEquipe?:boolean; catalogoSetores?:"ausente"|"falha";
     escolhaSetor?:"valida"|"inventada"; configFora?:string; vinculado?:boolean},
-  indicarDigitando?: Parameters<typeof criarTurnoWebhook>[1]["indicarDigitando"]) {
+  indicarDigitando?: Parameters<typeof criarTurnoWebhook>[1]["indicarDigitando"],
+  vinculo?: {falhas:number; status?:number; aguardar:(ms:number)=>Promise<void>},
+  processarMidia?: Parameters<typeof criarTurnoWebhook>[1]["processarMidia"]) {
   const passos: string[] = [];
   const registros: unknown[] = [];
   const digitandoNosEnvios: boolean[] = [];
-  const semEquipe = opcao.startsWith("transferir sem equipe") || Boolean(expediente && (!expediente.distribuiFora || expediente.semEquipe));
-  const rodizio = opcao.startsWith("transferir rodizio") || expediente?.distribuiFora;
+  const semEquipe = opcao.startsWith("transferir sem equipe") || opcao==="categoria invalida sem equipe" ||
+    Boolean(expediente && (!expediente.distribuiFora || expediente.semEquipe));
+  const rodizio = opcao.startsWith("transferir rodizio") || opcao.startsWith("categoria invalida") || expediente?.distribuiFora;
   const aviso = opcao === "transferir com aviso" || opcao === "transferir rodizio com aviso";
+  const respostaVazia = opcao.startsWith("resposta vazia");
+  const textoRecuperacao = opcao === "resposta vazia com aviso longo"
+    ? "a".repeat(1022) + "\u{1F44B} restante" : "Pode repetir ou escolher um atendente?";
   let leituras = 0;
   let transferido = false;
   let chaveTransferencia: unknown;
@@ -53,9 +60,13 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     assert.equal(cabecalhos["X-Synapse-Token"], "interno");
     if (url.includes("mensagens-recebidas/atendimento")) {
       leituras++;
-      assert.ok([idEntradaCrm(mensagem!),idEntradaCrm({...mensagem!,mensagemId:"clique1"})]
+      assert.ok([idEntradaCrm(mensagem!),idEntradaCrm({...mensagem!,mensagemId:"clique1"}),
+        idEntradaCrm({...mensagem!,mensagemId:"audio1"})]
         .includes(new URL(url).searchParams.get("idExterno") ?? ""));
-      return { ativo:true, status:transferido || (opcao==="assumido" && leituras>1) ? "EM_ATENDIMENTO" : "EM_IA", atendimentoId:"at1", leadId:"lead-fixture" };
+      if (vinculo && leituras<=vinculo.falhas)
+        throw new FalhaIntegracao("HTTP_"+(vinculo.status ?? 404),vinculo.status ?? 404);
+      const assumido = (opcao==="assumido" || opcao==="categoria invalida assumido") && leituras>1;
+      return { ativo:true, status:transferido || assumido ? "EM_ATENDIMENTO" : "EM_IA", atendimentoId:"at1", leadId:"lead-fixture" };
     }
     if (url.endsWith("/faq/ativas")) return expediente
       ? [{pergunta:"Qual o horario de atendimento?",resposta:"Segunda a sexta das 8h as 23h"}] : [];
@@ -64,6 +75,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
       {chave:"TRANSFERENCIA_PARA_ATENDENTE",texto:"Transferido para {atendente}."},
     ] : aviso
       ? [{chave:"TRANSFERENCIA_PARA_ATENDENTE",texto:"Transferido para [atendente]."}]
+      : respostaVazia ? [{chave:"TRANSFERENCIA_INDISPONIVEL",texto:textoRecuperacao,ativo:true}]
       : opcao === "transferir sem equipe com aviso"
         ? [{chave:"SEM_ATENDENTES_DISPONIVEIS",texto:"Equipe indisponivel."}] : [];
     if (url.endsWith("/atendentes/disponiveis")) return semEquipe ? [] : [{usuarioId:atendente,nome:"Ana"}];
@@ -85,7 +97,8 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
       return {};
     }
     if (url.includes("/at1/transferir")) {
-      assert.equal(cabecalhos["Idempotency-Key"],opcao==="transferir lista sem escolha" || url.endsWith("/at1/transferir") && expediente?.distribuiFora
+      assert.equal(cabecalhos["Idempotency-Key"],opcao==="transferir lista sem escolha" ||
+        url.endsWith("/at1/transferir") && (expediente?.distribuiFora || opcao.startsWith("categoria invalida"))
         ? "conversa:clique:transferencia" : "conversa:job:transferencia");
       assert.deepEqual(corpo,url.endsWith("/transferir-proximo-humano")
         ? expediente?.distribuiFora ? {setorId:setorVendas} : {}
@@ -108,7 +121,11 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
       passos.push("registro");
       registros.push(corpo);
       if (buffer || expediente) return {};
-      if (opcao==="transferir lista sem escolha") {
+      if (opcao==="categoria invalida sem equipe") {
+        assert.equal((corpo as {tipo:string}).tipo,"TEXTO");
+        return {};
+      }
+      if (opcao==="transferir lista sem escolha" || opcao==="transferir sem confirmacao" || opcao.startsWith("categoria invalida") || respostaVazia) {
         const dados = corpo as Record<string,unknown>;
         assert.equal(dados.tipo,"LISTA");
         assert.equal(dados.opcoes,JSON.stringify(listas[0]?.opcoes));
@@ -123,8 +140,13 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     }
     throw new Error("ROTA_INESPERADA");
   }};
-  const modelo = new ModeloDeAtendimento({chamar:async (_url,_headers,corpo) => {
-    const triagem = opcao.startsWith("transferir") || opcao === "triagem conversa";
+  const modelo = new ModeloDeAtendimento({chamar:async (url,_headers,corpo) => {
+    if (respostaVazia && url.endsWith("/responses")) {
+      passos.push("modelo");
+      return {status:"completed",output:[{type:"message",role:"assistant",phase:"final_answer",
+        status:"completed",content:[{type:"output_text",text:" "}]}]};
+    }
+    const triagem = opcao.startsWith("transferir") || opcao === "triagem conversa" || respostaVazia;
     const resposta = passos.includes("modelo");
     const pedido = corpo as Record<string,unknown>;
     assert.equal(pedido.model, resposta ? "gpt-6-luna" : "router");
@@ -137,7 +159,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
       assert.match(contextoCrm,/"expediente_aberto":/);
     }
     const saida = resposta ? "resposta fixture" : triagem ? "TRIAGEM_OU_TRANSFERENCIA" :
-      opcao==="categoria invalida" ? "SEM_CATEGORIA" : "DUVIDA_INSTITUCIONAL";
+      opcao.startsWith("categoria invalida") ? "SEM_CATEGORIA" : "DUVIDA_INSTITUCIONAL";
     passos.push("modelo");
     if (triagem && resposta && opcao !== "triagem conversa") {
       if (expediente?.nominal) {
@@ -164,10 +186,12 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
         function:{name:"transferir_atendimento",arguments:JSON.stringify({atendenteId})}}]}}]};
     }
     return {choices:[{message:{content:saida},finish_reason:"stop"}]};
-  }}, "https://modelo.invalid", "fixture");
+  }}, "https://modelo.invalid", "fixture",false,false,respostaVazia);
   const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"interno",AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO:"Retomar atendimento"}, {
     ...(buffer ? {buffer} : {}),
     ...(indicarDigitando ? {indicarDigitando} : {}),
+    ...(vinculo ? {aguardarVinculo:vinculo.aguardar} : {}),
+    ...(processarMidia ? {processarMidia} : {}),
     http, modelos:{modeloRouter:"router",modeloInstitucional:"gpt-6-luna",modeloTriagem:"gpt-6-luna"},
     listas:{enviar:async (n,lista) => { assert.equal(n,telefone); listas.push(lista); passos.push("lista"); return "lista-aceite"; }},
     ...(expediente ? {agora:()=>new Date("2026-11-27T23:00:00Z")} : {}),
@@ -212,6 +236,58 @@ test("duas entradas ficam no buffer; somente o lote gera resposta e registro", a
   assert.equal((registros[0] as {chaveDeEnvio:string}).chaveDeEnvio,"conversa:job");
   await assert.rejects(processar("job",proxima,undefined,{vigente:async()=>false,
     prepararTexto:async()=>assert.fail("lote cancelado nao baixa midia")}),/BUFFER_LOTE_SUPERADO/);
+});
+
+test("audio espera o vinculo e a transcricao antes de entrar no buffer", {timeout:3000}, async () => {
+  const fila:MensagemRecebida[] = [];
+  const esperas:number[] = [];
+  let avisarInicio!: () => void;
+  const iniciada = new Promise<void>(resolver=>{ avisarInicio = resolver; });
+  let liberarTranscricao!: (texto:string) => void;
+  const transcricao = new Promise<string>(resolver=>{ liberarTranscricao = resolver; });
+  const {passos,processar} = simular("",{
+    adicionar:async (at,m) => { assert.equal(at,"at1"); fila.push(m); },
+    adicionarMidia:async (at,m,preparar) => {
+      assert.equal(at,"at1");
+      assert.equal(m.conteudo.tipo,"midia");
+      const textoPreparado = await preparar(false);
+      fila.push({...m,conteudo:{...m.conteudo,textoPreparado}});
+    },
+    cancelar:async()=>{},
+  },undefined,undefined,{falhas:3,aguardar:async ms=>{esperas.push(ms);}},async m=>{
+    assert.equal(m.mensagemId,"audio1"); avisarInicio();
+    return transcricao;
+  });
+  const audio:MensagemRecebida = {...mensagem!,mensagemId:"audio1",conteudo:{tipo:"midia",formato:"audio"}};
+  const pendente = processar("audio",audio);
+  await iniciada;
+  assert.deepEqual(esperas,[2000,2000,4000]);
+  assert.equal(fila.length,0);
+  assert.deepEqual(passos,[]);
+  liberarTranscricao("Preciso de suporte");
+  assert.equal(await pendente,"CONVERSA_AGUARDANDO_BUFFER");
+  assert.equal(await processar("texto",mensagem!),"CONVERSA_AGUARDANDO_BUFFER");
+  assert.deepEqual(fila.map(m=>m.mensagemId),["audio1","m1"]);
+  const turno = processar("job",mensagem!,undefined,{vigente:async()=>true,prepararTexto:async()=>{
+    const lote = await agruparMensagens(fila,async ()=>assert.fail("O audio ja foi transcrito"),()=>{});
+    assert.equal(lote.conteudo.tipo,"texto");
+    assert.equal(lote.conteudo.texto,"Preciso de suporte\noi");
+    return lote.conteudo.texto;
+  }});
+  assert.equal(await turno,"ENVIADO_E_REGISTRADO");
+  assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
+});
+
+test("sem vinculo nao processa midia nem estende a espera para texto ou outros erros", async () => {
+  const pdf:MensagemRecebida = {...mensagem!,conteudo:{tipo:"midia",formato:"documento"}};
+  for (const [m,status,previstas] of [[pdf,404,[2000,2000,4000,4000]],[mensagem!,404,[2000,2000]],[pdf,401,[]]] as const) {
+    const esperas:number[] = [];
+    const {passos,processar} = simular("",{adicionar:async()=>assert.fail("Sem vinculo"),cancelar:async()=>{}},
+      undefined,undefined,{falhas:9,status,aguardar:async ms=>{esperas.push(ms);}});
+    await assert.rejects(processar("job",m),new RegExp("CRM_BUSCA_ATENDIMENTO_HTTP_"+status));
+    assert.deepEqual(esperas,previstas);
+    assert.deepEqual(passos,[]);
+  }
 });
 
 test("repasse autenticado e repetido: um turno por identidade, reserva antes do envio e registro depois", async t => {
@@ -280,10 +356,47 @@ test("triagem recebe a ferramenta e pode conversar sem aciona-la", async () => {
   assert.deepEqual(passos,["modelo","modelo","reserva","canal","registro","memoria"]);
 });
 
-test("classificacao invalida nao aciona outro agente nem envia mensagem", async () => {
-  const {passos,processar} = simular("categoria invalida");
-  await assert.rejects(processar("job",mensagem!),/INTENCAO_NAO_RECONHECIDA/);
-  assert.deepEqual(passos,["modelo"]);
+test("classificacao invalida preserva o erro e oferece lista funcional mesmo no rodizio", async () => {
+  const {passos,processar,listas} = simular("categoria invalida");
+  const decisoes: string[] = [];
+  await assert.rejects(processar("job",mensagem!,d=>decisoes.push(d)),/INTENCAO_NAO_RECONHECIDA/);
+  assert.deepEqual(passos,["modelo","reserva","lista","registro"]);
+  assert.ok(decisoes.includes("FALHA_CONVERSA_LISTA_ENVIADA"));
+  const lista = listas[0]!;
+  assert.doesNotMatch(lista.texto,/INTENCAO_NAO_RECONHECIDA/);
+  const clique:MensagemRecebida = {...mensagem!,mensagemId:"clique1",
+    conteudo:{tipo:"clique",origem:"lista",opcaoId:lista.opcoes[0]!.id,rotulo:"Ana"}};
+  assert.equal(await processar("clique",clique),"TRANSFERIDO_NO_CRM");
+  assert.deepEqual(passos,["modelo","reserva","lista","registro","transferencia"]);
+});
+
+test("HTTP 200 sem texto nem ferramenta envia uma lista com o texto editavel, mantendo o erro no painel", async () => {
+  const {passos,processar,listas,registros} = simular("resposta vazia");
+  const decisoes: string[] = [];
+  await assert.rejects(processar("job",mensagem!,d=>decisoes.push(d)),/AGENTE_RESPOSTA_INCOMPLETA/);
+  assert.deepEqual(passos,["modelo","modelo","reserva","lista","registro"]);
+  assert.equal(listas.length,1);
+  assert.equal(listas[0]!.texto,"Pode repetir ou escolher um atendente?");
+  assert.deepEqual(listas[0]!.opcoes.map(o=>o.titulo),["Ana"]);
+  assert.equal((registros[0] as {conteudo:string}).conteudo,listas[0]!.texto);
+  assert.ok(decisoes.includes("FALHA_CONVERSA_LISTA_ENVIADA"));
+});
+
+test("texto cadastrado acima do limite interativo nao impede o envio da lista", async () => {
+  const {processar,listas} = simular("resposta vazia com aviso longo");
+  await assert.rejects(processar("job",mensagem!),/AGENTE_RESPOSTA_INCOMPLETA/);
+  assert.equal(listas[0]!.texto,"a".repeat(1022) + "\u2026");
+});
+
+test("recuperacao sem equipe avisa em texto; se um humano ja assumiu, nao envia", async () => {
+  const semEquipe = simular("categoria invalida sem equipe");
+  await assert.rejects(semEquipe.processar("job",mensagem!),/INTENCAO_NAO_RECONHECIDA/);
+  assert.deepEqual(semEquipe.passos,["modelo","reserva","canal","registro"]);
+  assert.deepEqual(semEquipe.digitandoNosEnvios,[false]);
+  assert.match((semEquipe.registros[0] as {conteudo:string}).conteudo,/atendentes dispon/);
+  const assumido = simular("categoria invalida assumido");
+  await assert.rejects(assumido.processar("job",mensagem!),/INTENCAO_NAO_RECONHECIDA/);
+  assert.deepEqual(assumido.passos,["modelo"]);
 });
 
 test("digitando da Meta usa o ID de entrada e falha sem impedir o turno", async () => {
@@ -347,6 +460,7 @@ test("triagem transfere por escolha ou rodizio; nao confirma sem retorno do CRM 
   const semConfirmacao = simular("transferir sem confirmacao");
   await assert.rejects(semConfirmacao.processar("job",mensagem!),/TRANSFERENCIA_NAO_CONFIRMADA/);
   assert.ok(!semConfirmacao.passos.includes("canal"));
+  assert.equal(semConfirmacao.listas.length,1);
   const lista = simular("transferir lista sem escolha");
   assert.equal(await lista.processar("job",mensagem!),"LISTA_ATENDENTES_ENVIADA");
   assert.ok(!lista.passos.includes("transferencia"));
@@ -486,9 +600,10 @@ test("nao envia se a equipe assumiu ou a reserva existe; aceite com CRM indispon
     ["assumido","ATENDIMENTO_MUDOU",0],["reservado","RESERVA_NAO_CONCEDIDA",0],
     ["registro indisponivel","ENVIADO_REGISTRO_CRM_PENDENTE",1],
   ] as const) {
-    const {passos,processar} = simular(opcao);
+    const {passos,processar,listas} = simular(opcao);
     await assert.rejects(processar("job",mensagem!),new RegExp(codigo));
     assert.equal(passos.filter(p=>p==="canal").length,envios);
+    assert.equal(listas.length,0);
   }
 });
 

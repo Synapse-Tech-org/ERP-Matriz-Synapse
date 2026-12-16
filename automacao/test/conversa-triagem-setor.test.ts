@@ -8,6 +8,7 @@ import { criarCatalogoEquipe } from "../src/conversa/crm/equipe.js";
 import { registrarWebhookConversa, rotaConversa } from "../src/conversa/webhook.js";
 import type { MensagemRecebida } from "../src/conversa/entrada.js";
 import type { PedidoMensagem } from "../src/followup/contratos.js";
+import type { ListaConversa } from "../src/conversa/envio-lista.js";
 import { FalhaIntegracao, type TransporteJson } from "../src/followup/http.js";
 
 const vendas = {id:"10000000-0000-4000-8000-000000000001",nome:"Vendas"};
@@ -52,6 +53,7 @@ function fixture(modo: "menu" | "automatico" | "invalido" | "sem-setor" | "incer
   let setores = [vendas,suporte], vinculado = false, recusado = false, transferido = false;
   let triagemPorSetor = true;
   const transferencias:unknown[] = [], registros:unknown[] = [], botoes:PedidoMensagem[] = [];
+  const listas:ListaConversa[] = [];
   const textos:string[] = [], pedidosModelo:unknown[] = [];
   const http:TransporteJson = {chamar:async(url,_headers,corpo)=>{
     if (url.includes("/mensagens-recebidas/atendimento?")) return {
@@ -102,11 +104,12 @@ function fixture(modo: "menu" | "automatico" | "invalido" | "sem-setor" | "incer
       registrarTurno:async()=>{},resetar:async()=>{}},
     http,agora:()=>new Date("2026-12-04T15:00:00Z"),
     catalogoEquipe:{listarSetores:async()=>setores,listarDestinosNominais:async()=>[ana]},
+    listas:{enviar:async(_telefone,lista)=>{ listas.push(lista);return "wamid.lista"; }},
     enviarBotoes:async pedido=>{ botoes.push(pedido);return "wamid.menu"; },
   });
   const clique = (id:string):MensagemRecebida => ({...entrada,mensagemId:"clique",
     conteudo:{tipo:"clique",origem:"botao",opcaoId:id,rotulo:"rotulo nao confiavel"}});
-  return { processar,clique,botoes,transferencias,registros,textos,pedidosModelo,
+  return { processar,clique,botoes,listas,transferencias,registros,textos,pedidosModelo,
     desativarSuporte:()=>{setores=[vendas];},ligarVinculado:()=>{vinculado=true;},recusar:()=>{recusado=true;},
     desligarTriagem:()=>{triagemPorSetor=false;} };
 }
@@ -194,7 +197,10 @@ test("mudancas de configuracao e falta de atendente nao desviam a conversa para 
       assert.equal(await f.processar("click",m),"TRIAGEM_SETOR_DESLIGADA");
     } else {
       f.recusar();
-      assert.equal(await f.processar("click",m),"SEM_ATENDENTE_SEM_AVISO_CONFIGURADO");
+      const etapas: string[] = [];
+      assert.equal(await f.processar("click",m,etapa=>etapas.push(etapa)),"TRANSFERENCIA_FALHA_COM_AVISO");
+      assert.ok(etapas.includes("CRM_RECUSOU_TRANSFERENCIA_SEM_ATENDENTE"));
+      assert.deepEqual(f.listas[0]?.opcoes.map(a=>a.titulo),["Ana"]);
     }
     assert.deepEqual(f.transferencias,caso==="sem atendente" ? [{setorId:suporte.id}] : []);
   }

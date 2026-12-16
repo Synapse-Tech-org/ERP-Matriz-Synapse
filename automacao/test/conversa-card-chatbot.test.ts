@@ -3,11 +3,12 @@ import test from "node:test";
 import { criarTurnoWebhook } from "../src/conversa/agente/turno-webhook.js";
 import { ModeloDeAtendimento } from "../src/conversa/agente/modelo.js";
 import { chavesPrompt } from "../src/conversa/agente/prompts.js";
-import { separarInformacoes } from "../src/conversa/agente/informacoes-chatbot.js";
+import { cpfDoCard, separarInformacoes } from "../src/conversa/agente/informacoes-chatbot.js";
 import type { MensagemRecebida } from "../src/conversa/entrada.js";
 import type { DecisaoConversa } from "../src/conversa/decisoes.js";
 import { DiagnosticoTurno } from "../src/conversa/diagnostico-turno.js";
 import { CardChatbotCrm, causaInformacoesChatbot } from "../src/conversa/crm/informacoes-chatbot.js";
+import { CpfDoLeadCrm } from "../src/conversa/crm/cpf-do-lead.js";
 import { FalhaIntegracao, HttpJson, type TransporteJson } from "../src/followup/http.js";
 import { chaveResumoTransferencia } from "../src/conversa/agente/configuracao-resumo-transferencia.js";
 
@@ -22,6 +23,28 @@ test("informacoes so aproveitam CPF de uma fala real do cliente e nao misturam c
   assert.deepEqual(separarInformacoes(argumentos,true,["Meu telefone e 5512345678909"]),
     {argumentos:'{"atendenteId":null}',conteudo:"Solicita\u00e7\u00e3o: Suporte para freezer"});
   assert.deepEqual(separarInformacoes(argumentos,false,[cpf]),{argumentos});
+  assert.equal(cpfDoCard(resumo),"12345678909");
+  assert.equal(cpfDoCard(resumo.replace("12345678909","12345678908")),undefined);
+  assert.equal(cpfDoCard("CPF informado: 00000000000"),undefined);
+  assert.equal(cpfDoCard("Solicitacao: CPF informado: 12345678909"),undefined);
+});
+
+test("CPF da ficha usa contrato preenchimento e preserva um CPF ja existente ou gravado em paralelo", async () => {
+  for (const estado of ["vazio","existente","concorrente"] as const) {
+    const chamadas: unknown[] = [];
+    const rota = "http://crm.invalid/internal/v1/ev05/leads/lead/preenchimento";
+    const crm = new CpfDoLeadCrm("http://crm.invalid","fixture",{async chamar(url,headers,corpo) {
+      assert.equal(url,rota);
+      chamadas.push({headers,corpo});
+      return corpo ? {leadId:"lead",cpf:estado==="concorrente" ? "IGNORADO_JA_PREENCHIDO" : "APLICADO"}
+        : {leadId:"lead",cpf:{preenchido:estado==="existente"}};
+    }});
+    assert.equal(await crm.registrar("lead","T","12345678909"),
+      estado==="vazio" ? "CPF_LEAD_GRAVADO" : "CPF_LEAD_JA_PREENCHIDO");
+    assert.deepEqual(chamadas,[{headers:{"X-Synapse-Token":"fixture"},corpo:undefined},
+      ...(estado==="existente" ? [] : [{headers:{"X-Synapse-Token":"fixture","Idempotency-Key":"T:cpf-lead"},
+        corpo:{leadId:"lead",cpf:"12345678909"}}])]);
+  }
 });
 
 test("card repete 503 e erro de rede com o mesmo atendimento, chave e corpo", async () => {
@@ -60,10 +83,12 @@ test("conflitos e 4xx nao repetem o card, nem devolvem conteudo em diagnostico",
 });
 
 const modelos = {modeloRouter:"router",modeloTriagem:"triagem",modeloInstitucional:"faq"};
-function cenario(modo: "direto"|"fila200"|"fila202"|"recusado"|"lista", erroCard = false, resumoAtivo: string | null = "true") {
+function cenario(modo: "direto"|"fila200"|"fila202"|"recusado"|"lista", erroCard = false, resumoAtivo: string | null = "true",
+  erroCpf = false) {
   const chamadas:string[] = [];
   const decisoes:DecisaoConversa[] = [];
   const cards: {at:string; chave:string; conteudo:string}[] = [];
+  const fichas: {lead:string; chave:string; cpf:string}[] = [];
   const diagnostico = new DiagnosticoTurno();
   let escolha = "";
   let pendencia: {opcao:string;conteudo:string} | undefined;
@@ -112,6 +137,12 @@ function cenario(modo: "direto"|"fila200"|"fila202"|"recusado"|"lista", erroCard
         return erroCard ? {resultado:"CARD_CHATBOT_FALHA",http:503,tentativas:2}
           : {resultado:"CARD_CHATBOT_REGISTRADO",http:200,tentativas:1};
       }},
+      ficha:{async registrar(lead,chave,cpf) {
+        chamadas.push("cpf");
+        fichas.push({lead,chave,cpf});
+        if (erroCpf) throw new Error("CRM_INDISPONIVEL");
+        return "CPF_LEAD_GRAVADO";
+      }},
       pendentes:{
         async guardar(_at,opcoes,conteudo){pendencia={opcao:opcoes[0]!.id,conteudo};},
         async retirar(_at,opcao){if (pendencia?.opcao === opcao) { const texto=pendencia.conteudo; pendencia=undefined; return texto; }},
@@ -122,37 +153,48 @@ function cenario(modo: "direto"|"fila200"|"fila202"|"recusado"|"lista", erroCard
   const entrada:MensagemRecebida = {provedor:"z-api",instancia:"z",telefone:"5511999990001",
     mensagemId:"m",mensagemRespondidaId:null,conteudo:{tipo:"texto",texto:"Meu freezer nao liga. CPF "+cpf}};
   const registrar = (d:DecisaoConversa) => {decisoes.push(d);};
-  return {chamadas,cards,decisoes,diagnostico,desligarResumo:() => {resumoAtivo="false";},
+  return {chamadas,cards,fichas,decisoes,diagnostico,desligarResumo:() => {resumoAtivo="false";},
     rodar:() => turno("execucao",entrada,registrar,undefined,diagnostico),
     clicar:() => turno("clique",{...entrada,mensagemId:"c",conteudo:{tipo:"clique",origem:"lista",opcaoId:escolha,rotulo:"Teste"}},registrar)};
 }
 
-test("rodizio confirmado e fila 200 gravam o card; 202 e recusa nao gravam", async () => {
+test("rodizio confirmado e fila 200 gravam o card e o CPF; 202 e recusa nao gravam", async () => {
   for (const modo of ["direto","fila200","fila202","recusado"] as const) {
     const t = cenario(modo);
     const resultado = await t.rodar();
     if (modo === "direto" || modo === "fila200") {
       assert.equal(resultado,"TRANSFERIDO_NO_CRM");
       assert.deepEqual(t.cards,[{at:"at",chave:"conversa:execucao:"+(modo==="direto"?"transferencia":"fila"),conteudo:resumo}]);
+      assert.deepEqual(t.fichas,[{lead:"lead-fixture",chave:t.cards[0]?.chave,cpf:"12345678909"}]);
+      assert.ok(t.decisoes.indexOf("TRANSFERENCIA_CONFIRMADA_NO_CRM") < t.decisoes.indexOf("CPF_LEAD_GRAVADO"));
       assert.ok(t.decisoes.indexOf("TRANSFERENCIA_CONFIRMADA_NO_CRM") < t.decisoes.indexOf("CARD_CHATBOT_REGISTRADO"));
       assert.equal(t.chamadas.at(-1),"card");
       assert.doesNotMatch(JSON.stringify(t.diagnostico.eventos()),/12345678909|Suporte para freezer/);
-    } else assert.deepEqual(t.cards,[]);
+    } else assert.deepEqual([t.cards,t.fichas],[[],[]]);
   }
 });
 
 test("lista nao grava card ate o cliente escolher e o CRM confirmar o atendimento", async () => {
   const t = cenario("lista");
   assert.equal(await t.rodar(),"LISTA_ATENDENTES_ENVIADA");
-  assert.deepEqual(t.cards,[]);
+  assert.deepEqual([t.cards,t.fichas],[[],[]]);
   assert.equal(await t.clicar(),"TRANSFERIDO_NO_CRM");
   assert.deepEqual(t.cards,[{at:"at",chave:"conversa:clique:transferencia",conteudo:resumo}]);
+  assert.deepEqual(t.fichas,[{lead:"lead-fixture",chave:"conversa:clique:transferencia",cpf:"12345678909"}]);
 });
 
 test("falha definitiva no card nao modifica o resultado da transferencia", async () => {
   const t = cenario("direto",true);
   assert.equal(await t.rodar(),"TRANSFERIDO_NO_CRM");
   assert.ok(t.decisoes.includes("CARD_CHATBOT_FALHA"));
+  assert.ok(t.decisoes.includes("CPF_LEAD_GRAVADO"));
+});
+
+test("falha ao gravar CPF nao impede o card nem a transferencia", async () => {
+  const t = cenario("direto",false,"true",true);
+  assert.equal(await t.rodar(),"TRANSFERIDO_NO_CRM");
+  assert.ok(t.decisoes.includes("CPF_LEAD_GRAVACAO_FALHOU"));
+  assert.ok(t.decisoes.includes("CARD_CHATBOT_REGISTRADO"));
 });
 
 test("resumo desligado ou ausente transfere sem pedir argumentos de resumo nem fazer o POST", async () => {
@@ -164,10 +206,11 @@ test("resumo desligado ou ausente transfere sem pedir argumentos de resumo nem f
   }
 });
 
-test("desligar resumo antes do clique evita o POST mesmo com uma pendencia salva", async () => {
+test("desligar o card antes do clique nao descarta o CPF que ja foi coletado", async () => {
   const t = cenario("lista");
   assert.equal(await t.rodar(),"LISTA_ATENDENTES_ENVIADA");
   t.desligarResumo();
   assert.equal(await t.clicar(),"TRANSFERIDO_NO_CRM");
-  assert.deepEqual(t.chamadas,["conversa:clique:transferencia"]);
+  assert.deepEqual(t.chamadas,["conversa:clique:transferencia","cpf"]);
+  assert.deepEqual(t.cards,[]);
 });

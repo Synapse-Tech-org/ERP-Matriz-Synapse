@@ -4,6 +4,20 @@ import type { RegistrarDecisaoConversa } from "./decisoes.js";
 
 const LIMITE_CONTEXTO = 24_000;
 
+export async function prepararTextoMidia(m:MensagemRecebida, midia:()=>Promise<string>,
+  registrar:RegistrarDecisaoConversa):Promise<string> {
+  if (m.conteudo.tipo!=="midia") throw new Error("MIDIA_TIPO_NAO_SUPORTADO");
+  try {
+    const texto = await midia();
+    registrar("MIDIA_PROCESSADA");
+    return texto;
+  } catch (e) {
+    registrar(codigoMidia(e));
+    const legenda = m.conteudo.legenda ? "Legenda: "+m.conteudo.legenda+"\n" : "";
+    return legenda+"O cliente enviou "+m.conteudo.formato+", mas nao foi possivel ler o conteudo.";
+  }
+}
+
 export async function agruparMensagens(itens:readonly MensagemRecebida[],
   midia:(m:MensagemRecebida)=>Promise<string>, registrar:RegistrarDecisaoConversa):Promise<MensagemRecebida> {
   const ultima = itens.at(-1);
@@ -13,17 +27,15 @@ export async function agruparMensagens(itens:readonly MensagemRecebida[],
   for (const m of itens) {
     if (m.conteudo.tipo==="texto") { textos.push(m.conteudo.texto.slice(0,6000)); continue; }
     if (m.conteudo.tipo!=="midia") continue;
-    try {
-      if (++midias > LIMITE_MIDIAS_BUFFER) throw new Error("MIDIA_LIMITE_POR_LOTE");
-      textos.push(await midia(m));
-      registrar("MIDIA_PROCESSADA");
-    } catch (e) {
-      const codigo = codigoMidia(e);
-      registrar(codigo);
-      // A IA recebe o fato, nao a causa interna, e pode pedir reenvio em vez de inventar conteudo.
-      if (m.conteudo.legenda) textos.push("Legenda: "+m.conteudo.legenda);
-      textos.push("O cliente enviou " + m.conteudo.formato + ", mas nao foi possivel ler o conteudo.");
+    const excedeuLimite = ++midias > LIMITE_MIDIAS_BUFFER;
+    if (m.conteudo.textoPreparado !== undefined) {
+      textos.push(m.conteudo.textoPreparado);
+      continue;
     }
+    textos.push(await prepararTextoMidia(m,async () => {
+      if (excedeuLimite) throw new Error("MIDIA_LIMITE_POR_LOTE");
+      return midia(m);
+    },registrar));
   }
   if (!textos.length) throw new Error("BUFFER_SEM_CONTEUDO");
   registrar("BUFFER_LOTE_AGREGADO");

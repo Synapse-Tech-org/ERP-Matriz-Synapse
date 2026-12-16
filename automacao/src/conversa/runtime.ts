@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { PgBoss } from "pg-boss";
 import { carregarCanal } from "../followup/configuracao.js";
@@ -30,6 +30,7 @@ import { criarProcessadorMidia } from "./midia/processar.js";
 import { criarCatalogoEquipe } from "./crm/equipe.js";
 import { carregarPublicoConversa, numeroNoPublico } from "./publico.js";
 import { CardChatbotCrm, causaInformacoesChatbot } from "./crm/informacoes-chatbot.js";
+import { CpfDoLeadCrm } from "./crm/cpf-do-lead.js";
 import { InformacoesChatbotPendentes } from "./agente/informacoes-chatbot-pendentes.js";
 import { resumoTransferenciaHabilitado } from "./agente/configuracao-resumo-transferencia.js";
 
@@ -77,15 +78,16 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     undefined,undefined,async () => (await prompts.listarPrompts()).find(p=>p.chave===chavesPrompt.imagem)?.valor);
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
   const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);
+  const baseCrm = (env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/,"");
+  const tokenCrm = textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO);
   const cardChatbot = perfil.cardChatbot ? {
     habilitado:async () => resumoTransferenciaHabilitado(await prompts.listarPrompts()),
-    crm:new CardChatbotCrm((env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/,""),
-      textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO),new HttpJson(1500,fetch,causaInformacoesChatbot)),
+    crm:new CardChatbotCrm(baseCrm,tokenCrm,new HttpJson(1500,fetch,causaInformacoesChatbot)),
+    ficha:new CpfDoLeadCrm(baseCrm,tokenCrm,new HttpJson(1500)),
     pendentes:new InformacoesChatbotPendentes(pool),
   } : undefined;
   const avaliacao = new FluxoAvaliacao({
-    base:(env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/,""),
-    token:textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO),http,pendencias:pendenciasAvaliacao,
+    base:baseCrm,token:tokenCrm,http,pendencias:pendenciasAvaliacao,
     canal:{provedor:canal.tipo,instancia,texto:agente.canal,botoes:criarProvedorFollowup(canal,http,publico,3)},
     publico:numeros,agora:() => new Date(),
   });
@@ -98,7 +100,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     ...(cardChatbot ? {cardChatbot} : {}),
     pendencias:new PendenciasAtendentePostgres(pool),
     respostasFollowup:new RespostasFollowupPostgres(pool),
-    avaliacao,buffer,suprimirAvaliacao:atendimento => pendenciasAvaliacao.suprimir(atendimento),
+    avaliacao,buffer,processarMidia,suprimirAvaliacao:atendimento => pendenciasAvaliacao.suprimir(atendimento),
     listas:canalLista(canal,new HttpJson(10000),numeros),
     ...(catalogoEquipe ? {catalogoEquipe, enviarBotoes:async pedido => {
       const quantidade = pedido.botoes.length;
@@ -178,7 +180,8 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     await pendenciasAvaliacao.expirar();
     await boss.start();
     await boss.createQueue(fila, { retryLimit: 0, expireInSeconds: 180, retentionSeconds: 600, deleteAfterSeconds: 3600 });
-    const opcoesWorker = { localConcurrency:1, includeMetadata:true } as const;
+    // O texto seguinte do mesmo contato nao passa na frente do preparo de midia.
+    const opcoesWorker = { localConcurrency:1, groupConcurrency:1, includeMetadata:true } as const;
     await boss.work<MensagemRecebida, void, typeof opcoesWorker>(fila, opcoesWorker, async jobs => {
       for (const { id, data, retryCount, retryLimit } of jobs) await executar(id, (registrar,diagnostico) =>
         numeroNoPublico(numeros,data.telefone) && data.provedor === canal.tipo && data.instancia === instancia
@@ -204,7 +207,8 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
       async enfileirar(id, mensagem) {
         // O historico tambem reconhece duplicatas depois que o job original sai da fila.
         const anterior = await pool.query("SELECT 1 FROM automacao_infra.followup_rodada WHERE id=$1", [id]);
-        return !anterior.rowCount && (await boss.send(fila, mensagem, { id })) !== null;
+        const grupo = createHash("sha256").update(JSON.stringify([mensagem.provedor,mensagem.instancia,mensagem.telefone])).digest("hex");
+        return !anterior.rowCount && (await boss.send(fila, mensagem, { id,group:{id:grupo} })) !== null;
       } };
     if (tokenAvaliacao?.trim() && headerAvaliacao && /^[a-z0-9-]+$/.test(headerAvaliacao)) {
       entrada.avaliacao = { token:tokenAvaliacao,header:headerAvaliacao,async enfileirar(evento) {

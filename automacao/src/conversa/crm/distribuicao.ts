@@ -16,6 +16,18 @@ export class DistribuicaoCrm {
     if (!Array.isArray(parametros)) throw new Error("DISTRIBUICAO_CRM_INVALIDA");
     return parametros.map(objeto);
   }
+  private async listarAtendentes(incluir = false): Promise<AtendenteListavel[]> {
+    const lista = await diagnosticarHttp("CRM_EQUIPE",()=>this.get("atendentes/disponiveis"+(incluir ? "?incluirIndisponiveis=true" : "")));
+    if (!Array.isArray(lista)) throw new Error("DISTRIBUICAO_CRM_INVALIDA");
+    // Preservar a ordem do CRM; disponibilidade ausente equivale ao contrato antigo.
+    return lista.map(l=>{
+      const a=objeto(l);
+      return {usuarioId:textoObrigatorio(a.usuarioId),nome:textoObrigatorio(a.nome),disponivel:a.disponivel!==false};
+    });
+  }
+  async listarDisponiveis() {
+    return (await this.listarAtendentes()).filter(a=>a.disponivel);
+  }
   /**
    * `equipe` sao so os disponiveis: base de rodizio, contagem e fluxos de saida. `listaCompleta` inclui os
    * indisponiveis apenas quando o chamador pede (`listaCompleta`) e a configuracao mandar (lista ligada e
@@ -28,13 +40,7 @@ export class DistribuicaoCrm {
     if (valores.length!==1 || (modo!=="true" && modo!=="false")) throw new Error("MODO_TRANSFERENCIA_INVALIDO");
     const regraLista = lerRegraListaIndisponivel(parametros,modo==="true");
     const incluir = opcoes.listaCompleta === true && regraLista.incluirIndisponiveis;
-    const lista = await diagnosticarHttp("CRM_EQUIPE",()=>this.get("atendentes/disponiveis"+(incluir ? "?incluirIndisponiveis=true" : "")));
-    if (!Array.isArray(lista)) throw new Error("DISTRIBUICAO_CRM_INVALIDA");
-    // Preservar a ordem do CRM; nao enviar emails para o modelo. `disponivel` ausente = true (CRM antigo).
-    const todos: AtendenteListavel[] = lista.map(l=>{
-      const a=objeto(l);
-      return {usuarioId:textoObrigatorio(a.usuarioId),nome:textoObrigatorio(a.nome),disponivel:a.disponivel!==false};
-    });
+    const todos = await this.listarAtendentes(incluir);
     const equipe = todos.filter(a=>a.disponivel).map(({usuarioId,nome})=>({usuarioId,nome}));
     return {politicas:politicasConversa(parametros),porLista:modo==="true",equipe,
       listaCompleta:incluir ? ordenarDisponiveisPrimeiro(todos) : todos.filter(a=>a.disponivel),

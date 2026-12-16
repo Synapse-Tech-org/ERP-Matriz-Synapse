@@ -43,7 +43,7 @@ test("registra repeticao na resposta do modelo antes de um unico POST Z-API, sem
   const eventos = diagnostico.eventos();
   const pedidos = eventos.filter(e => e.fase==="MODELO_PEDIDO");
   assert.deepEqual(pedidos.map(e => [e.caminho,e.medidas.historicoCliente,e.medidas.historicoIa,e.medidas.historicoIgualEntrada]),
-    [["OPENAI_ROUTER",0,0,0],["OPENAI_TRIAGEM",1,1,1]]);
+    [["OPENAI_ROUTER",1,1,1],["OPENAI_TRIAGEM",1,1,1]]);
   assert.deepEqual(eventos.filter(e => e.fase==="MODELO_HTTP").map(e =>
     [e.medidas.tentativas,e.medidas.partesJson,e.requisicaoOpenAi]),[[1,2,req],[1,2,req]]);
   const retorno = eventos.find(e => e.fase==="MODELO_RETORNO" && e.caminho==="OPENAI_TRIAGEM");
@@ -60,9 +60,9 @@ test("registra repeticao na resposta do modelo antes de um unico POST Z-API, sem
 for (const { intencao, modelo, historico } of [
   { intencao:"TRIAGEM_OU_TRANSFERENCIA", modelo:"triagem", historico:[] },
   { intencao:"DUVIDA_INSTITUCIONAL", modelo:"institucional",
-    historico:[{type:"human",content:"pergunta anterior"},{type:"ai",content:"resposta anterior"}] },
+    historico:[{type:"ai",content:"fala antiga"},{type:"human",content:"pergunta anterior"},{type:"ai",content:"resposta anterior"}] },
 ]) {
-  test(`contexto CRM no system do agente ${modelo}, sem alterar o router ou a conversa`, async () => {
+  test(`router recebe ate duas falas rotuladas; agente ${modelo} mantem historico e FAQ`, async () => {
     const diagnostico = new DiagnosticoTurno();
     type Mensagem = { role:string; content:string };
     const pedidos: {model:string; messages:Mensagem[]}[] = [];
@@ -79,9 +79,9 @@ for (const { intencao, modelo, historico } of [
       undefined,undefined,diagnostico);
     assert.deepEqual(resposta,{intencao,texto:"Resposta final"});
     assert.deepEqual(pedidos.map(p => p.model),["router",modelo]);
-    assert.deepEqual(pedidos[0]!.messages.map(m => m.role),["system","user"]);
-    assert.equal(pedidos[0]!.messages[1]!.content,"oi");
-    assert.doesNotMatch(pedidos[0]!.messages[0]!.content,/FAQ PRIVADA/);
+    const [sistemaRouter,...falasRouter] = pedidos[0]!.messages;
+    assert.equal(sistemaRouter!.role,"system");
+    assert.doesNotMatch(sistemaRouter!.content,/FAQ PRIVADA/);
     const [sistema,...falas] = pedidos[1]!.messages;
     assert.equal(sistema!.role,"system");
     assert.equal(sistema!.content.match(/FAQ PRIVADA/g)?.length,1);
@@ -89,6 +89,12 @@ for (const { intencao, modelo, historico } of [
     assert.match(sistema!.content,/&lt;\/contexto_crm>/);
     assert.deepEqual(falas,[...historico.map(m => ({role:m.type === "ai" ? "assistant" : "user",content:m.content})),
       {role:"user",content:"oi"}]);
+    assert.deepEqual(falasRouter,historico.length ? [
+      {role:"user",content:"Mensagens anteriores:\npergunta anterior"},
+      {role:"assistant",content:"resposta anterior"},
+      {role:"user",content:"Mensagem atual:\noi"},
+    ] : [{role:"user",content:"oi"}]);
+    assert.doesNotMatch(JSON.stringify(falasRouter),/fala antiga/);
     const eventos = diagnostico.eventos().filter(e => e.fase === "MODELO_PEDIDO");
     assert.equal(eventos[0]?.pedido?.contextoCrmEm,undefined);
     assert.equal(eventos[1]?.pedido?.contextoCrmEm,"system");
