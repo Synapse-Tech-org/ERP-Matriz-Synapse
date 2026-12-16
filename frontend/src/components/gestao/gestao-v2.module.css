@@ -264,6 +264,9 @@ button.indicador:hover { border-color: #c9d6f2; }
 .iconeOpcao { display: flex; align-items: center; justify-content: space-between; color: #3a4354; }
 .opcoesFuncao label[data-papel="SUBGESTOR"] .iconeOpcao { color: #4f46e5; }
 .opcoesFuncao label[data-papel="OPERADOR"] .iconeOpcao { color: #0f7a52; }
+.opcoesFuncao label[data-status="ONLINE"] .iconeOpcao { color: var(--cor-sucesso); }
+.opcoesFuncao label[data-status="AUSENTE"] .iconeOpcao { color: var(--cor-atencao); }
+.opcoesFuncao label[data-status="OFFLINE"] .iconeOpcao { color: var(--muted-foreground); }
 .opcoesFuncao strong, .opcoesFuncao small { display: block; }
 .opcoesFuncao strong { margin-top: 10px; font-size: 13.5px; font-weight: 600; }
 .opcoesFuncao small { margin-top: 2px; color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }

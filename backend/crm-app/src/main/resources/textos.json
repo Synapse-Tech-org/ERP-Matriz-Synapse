@@ -3786,6 +3786,41 @@
         "FUTURO": "Agendadas"
       }
     },
+    "statusEmMassa": {
+      "botao": "Alterar status de todos",
+      "selo": "Teste",
+      "titulo": "Alterar status de todos",
+      "descricao": "Ferramenta de homologação. Vale para {total} usuários ativos, incluindo você. Contas de teste ficam de fora.",
+      "descricaoUm": "Ferramenta de homologação. Vale para 1 usuário ativo. Contas de teste ficam de fora.",
+      "legenda": "Novo status",
+      "opcoes": {
+        "ONLINE": {
+          "rotulo": "Online",
+          "efeito": "Prontos para receber. Remove pausa e offline definidos pela gestão."
+        },
+        "AUSENTE": {
+          "rotulo": "Ausente",
+          "efeito": "Saem do rodízio da IA até voltarem a Online."
+        },
+        "OFFLINE": {
+          "rotulo": "Offline",
+          "efeito": "Saem do rodízio da IA, como quem deixou o CRM."
+        }
+      },
+      "situacaoAtual": "Agora: {online} online · {ausente} ausentes · {offline} offline",
+      "avisoAutomatica": "Com a presença automática ligada, quem não estiver com o CRM aberto volta a Offline em alguns minutos.",
+      "aplicar": "Aplicar a todos",
+      "aplicando": "Aplicando…",
+      "cancelar": "Cancelar",
+      "fechar": "Fechar",
+      "carregando": "Consultando a equipe…",
+      "erroResumo": "Não foi possível consultar a equipe.",
+      "erro": "Não foi possível confirmar a alteração. Confira a lista e tente novamente.",
+      "resultado": "{total} usuários agora estão {status}",
+      "resultadoUm": "1 usuário agora está {status}",
+      "detalhe": "{alterados} alterados · {jaEstavam} já estavam · {ajustes} ajustes da gestão removidos",
+      "fecharAviso": "Fechar aviso"
+    },
     "presencaOperacional": {
       "titulo": "Status operacional",
       "alterar": "Alterar status",

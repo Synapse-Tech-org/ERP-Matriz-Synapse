@@ -3,9 +3,15 @@ package com.synapse.crm.equipe.infrastructure.persistencia;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 
 import com.synapse.crm.equipe.application.usuario.PresencaOperacionalRepositorio;
@@ -51,5 +57,36 @@ class PresencaOperacionalRepositorioJdbc implements PresencaOperacionalRepositor
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 usuarioId, autorId, anterior.name(), novo.name(), agora.atOffset(ZoneOffset.UTC), ate);
+    }
+
+    @Override
+    public Map<UUID, Ajuste> bloqueiosVigentes(List<UUID> usuarios, Instant agora) {
+        if (usuarios.isEmpty()) return Map.of();
+        String marcadores = String.join(",", Collections.nCopies(usuarios.size(), "?"));
+        List<Object> parametros = new ArrayList<>(usuarios);
+        parametros.add(agora.atOffset(ZoneOffset.UTC));
+        Map<UUID, Ajuste> bloqueios = new LinkedHashMap<>();
+        jdbc.query(
+                """
+                SELECT id, presenca_gestao FROM usuario
+                 WHERE id IN (%s) AND presenca_gestao IN ('OFFLINE', 'PAUSA') AND presenca_gestao_ate > ?
+                 ORDER BY id
+                """.formatted(marcadores),
+                (RowCallbackHandler) rs -> bloqueios.put(
+                        rs.getObject("id", UUID.class), Ajuste.valueOf(rs.getString("presenca_gestao"))),
+                parametros.toArray());
+        return bloqueios;
+    }
+
+    @Override
+    public void remover(UUID usuarioId, UUID autorId, Ajuste anterior, Instant agora) {
+        jdbc.update("UPDATE usuario SET presenca_gestao = NULL, presenca_gestao_ate = NULL WHERE id = ?", usuarioId);
+        jdbc.update(
+                """
+                INSERT INTO presenca_gestao_historico
+                    (usuario_id, autor_id, estado_anterior, estado_novo, registrado_em, valido_ate)
+                VALUES (?, ?, ?, 'REMOVIDO', ?, NULL)
+                """,
+                usuarioId, autorId, anterior.name(), agora.atOffset(ZoneOffset.UTC));
     }
 }

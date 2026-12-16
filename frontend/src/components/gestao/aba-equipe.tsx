@@ -49,6 +49,7 @@ import { PainelDeSetores, SetorDoIntegrante } from "./painel-de-setores";
 import { DialogoClassificacaoTeste } from "./dialogo-classificacao-teste";
 import { PainelPresencaOperacional } from "./painel-presenca-operacional";
 import { PainelFerias } from "./painel-ferias";
+import { StatusEmMassa } from "./status-em-massa";
 
 const COR_PRESENCA: Record<StatusPresenca, string> = {
   ONLINE: "var(--cor-sucesso)",
@@ -231,6 +232,7 @@ export function AbaEquipe({
   if (todosUsuarios.some((u) => u.papel === "ADMINISTRADOR")) opcoesPapel.splice(1, 0, "ADMINISTRADOR");
   return (
     <div className={layoutV2 ? visual.equipe : "space-y-5"}>
+      <StatusEmMassa textos={textos} papel={minhas.papel} />
       {layoutV2 ? <div className={visual.indicadores}>
         <div className={visual.indicador}>
           <div><i><Users aria-hidden className="size-5" /></i>{textos.v2.equipeAtiva}</div>

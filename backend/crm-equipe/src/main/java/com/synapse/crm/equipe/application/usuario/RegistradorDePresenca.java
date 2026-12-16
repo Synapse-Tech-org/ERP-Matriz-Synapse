@@ -56,17 +56,30 @@ public class RegistradorDePresenca {
             Set<StatusPresenca> anterioresPermitidos) {
         Optional<MudancaDePresenca> mudanca =
                 equipe.registrarPresencaSe(usuarioId, novo, origem, motivo, anterioresPermitidos);
-        mudanca.filter(MudancaDePresenca::mudou)
-                .ifPresent(m -> log.info(
-                        "{} usuarioId={} de={} para={} origem={} motivo={}",
-                        MARCADOR,
-                        usuarioId,
-                        m.anterior(),
-                        m.novo(),
-                        origem,
-                        motivo == null ? "-" : motivo));
-        mudanca.filter(MudancaDePresenca::mudou)
-                .ifPresent(m -> eventos.publishEvent(new PresencaDoUsuarioAlterada(usuarioId)));
+        anunciar(usuarioId, mudanca, origem, motivo);
         return mudanca;
+    }
+
+    /** Alteracao em massa pelo administrador (E254): o historico guarda a origem e o autor. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<MudancaDePresenca> registrarPorAdministrador(UUID usuarioId, StatusPresenca novo, UUID autorId) {
+        Optional<MudancaDePresenca> mudanca = equipe.registrarPresencaPorAdministrador(usuarioId, novo, autorId);
+        anunciar(usuarioId, mudanca, OrigemDaPresenca.ADM_MASSA, null);
+        return mudanca;
+    }
+
+    private void anunciar(
+            UUID usuarioId, Optional<MudancaDePresenca> mudanca, OrigemDaPresenca origem, String motivo) {
+        mudanca.filter(MudancaDePresenca::mudou).ifPresent(m -> {
+            log.info(
+                    "{} usuarioId={} de={} para={} origem={} motivo={}",
+                    MARCADOR,
+                    usuarioId,
+                    m.anterior(),
+                    m.novo(),
+                    origem,
+                    motivo == null ? "-" : motivo);
+            eventos.publishEvent(new PresencaDoUsuarioAlterada(usuarioId));
+        });
     }
 }
