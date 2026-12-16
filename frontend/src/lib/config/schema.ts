@@ -12,6 +12,7 @@ import { CancelamentosTextosSchema, TEXTOS_CANCELAMENTOS } from "./schema-cancel
 import { AgendaConsultasTextosSchema } from "./schema-agenda-consultas";
 import { TelefoniaTextosSchema, TEXTOS_TELEFONIA } from "./schema-telefonia";
 import { TextosAutomacaoV2Schema } from "./textos-automacao-v2";
+import { EditoresDaFichaSchema } from "./schema-ficha";
 
 /**
  * Espelha tema.json (backend/crm-app/src/main/resources/tema.json), gerado a partir de
@@ -1166,6 +1167,7 @@ export const TextosSchema = z.object({
     titulo: z.string(),
     fechar: z.string(),
     indisponivel: z.string(),
+    editores: EditoresDaFichaSchema,
     dados: z.object({
       nome: z.string(),
       nomeInvalido: z.string(),

@@ -4,6 +4,15 @@ package com.synapse.crm.core.domain.lead;
 public final class Cpf {
     private Cpf() {}
 
+    /** CPF digitado na ficha: vazio vira {@code null} (limpa o campo); invalido e recusado. */
+    public static String normalizarDigitado(String bruto) {
+        String digitado = bruto.strip();
+        if (digitado.isEmpty()) return null;
+        String numero = validoOuNulo(digitado);
+        if (numero == null) throw new CpfInvalidoException();
+        return numero;
+    }
+
     public static String validoOuNulo(String bruto) {
         if (bruto == null || !bruto.matches("(?:[0-9]{11}|[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2})")) return null;
         String numero = bruto.replace(".", "").replace("-", "");

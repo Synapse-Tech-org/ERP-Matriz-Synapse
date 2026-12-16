@@ -9,6 +9,7 @@ import { INTERVALO_REVALIDACAO_CACHE_MS } from "@/lib/query/tempos";
 import {
   atualizarLead,
   atualizarTelefoneLead,
+  definirCampoDoLead,
   desvincularTagDoLead,
   listarCanais,
   listarCamposCustomizados,
@@ -139,9 +140,28 @@ export function useSalvarTelefoneLead(leadId: string, contexto: "padrao" | "agen
       if (cache.getQueryData(outraChave) !== undefined) {
         cache.setQueryData(outraChave, salvo);
       }
+      // A lista da Agenda mostra o telefone.
+      void cache.invalidateQueries({ queryKey: ["agenda"] });
     },
   });
   return mutacaoTelefone;
+}
+
+/** A ficha aberta pela Agenda tem chave própria; sem isto ela ficaria com o valor antigo na tela. */
+function gravarFichaNoCache(cache: QueryClient, leadId: string, salvo: LeadFicha) {
+  cache.setQueryData(["lead", leadId], salvo);
+  if (cache.getQueryData(["lead", "agenda", leadId]) !== undefined) {
+    cache.setQueryData(["lead", "agenda", leadId], salvo);
+  }
+}
+
+export function useSalvarCampoDoLead(leadId: string) {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: ({ chave, valor }: { chave: string; valor: string | boolean | null }) =>
+      definirCampoDoLead(leadId, chave, valor),
+    onSuccess: (salvo) => gravarFichaNoCache(cache, leadId, salvo),
+  });
 }
 
 export function useSalvarFicha(leadId: string) {
@@ -173,7 +193,7 @@ export function useSalvarFicha(leadId: string) {
       }
     },
     onSuccess: (salvo, dados) => {
-      cache.setQueryData(["lead", leadId], salvo);
+      gravarFichaNoCache(cache, leadId, salvo);
       atualizarCartaoNaInbox(cache, leadId, {
         ...(dados.nome !== undefined ? { leadNome: salvo.nome } : {}),
         ...(dados.codigo !== undefined ? { leadCodigo: salvo.codigo } : {}),

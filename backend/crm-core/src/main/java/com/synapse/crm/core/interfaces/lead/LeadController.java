@@ -32,12 +32,15 @@ import com.synapse.crm.core.application.etapa.EtapaNaoEncontradaException;
 import com.synapse.crm.core.application.lead.AtualizarLeadUseCase;
 import com.synapse.crm.core.application.lead.BuscarLeadParaEntradaUseCase;
 import com.synapse.crm.core.application.lead.DadosDeAtualizacaoLead;
+import com.synapse.crm.core.application.lead.DefinirCampoDoLeadUseCase;
 import com.synapse.crm.core.application.lead.FiltroLead;
 import com.synapse.crm.core.application.lead.LeadParaEntrada;
 import com.synapse.crm.core.application.lead.ListarLeadsUseCase;
 import com.synapse.crm.core.application.lead.ObterLeadUseCase;
 import com.synapse.crm.core.domain.campocustomizado.DadosCustomizadosInvalidosException;
 import com.synapse.crm.core.domain.lead.CodigoInvalidoException;
+import com.synapse.crm.core.domain.lead.CpfInvalidoException;
+import com.synapse.crm.core.domain.lead.EmailInvalidoException;
 import com.synapse.crm.core.domain.lead.Lead;
 import com.synapse.crm.core.domain.lead.NomeInvalidoException;
 import com.synapse.crm.core.domain.lead.StatusBasicoLead;
@@ -63,10 +66,12 @@ class LeadController {
     private final ObterLeadUseCase obter;
     private final AtualizarLeadUseCase atualizar;
     private final BuscarLeadParaEntradaUseCase buscarParaEntrada;
+    private final DefinirCampoDoLeadUseCase definirCampo;
     private final VerificadorDeCapacidades capacidades;
 
     LeadController(ListarLeadsUseCase listar, ObterLeadUseCase obter, AtualizarLeadUseCase atualizar, BuscarLeadParaEntradaUseCase buscarParaEntrada,
-            VerificadorDeCapacidades capacidades) {
+            DefinirCampoDoLeadUseCase definirCampo, VerificadorDeCapacidades capacidades) {
+        this.definirCampo = definirCampo;
         this.capacidades = capacidades;
         this.listar = listar;
         this.obter = obter;
@@ -180,6 +185,26 @@ class LeadController {
                 .orElseThrow(LeadController::naoEncontrado);
     }
 
+    @Operation(
+            summary = "Gravar um campo da instância",
+            description = "Grava somente a chave informada em dadosCustomizados, preservando as demais. "
+                    + "Valor nulo ou vazio limpa o campo.",
+            responses = {
+                @ApiResponse(responseCode = "200", description = "Ficha atualizada."),
+                @ApiResponse(responseCode = "400", description = "Campo não cadastrado ou valor inválido."),
+                @ApiResponse(responseCode = "404", description = "Lead inexistente ou não visível.")
+            })
+    @PutMapping("/{id}/dados-customizados/{chave}")
+    FichaDoLead definirCampo(
+            @Parameter(description = "Identificador do lead.", required = true) @PathVariable UUID id,
+            @Parameter(description = "Chave do campo cadastrado.", required = true) @PathVariable String chave,
+            @RequestBody ValorDeCampoRequisicao requisicao) {
+        return definirCampo
+                .executar(id, chave, requisicao.valor())
+                .map(this::ficha)
+                .orElseThrow(LeadController::naoEncontrado);
+    }
+
     /**
      * Gestao (docs/47): sem {@code resumo_ia.ver}, a ficha sai sem o resumo — a mesma permissao que
      * fecha {@code GET /atendimentos/{id}/resumo-ia} fecha a outra porta de leitura do mesmo texto.
@@ -223,6 +248,22 @@ class LeadController {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, erro.getMessage());
         problema.setTitle("Telefone indisponivel");
         problema.setProperty("codigo", "TELEFONE_INDISPONIVEL");
+        return problema;
+    }
+
+    @ExceptionHandler(CpfInvalidoException.class)
+    ProblemDetail aoReceberCpfInvalido(CpfInvalidoException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+        problema.setTitle("CPF invalido");
+        problema.setProperty("codigo", "CPF_INVALIDO");
+        return problema;
+    }
+
+    @ExceptionHandler(EmailInvalidoException.class)
+    ProblemDetail aoReceberEmailInvalido(EmailInvalidoException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+        problema.setTitle("E-mail invalido");
+        problema.setProperty("codigo", "EMAIL_INVALIDO");
         return problema;
     }
 
@@ -296,9 +337,9 @@ class LeadController {
                     String fotoUrl,
             @Schema(description = "Telefone; ausente preserva o valor atual.", example = "+5561999999999", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                     @Size(max = 30) String telefone,
-            @Schema(description = "E-mail; ausente preserva o valor atual.", example = "maria@example.invalid", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+            @Schema(description = "E-mail; ausente preserva o valor atual, vazio limpa. Fora do formato vira 400 (EMAIL_INVALIDO).", example = "maria@example.invalid", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                     @Size(max = 200) String email,
-            @Schema(description = "CPF; ausente preserva o valor atual.", example = "00000000000", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+            @Schema(description = "CPF, com ou sem máscara; gravado só com dígitos. Ausente preserva o valor atual, vazio limpa. Inválido vira 400 (CPF_INVALIDO).", example = "52998224725", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                     @Size(max = 14) String cpf,
             @Schema(description = "Empresa; ausente preserva o valor atual.", example = "Empresa Exemplo", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                     @Size(max = 150) String empresa,
@@ -323,6 +364,10 @@ class LeadController {
                     etapaAtendimentoId, notas, dadosCustomizados);
         }
     }
+
+    record ValorDeCampoRequisicao(
+            @Schema(description = "Texto, número ou booleano conforme o tipo do campo; nulo ou vazio limpa.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+                    Object valor) {}
 
     record AtualizacaoTelefoneRequisicao(@NotBlank @Size(max = 30) String telefone) {
         DadosDeAtualizacaoLead paraDados() {

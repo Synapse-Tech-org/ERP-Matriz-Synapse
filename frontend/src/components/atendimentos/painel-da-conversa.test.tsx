@@ -3,8 +3,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { definirCapacidadesDeTeste } from "@/test/capacidades-de-teste";
+import { EditoresDaFichaSchema } from "@/lib/config/schema-ficha";
 
-import type { EtapaAtendimento, MidiaDoLead } from "@/lib/lead/types";
+import type { CampoCustomizado, EtapaAtendimento, MidiaDoLead } from "@/lib/lead/types";
 import type { Lembrete, MensagemProgramada } from "@/lib/suporte/types";
 
 type LeadTeste = {
@@ -65,6 +66,8 @@ const salvarTelefoneState = vi.hoisted(() => ({
   mutate: vi.fn(),
   isPending: false,
 }));
+const salvarCampoState = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+const camposState = vi.hoisted(() => ({ data: [] as CampoCustomizado[] }));
 const solicitarResumoState = vi.hoisted(() => ({
   mutate: vi.fn(),
   isPending: false,
@@ -183,6 +186,7 @@ vi.mock("@/lib/config/textos-provider", () => ({
         erroReversao: "Estado anterior restaurado",
       },
       resumoIa: { vazio: "Sem notas." },
+      editores: EditoresDaFichaSchema.parse({}),
     },
   }),
 }));
@@ -206,6 +210,8 @@ vi.mock("@/lib/lead/use-painel-lead", () => ({
   useDesvincularTag: () => ({ mutate: vi.fn() }),
   useSalvarFicha: () => salvarFichaState,
   useSalvarTelefoneLead: () => salvarTelefoneState,
+  useCamposCustomizados: () => camposState,
+  useSalvarCampoDoLead: () => salvarCampoState,
 }));
 
 vi.mock("@/lib/suporte/use-suporte", () => ({
@@ -248,6 +254,8 @@ describe("painel da conversa", () => {
     funcionalidades.data = [];
     authState.papel = "ADMINISTRADOR";
     salvarFichaState.mutate.mockClear();
+    salvarCampoState.mutate.mockClear();
+    camposState.data = [];
     solicitarResumoState.mutate.mockClear();
     solicitarResumoState.isPending = false;
     estadoResumoState.data = null;
@@ -347,6 +355,42 @@ describe("painel da conversa", () => {
     );
     fireEvent.click(controle);
     expect(onRetrair).toHaveBeenCalledOnce();
+  });
+
+  const campoNascimento: CampoCustomizado = {
+    chave: "data_nascimento", rotulo: "Data de nascimento", tipo: "DATA",
+    opcoes: [], obrigatorio: false, filtravel: false, ordem: 1,
+  };
+  const campoConvenio: CampoCustomizado = { ...campoNascimento, chave: "convenio", rotulo: "Convênio", tipo: "TEXTO", ordem: 2 };
+
+  it.each([[[] as string[]], [["atendimentos_layout_v2", "dados_cliente_ficha"]]])(
+    "mostra nascimento com idade uma única vez e os demais campos em Outros dados (%j)",
+    (ligadas) => {
+      definirCapacidadesDeTeste({});
+      funcionalidades.data = ligadas;
+      camposState.data = [campoNascimento, campoConvenio];
+      leadState.data = { ...leadState.data, dadosCustomizados: { data_nascimento: "1990-05-21", convenio: "Unimed" } };
+      renderizarPainel("lead-1", "Ana");
+
+      expect(screen.getAllByText(/21\/05\/1990 · \d+ anos/)).toHaveLength(1);
+      expect(screen.queryByText("21/05/1990")).not.toBeInTheDocument();
+      expect(screen.getByText("Outros dados")).toBeInTheDocument();
+      expect(screen.getByText("Unimed")).toBeInTheDocument();
+      for (const rotulo of ["CPF", "E-mail", "Data de nascimento", "Convênio"]) {
+        expect(screen.getByRole("button", { name: `Editar ${rotulo}` })).toBeInTheDocument();
+      }
+    },
+  );
+
+  it("sem contatos.editar a ficha fica só para leitura", () => {
+    definirCapacidadesDeTeste({ negadas: ["contatos.editar"] });
+    camposState.data = [campoNascimento, campoConvenio];
+    renderizarPainel("lead-1", "Ana");
+
+    expect(screen.getByText("Outros dados")).toBeInTheDocument();
+    for (const rotulo of ["CPF", "E-mail", "Data de nascimento", "Convênio", "telefone"]) {
+      expect(screen.queryByRole("button", { name: `Editar ${rotulo}` })).not.toBeInTheDocument();
+    }
   });
 
   it("oferece edição do telefone no painel do chat com aviso de mudança do destino", () => {

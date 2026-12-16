@@ -53,6 +53,14 @@ export function atualizarLead(id: string, dados: AtualizacaoLead): Promise<LeadF
   });
 }
 
+/** Grava um único campo da instância, preservando os demais; `null` limpa o campo. */
+export function definirCampoDoLead(id: string, chave: string, valor: string | boolean | null): Promise<LeadFicha> {
+  return apiFetch<LeadFicha>(`/api/v1/leads/${id}/dados-customizados/${encodeURIComponent(chave)}`, {
+    method: "PUT",
+    body: JSON.stringify({ valor }),
+  });
+}
+
 export function atualizarTelefoneLead(
   id: string,
   telefone: string,

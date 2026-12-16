@@ -34,6 +34,10 @@ export interface AtualizacaoLead {
   /** Ausente preserva. Vazio é recusado no servidor — o nome não se apaga. */
   nome?: string;
   localizacao?: string;
+  /** Somente dígitos; string vazia limpa o campo. */
+  cpf?: string;
+  /** String vazia limpa o campo. */
+  email?: string;
 }
 
 export type StatusResumoIa = "PENDENTE" | "PROCESSANDO" | "CONCLUIDO" | "FALHOU";
