@@ -49,6 +49,18 @@ jobs:
             exit 1
           fi
 
+      # Repetir apenas a instalacao do Maven, sem mascarar falhas do verify.
+      - name: Preparar Maven Wrapper
+        working-directory: backend
+        run: |
+          for atraso in 5 15 30; do
+            if MVNW_VERBOSE=true ./mvnw --version; then
+              exit 0
+            fi
+            sleep "$atraso"
+          done
+          MVNW_VERBOSE=true ./mvnw --version
+
       # `verify` cobre o ciclo inteiro: enforcer, compilacao, surefire (ArchUnit),
       # failsafe (Testcontainers) e spotless:check. O Docker ja vem no runner
       # ubuntu-latest, entao o Testcontainers nao precisa de setup extra.
