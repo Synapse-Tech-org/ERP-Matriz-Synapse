@@ -184,6 +184,8 @@ export const MAPA_DE_CHAVES: Readonly<Record<string, DestinoDaChave>> = {
 
   // Sobra: Avançado (sem lugar próprio ou sem leitor no código)
   "automacao.saudacao": avancado,
+  // Editada no painel da automação; vazio quer dizer "nenhum setor".
+  "ia.distribuicao.setor_do_vinculo": { ...avancado, aceitaVazio: true },
   "atendimento.pedido-entrada-expiracao-minutos": avancado,
   "ia.resumo.a_cada_mensagens": avancado,
   "followup.botao_sim_id": avancado,
