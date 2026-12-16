@@ -87,3 +87,16 @@ Testes de contrato com dados sinteticos nao sao homologacao ponta a ponta.
   ou comecar com texto, memoria, reset e transferencia em atendimento de teste.
 - Antes da fase Femina, conferir execucoes dos ramos de agenda e alcancabilidade,
   sem provocar agendamentos reais.
+
+## EV-01: indicador de digitacao por provedor
+
+- Meta: manter o indicador do EV-01, associado a mensagem recebida.
+- Evolution: enviar presenca por tres segundos antes do modelo, sem esperar
+  a resposta da chamada de presenca.
+- Z-API: mostrar digitacao por um segundo no mesmo `send-text` da resposta
+  da IA. Nao enviar outra mensagem, nem adicionar o atraso a comandos,
+  listas, avisos ou campanhas.
+- Homologar no WhatsApp de teste de cada provedor: conferir o indicador
+  seguido de uma unica resposta. Repetir com um comando e verificar que os
+  envios sistematicos continuam sem esse indicador. Na Evolution, se a
+  presenca estiver indisponivel, a resposta ainda deve chegar normalmente.

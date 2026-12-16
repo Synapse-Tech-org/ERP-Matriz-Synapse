@@ -7,6 +7,7 @@ import type { ConfiguracaoBanco } from "../operacao/configuracao.js";
 import { criarAdaptadorEntrada } from "./adaptador.js";
 import { canalDeConversa } from "./envio-texto.js";
 import { canalLista } from "./envio-lista.js";
+import { criarIndicadorDigitando } from "./indicador-digitando.js";
 import { MemoriaAgente } from "./agente/memoria.js";
 import { modeloOpenAI } from "./agente/openai.js";
 import { criarTurnoWebhook } from "./agente/turno-webhook.js";
@@ -90,7 +91,9 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   });
   const tokenAvaliacao = env.AUTOMACAO_AVALIACAO_TOKEN;
   const headerAvaliacao = env.AUTOMACAO_AVALIACAO_AUTH_HEADER?.trim().toLowerCase();
+  const indicarDigitando = criarIndicadorDigitando(canal,new HttpJson(canal.tipo==="evolution" ? 5000 : 1500));
   const processar = criarTurnoWebhook(env, { agente, modelos, http, memoria: new MemoriaAgente(pool),
+    ...(indicarDigitando ? {indicarDigitando} : {}),
     ...(perfil.handoffCrm ? {handoffCrm:true} : {}),
     ...(cardChatbot ? {cardChatbot} : {}),
     pendencias:new PendenciasAtendentePostgres(pool),

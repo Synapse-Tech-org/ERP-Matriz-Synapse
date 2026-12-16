@@ -39,6 +39,7 @@ interface Recursos {
   memoria: Pick<MemoriaAgente, "historico" | "registrarTurno" | "resetar">;
   modelos: Pick<ConfiguracaoModelo, "modeloRouter" | "modeloInstitucional" | "modeloTriagem">;
   listas?: CanalLista;
+  indicarDigitando?: (mensagem: MensagemRecebida) => Promise<void>;
   catalogoEquipe?: Pick<EquipeCrm,"listarSetores"|"listarDestinosNominais">;
   enviarBotoes?: (pedido: PedidoMensagem) => Promise<string>;
   pendencias?: PendenciasAtendente;
@@ -157,7 +158,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       catch { registrar?.("CARD_CHATBOT_FALHA"); }
     };
     const enviar = async (telefone:string, texto:string, interativo?:ListaConversa | { botoes:PedidoMensagem["botoes"] },
-      aposAceite?: () => Promise<void>) => {
+      opcoesEnvio: { aposAceite?: () => Promise<void>; digitando?: boolean } = {}) => {
       const lista = interativo && "opcoes" in interativo ? interativo : undefined;
       const botoes = interativo && "botoes" in interativo ? interativo.botoes : undefined;
       await garantirLote();
@@ -179,11 +180,12 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         diagnostico?.envio(texto);
         wamid = lista ? await recursos.listas!.enviar(telefone,lista)
           : botoes ? await recursos.enviarBotoes!({telefone,texto,botoes}) : await agente.canal.enviar(telefone,texto,
-            diagnostico && (({ tentativas, http, duracaoMs }) => diagnostico.registrar("ENVIO_HTTP", { tentativas, http, duracaoMs })));
+            diagnostico && (({ tentativas, http, duracaoMs }) => diagnostico.registrar("ENVIO_HTTP", { tentativas, http, duracaoMs })),
+            { digitando:opcoesEnvio.digitando ?? false });
       }
       catch (erro) { throw diagnosticoEnvioConversa(lista ? "LISTA" : botoes ? "BOTOES" : "TEXTO", erro); }
       registrar?.("ENVIO_ACEITO_PELO_PROVEDOR");
-      await aposAceite?.();
+      await opcoesEnvio.aposAceite?.();
       try {
         await http.chamar(prefixo + "/mensagens-enviadas", headers, {
           wamid, tipo: lista ? "LISTA" : botoes ? "BOTOES" : "TEXTO", conteudo: texto, chaveDeEnvio: chaveEnvio,
@@ -207,7 +209,8 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     const canal: CanalTexto = { enviar:(telefone,texto) => enviar(telefone,texto) };
     let promptsDoTurno: ReturnType<typeof agente.prompts.listarPrompts> | undefined;
     const listarPrompts = () => promptsDoTurno ??= agente.prompts.listarPrompts();
-    const executor = criarAtendimentoCrm(env, http, { ...agente, canal, prompts: { listarPrompts } });
+    const executor = criarAtendimentoCrm(env, http, { ...agente, prompts: { listarPrompts },
+      canal:{ enviar:(telefone,texto) => enviar(telefone,texto,undefined,{digitando:true}) } });
     let perguntarSetor = false;
     const variaveisContato = {nome:m.nomeContato ?? ""};
     const leadDaMemoria = () => textoObrigatorio(vinculo.leadId);
@@ -472,7 +475,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       prepararPergunta: atendente => executor.prepararMensagem("ATENDENTE_ESCOLHIDO_INDISPONIVEL",{...variaveisContato,atendente}),
       transferir: (destino,equipe,porLista) => transferir(destino,equipe,porLista,"clique"),
       finalizar: finalizarTransferencia, indisponivel,
-      enviar: (texto,interativo,aposAceite) => enviar(m.telefone,texto,interativo,aposAceite),
+      enviar: (texto,interativo,aposAceite) => enviar(m.telefone,texto,interativo,{aposAceite}),
       temBotoes:!!recursos.enviarBotoes, temLista:!!recursos.listas,
       // A pergunta e um passo extra: o resumo do chatbot precisa chegar ao CRM depois do segundo clique.
       levarInformacoes: async (origem,novas) => {
@@ -495,10 +498,10 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       const pendencia = {id:pendenciaId,atendimentoAnterior:atendimento,opcoes:destinos};
       let registroPendente = false;
       try {
-        await enviar(m.telefone,lista.texto,lista,async () => {
+        await enviar(m.telefone,lista.texto,lista,{aposAceite:async () => {
           await pendencias.abrir(c,pendencia);
           registrar?.("SAIR_PENDENCIA_ABERTA");
-        });
+        }});
       } catch (erro) {
         if (!(erro instanceof Error) || erro.message !== "ENVIADO_REGISTRO_CRM_PENDENTE") throw erro;
         registroPendente = true;
@@ -572,6 +575,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       perguntarSetor = (await listarPrompts()).some(p => p.chave === chaveMenuSetores && p.valor === "true");
     const resposta = await executor.responder(modelos, {
       telefone: m.telefone, mensagem: entrada.texto, historico,
+      antesDoModelo: () => { void recursos.indicarDigitando?.(m).catch(() => {}); },
       transferir: async (destino,equipe,porLista,escolhido,informacoes,listaCompleta) => {
         if (escolhido) registrar?.("TRANSFERENCIA_DESTINO_EXPLICITO_VALIDADO_NO_CRM");
         await transferir(destino,equipe,porLista,escolhido ? "nome" : "modelo",escolhido?.nome,undefined,informacoes,listaCompleta);

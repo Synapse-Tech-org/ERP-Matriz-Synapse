@@ -24,6 +24,7 @@ const MENSAGENS_CONTEXTO_PADRAO = 20;
 export async function responderAoCliente(deps:DependenciasResposta,
   modelos:Pick<ConfiguracaoModelo,"modeloRouter"|"modeloInstitucional"|"modeloTriagem">,
   turno:{telefone:string;mensagem:string;historico:unknown[];primeiraMensagem:boolean;respostasSeguidas:number;
+    antesDoModelo?: () => void;
     contexto:Omit<DadosAtendimento,"faq"|"equipe"|"triagem"|"roteamentoSetor">; transferir?: TransferirAtendimento;
     prepararContexto?: (faq:Awaited<ReturnType<CatalogoFaq["listarAtivas"]>>, disponiveis:number) =>
       Pick<DadosAtendimento,"faq_horario"> & Pick<EstadoOperacionalPrompt,
@@ -59,6 +60,7 @@ export async function responderAoCliente(deps:DependenciasResposta,
     },
     ...(roteamento.pedirEscolha ? { pedirEscolha: roteamento.pedirEscolha } : {}),
   };
+  turno.antesDoModelo?.();
   const resposta = await deps.modelo.responderComBanco(deps.prompts,modelos,turno.mensagem,historico,{
     ...turno.contexto,
     perfilCrm:distribuicao.perfil,

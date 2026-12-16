@@ -3,6 +3,7 @@ import test from "node:test";
 import Fastify from "fastify";
 import { EntradaEvolution } from "../src/conversa/evolution.js";
 import { EntradaMeta } from "../src/conversa/meta.js";
+import { criarIndicadorDigitando } from "../src/conversa/indicador-digitando.js";
 import type { MensagemRecebida } from "../src/conversa/entrada.js";
 import type { ListaConversa } from "../src/conversa/envio-lista.js";
 import type { Descartes } from "../src/conversa/descartes.js";
@@ -33,9 +34,11 @@ test("vinculo usa o ID exato registrado por cada tradutor do CRM", () => {
 function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["buffer"],
   expediente?:{falharLembrete?:boolean; nominal?:"unico"|"ambiguo"|"id_inventado"; distribuiFora?:boolean;
     recusado?:boolean|"setor"; semEquipe?:boolean; catalogoSetores?:"ausente"|"falha";
-    escolhaSetor?:"valida"|"inventada"; configFora?:string; vinculado?:boolean}) {
+    escolhaSetor?:"valida"|"inventada"; configFora?:string; vinculado?:boolean},
+  indicarDigitando?: Parameters<typeof criarTurnoWebhook>[1]["indicarDigitando"]) {
   const passos: string[] = [];
   const registros: unknown[] = [];
+  const digitandoNosEnvios: boolean[] = [];
   const semEquipe = opcao.startsWith("transferir sem equipe") || Boolean(expediente && (!expediente.distribuiFora || expediente.semEquipe));
   const rodizio = opcao.startsWith("transferir rodizio") || expediente?.distribuiFora;
   const aviso = opcao === "transferir com aviso" || opcao === "transferir rodizio com aviso";
@@ -164,6 +167,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
   }}, "https://modelo.invalid", "fixture");
   const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"interno",AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO:"Retomar atendimento"}, {
     ...(buffer ? {buffer} : {}),
+    ...(indicarDigitando ? {indicarDigitando} : {}),
     http, modelos:{modeloRouter:"router",modeloInstitucional:"gpt-6-luna",modeloTriagem:"gpt-6-luna"},
     listas:{enviar:async (n,lista) => { assert.equal(n,telefone); listas.push(lista); passos.push("lista"); return "lista-aceite"; }},
     ...(expediente ? {agora:()=>new Date("2026-11-27T23:00:00Z")} : {}),
@@ -181,14 +185,15 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     },registrarTurno:async (lead) => { assert.equal(lead,"lead-fixture"); passos.push("memoria"); },
       resetar:async () => { throw new Error("Nao deve resetar em turnos comuns"); }},
     agente:{ modelo, prompts:{listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"prompt fixture"}))},
-      canal:{enviar:async n => {
+      canal:{enviar:async (n,_texto,_observar,opcoes) => {
         assert.equal(n, telefone);
+        digitandoNosEnvios.push(opcoes?.digitando === true);
         passos.push("canal");
         if (opcao==="provedor indisponivel") throw new Error("HTTP_400");
         return "aceite";
       }} },
   });
-  return {passos,processar,listas,registros,consultasSetores:()=>consultasSetores};
+  return {passos,processar,listas,registros,digitandoNosEnvios,consultasSetores:()=>consultasSetores};
 }
 
 test("duas entradas ficam no buffer; somente o lote gera resposta e registro", async () => {
@@ -279,6 +284,35 @@ test("classificacao invalida nao aciona outro agente nem envia mensagem", async 
   const {passos,processar} = simular("categoria invalida");
   await assert.rejects(processar("job",mensagem!),/INTENCAO_NAO_RECONHECIDA/);
   assert.deepEqual(passos,["modelo"]);
+});
+
+test("digitando da Meta usa o ID de entrada e falha sem impedir o turno", async () => {
+  const chamadas: unknown[] = [];
+  const indicar = criarIndicadorDigitando({tipo:"meta",base:"https://meta.invalid/v1",numero:"canal",token:"fixture"},
+    {async chamar(url,headers,corpo) { chamadas.push({url,headers,corpo}); throw new Error("INDICADOR_FALHOU"); }})!;
+  const m: MensagemRecebida = {...mensagem!, provedor:"meta",instancia:"canal",mensagemId:"wamid.fixture"};
+  await indicar({...m,instancia:"outro"});
+  const {processar} = simular("",undefined,undefined, () => indicar(m));
+  assert.equal(await processar("job",mensagem!),"ENVIADO_E_REGISTRADO");
+  assert.deepEqual(chamadas,[{url:"https://meta.invalid/v1/canal/messages",headers:{Authorization:"Bearer fixture"},
+    corpo:{messaging_product:"whatsapp",status:"read",message_id:"wamid.fixture",typing_indicator:{type:"text"}}}]);
+});
+
+test("digitando da Evolution e independente do envio e respeita provedor e instancia", {timeout:1000}, async () => {
+  const chamadas: unknown[] = [];
+  let concluir!: () => void;
+  const pendente = new Promise<void>(resolver => { concluir = resolver; });
+  const indicar = criarIndicadorDigitando({tipo:"evolution",base:"https://evolution.invalid",instancia:"hml",token:"fixture"},
+    {async chamar(url,headers,corpo) { chamadas.push({url,headers,corpo}); await pendente; return {presence:"composing"}; }})!;
+  await indicar({...mensagem!,instancia:"outra"});
+  await indicar({...mensagem!,provedor:"z-api"});
+  const {processar,digitandoNosEnvios} = simular("",undefined,undefined,indicar);
+  try {
+    assert.equal(await processar("job",mensagem!),"ENVIADO_E_REGISTRADO");
+    assert.deepEqual(digitandoNosEnvios,[true]);
+    assert.deepEqual(chamadas,[{url:"https://evolution.invalid/chat/sendPresence/hml",headers:{apikey:"fixture"},
+      corpo:{number:telefone,delay:3000,presence:"composing"}}]);
+  } finally { concluir(); }
 });
 
 test("lote Meta contabiliza itens ignorados mesmo quando tem texto elegivel", async t => {
