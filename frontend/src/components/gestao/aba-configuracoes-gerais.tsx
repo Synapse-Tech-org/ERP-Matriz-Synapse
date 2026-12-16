@@ -15,6 +15,7 @@ import {
 } from "@/lib/gestao/configuracoes-gerais";
 
 import { CampoComSalvar, LinhaConfiguracao, LinhaInterruptor, SecaoConfiguracoes } from "./campos-configuracoes-gerais";
+import { SecaoCamposDaFicha } from "./secao-campos-da-ficha";
 import { SecaoLigacoesEGravacao } from "./secao-ligacoes-gravacao";
 import type { TextosGestao } from "./apoio";
 
@@ -107,6 +108,7 @@ export function AbaConfiguracoesGerais({ textos, editavel, telefonia }: {
             )}
           </SecaoConfiguracoes>
         )}
+        <SecaoCamposDaFicha textos={t.camposDaFicha} editavel={editavel} />
       </div>
     </div>
   );

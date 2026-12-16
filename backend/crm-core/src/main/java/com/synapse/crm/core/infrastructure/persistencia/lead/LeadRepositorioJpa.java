@@ -17,6 +17,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.synapse.crm.core.application.lead.FiltroLead;
 import com.synapse.crm.core.application.lead.LeadRepositorio;
@@ -189,6 +191,14 @@ class LeadRepositorioJpa implements LeadRepositorio {
         return jpa.findOne(visibilidade().and((raiz, consulta, cb) -> cb.equal(
                         raiz.get(LeadEntity.Campos.TELEFONE), telefoneCanonico)))
                 .map(LeadEntity::id);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public boolean existeComDadoCustomizado(String chave) {
+        // jsonb_exists e o operador "?" em forma de funcao, que nao colide com parametro do JDBC.
+        return jpa.exists((raiz, consulta, cb) -> cb.isTrue(cb.function(
+                "jsonb_exists", Boolean.class, raiz.get("dadosCustomizados"), cb.literal(chave))));
     }
 
     @Override

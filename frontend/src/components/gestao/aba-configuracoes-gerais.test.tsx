@@ -12,6 +12,14 @@ vi.mock("@/lib/automacao/use-automacao", () => ({
   useAtualizarParametroAutomacao: () => ({ mutate: estado.mutate, isPending: false, isError: false }),
 }));
 
+// A seção de campos da ficha tem teste próprio; aqui ela fica vazia.
+vi.mock("@/lib/gestao/use-campos-da-ficha", () => ({
+  useCamposParaGestao: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
+  useSalvarCampoDaFicha: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+  useReordenarCampos: () => ({ mutate: vi.fn(), isPending: false, error: null, reset: vi.fn() }),
+  useAlterarSituacaoDoCampo: () => ({ mutate: vi.fn(), isPending: false, error: null, reset: vi.fn() }),
+}));
+
 import { AbaConfiguracoesGerais } from "./aba-configuracoes-gerais";
 
 function parametro(chave: string, valor: string, extra: Partial<ParametroAutomacao> = {}): ParametroAutomacao {
