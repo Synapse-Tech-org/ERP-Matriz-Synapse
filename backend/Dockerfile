@@ -2,6 +2,8 @@
 
 FROM eclipse-temurin:21-jdk@sha256:85f00967bcc624fc19fa9c2cf124ea426a5363898e267141726f31f358c2e14b AS build
 WORKDIR /workspace/backend
+# Dependencias pelo espelho do Central: o Central responde 429 aos runners do CI.
+ENV MAVEN_ARGS="-s /workspace/backend/.mvn/espelho-settings.xml"
 
 # POMs primeiro: dependencias mudam muito menos que o codigo e ficam em camada reaproveitavel.
 COPY backend/.mvn/ .mvn/

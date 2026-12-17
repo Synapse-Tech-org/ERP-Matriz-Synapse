@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Usado no CI e no build da imagem (via MAVEN_ARGS), nunca na maquina de quem desenvolve.
+  O Maven Central responde 429 aos IPs compartilhados dos runners e derruba o build antes de compilar;
+  este e o espelho oficial do Central mantido pelo Google, com os mesmos artefatos.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+  <mirrors>
+    <mirror>
+      <!-- Mesmo id do repositorio espelhado: o cache ja baixado do Central continua valendo. -->
+      <id>central</id>
+      <mirrorOf>central</mirrorOf>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+    </mirror>
+  </mirrors>
+</settings>
