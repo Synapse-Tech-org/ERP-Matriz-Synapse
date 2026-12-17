@@ -4,6 +4,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.synapse.crm.core.domain.lead.CodigoDoLead;
+import com.synapse.crm.core.domain.lead.Cpf;
+import com.synapse.crm.core.domain.lead.EmailDoLead;
 import com.synapse.crm.core.domain.lead.Lead;
 import com.synapse.crm.core.domain.lead.NomeDoLead;
 import com.synapse.crm.core.domain.lead.StatusBasicoLead;
@@ -59,8 +61,9 @@ public record DadosDeAtualizacaoLead(
                 // contrato interno. Preservada sempre, como o dono do lead.
                 atual.fotoReferencia(),
                 telefone == null ? atual.telefone() : telefoneCanonico.normalizar(telefone),
-                ouAtual(email, atual.email()),
-                ouAtual(cpf, atual.cpf()),
+                // Vazio limpa; preenchido fora do formato e recusado (CPF so com digitos no banco).
+                email == null ? atual.email() : EmailDoLead.normalizar(email),
+                cpf == null ? atual.cpf() : Cpf.normalizarDigitado(cpf),
                 ouAtual(empresa, atual.empresa()),
                 codigo == null ? atual.codigo() : CodigoDoLead.normalizar(codigo),
                 ouAtual(localizacao, atual.localizacao()),

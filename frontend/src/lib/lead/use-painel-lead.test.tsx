@@ -8,6 +8,7 @@ import type { LeadFicha, MidiaDoLead, SolicitacaoResumoIa, TagDoLead } from "./t
 vi.mock("./api", () => ({
   atualizarLead: vi.fn(),
   atualizarTelefoneLead: vi.fn(),
+  definirCampoDoLead: vi.fn(),
   desvincularTagDoLead: vi.fn(),
   listarCanais: vi.fn(),
   listarCamposCustomizados: vi.fn(),
@@ -27,7 +28,7 @@ vi.mock("@/lib/query/tempos", () => ({ INTERVALO_REVALIDACAO_CACHE_MS: 25 }));
 
 import * as api from "./api";
 import { invalidarArquivosDoLead } from "./invalidar-arquivos";
-import { TIPOS_MIDIAS_DA_FICHA, TIPOS_DOCUMENTOS_DA_FICHA, useContagemMidiasDoLead, useEstadoResumoIa, useLead, useMidiasDoLead, useSalvarFicha, useSalvarTelefoneLead, useVincularTag } from "./use-painel-lead";
+import { TIPOS_MIDIAS_DA_FICHA, TIPOS_DOCUMENTOS_DA_FICHA, useContagemMidiasDoLead, useEstadoResumoIa, useLead, useMidiasDoLead, useSalvarCampoDoLead, useSalvarFicha, useSalvarTelefoneLead, useVincularTag } from "./use-painel-lead";
 
 function wrapper(cache: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }) {
@@ -132,6 +133,32 @@ describe("mutações otimistas da ficha", () => {
       "agenda",
     );
     expect(cache.getQueryData<LeadFicha>(["lead", "lead-1"])?.telefone).toBe("5561999991234");
+  });
+
+  it("salvar o telefone recarrega a lista da Agenda", async () => {
+    vi.mocked(api.atualizarTelefoneLead).mockResolvedValue(ficha);
+    const cache = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    cache.setQueryData(["agenda"], []);
+    const { result } = renderHook(() => useSalvarTelefoneLead("lead-1"), { wrapper: wrapper(cache) });
+
+    result.current.mutate("(61) 99999-1234");
+
+    await waitFor(() => expect(cache.getQueryState(["agenda"])?.isInvalidated).toBe(true));
+  });
+
+  it("gravar um campo da instância atualiza a ficha normal e a aberta pela Agenda", async () => {
+    const salvo = { ...ficha, dadosCustomizados: { codigo: "A", convenio: "Unimed" } };
+    vi.mocked(api.definirCampoDoLead).mockResolvedValue(salvo);
+    const cache = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    cache.setQueryData(["lead", "lead-1"], ficha);
+    cache.setQueryData(["lead", "agenda", "lead-1"], ficha);
+    const { result } = renderHook(() => useSalvarCampoDoLead("lead-1"), { wrapper: wrapper(cache) });
+
+    result.current.mutate({ chave: "convenio", valor: "Unimed" });
+
+    await waitFor(() => expect(cache.getQueryData(["lead", "lead-1"])).toEqual(salvo));
+    expect(cache.getQueryData(["lead", "agenda", "lead-1"])).toEqual(salvo);
+    expect(api.definirCampoDoLead).toHaveBeenCalledWith("lead-1", "convenio", "Unimed");
   });
 
   it("aplica nome otimista e espelha no card da inbox", async () => {

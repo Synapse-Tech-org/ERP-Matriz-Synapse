@@ -32,4 +32,15 @@ describe("SeletorData", () => {
     expect(cabecalhos).not.toHaveLength(0);
     expect(cabecalhos[0]?.getAttribute("aria-label")?.toLowerCase()).toContain("domingo");
   });
+
+  it("bloqueia os dias depois do máximo", async () => {
+    render(
+      <SeletorData valor="2026-08-10" maximo="2026-08-15" placeholder="Data" onChange={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /10\/08\/2026/i }));
+
+    expect(await screen.findByRole("button", { name: /15 de agosto de 2026/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /16 de agosto de 2026/i })).toBeDisabled();
+  });
 });

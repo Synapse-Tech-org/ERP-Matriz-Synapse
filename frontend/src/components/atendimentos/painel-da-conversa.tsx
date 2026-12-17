@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
   CalendarClock,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronUp,
@@ -44,6 +45,7 @@ import { useCapacidades } from "@/lib/gestao/use-capacidades";
 import {
   useEtapas,
   useEstadoResumoIa,
+  useCamposCustomizados,
   useLead,
   useContagemMidiasDoLead,
   useSalvarFicha,
@@ -74,6 +76,9 @@ import { ConsultaDarwin } from "../leads/consulta-darwin";
 import { DadosClienteLocais, formatarCpfDaFicha } from "../leads/dados-cliente-locais";
 import { useFuncionalidadesHabilitadas } from "@/lib/config/use-funcionalidades";
 import { EditorTelefoneDoLead } from "../leads/editor-telefone-do-lead";
+import { EditorCampoDoLead, EditorCpfDoLead, EditorEmailDoLead } from "../leads/editores-de-dados-do-lead";
+import { ehCampoDeNascimento, OutrosDadosDoLead } from "../leads/outros-dados-do-lead";
+import { nascimentoComIdade } from "@/lib/lead/nascimento-com-idade";
 import { ContadorDoPainel } from "../ui/contador-do-painel";
 import { SomenteAdministrador } from "../administracao/somente-administrador";
 import { copiarTexto } from "@/lib/mensagens/copiar-texto";
@@ -109,6 +114,10 @@ export function PainelDaConversa({ leadId, atendimentoId, responsavelNome, onRet
   const layoutV2 = funcionalidades.data?.includes("atendimentos_layout_v2") ?? false;
   const dadosClienteAtivos = funcionalidades.data?.includes("dados_cliente_ficha") ?? false;
   const textosDadosCliente = useTextos().dadosCliente;
+  const textosEditores = textosLead.editores;
+  const campos = useCamposCustomizados();
+  const campoNascimento = campos.data?.find(ehCampoDeNascimento);
+  const podeEditar = capacidades.pode("contatos.editar");
 
   if (!lead.data) return null;
 
@@ -201,24 +210,43 @@ export function PainelDaConversa({ leadId, atendimentoId, responsavelNome, onRet
                   <EditorTelefoneDoLead
                     leadId={leadId}
                     telefone={lead.data.telefone}
-                    permitido={capacidades.pode("contatos.editar")}
+                    permitido={podeEditar}
                   />
                 </>
               )}
             />
-            {layoutV2 && <InformacaoDoPainel
-              icone={<IdCard aria-hidden />}
+            <InformacaoDoPainel
+              icone={<IdCard className="size-(--tamanho-icone-interface) shrink-0" aria-hidden />}
               rotulo={textosDadosCliente.cpf}
               legenda={textosDadosCliente.cpf}
               valor={formatarCpfDaFicha(lead.data.cpf)}
-            />}
-            {!layoutV2 && dadosClienteAtivos && <DadosClienteLocais lead={lead.data} />}
-            {(!layoutV2 || dadosClienteAtivos) && <InformacaoDoPainel
+              vazio={textosLead.dados.naoInformado}
+              acao={podeEditar && <EditorCpfDoLead key={leadId} lead={lead.data} permitido />}
+            />
+            {campoNascimento && (
+              <InformacaoDoPainel
+                icone={<CalendarDays className="size-(--tamanho-icone-interface) shrink-0" aria-hidden />}
+                rotulo={textosEditores.nascimento}
+                // Preenchida, a data com a idade se explica e a legenda cortaria o texto no painel estreito.
+                legenda={nascimentoComIdade(lead.data.dadosCustomizados?.[campoNascimento.chave], textosEditores)
+                  ? undefined : textosEditores.nascimentoCurto}
+                valor={nascimentoComIdade(lead.data.dadosCustomizados?.[campoNascimento.chave], textosEditores)}
+                vazio={textosLead.dados.naoInformado}
+                acao={podeEditar && (
+                  <EditorCampoDoLead key={leadId} lead={lead.data} campo={campoNascimento}
+                    rotulo={textosEditores.nascimento} nascimento permitido />
+                )}
+              />
+            )}
+            {!layoutV2 && dadosClienteAtivos && !campoNascimento && <DadosClienteLocais lead={lead.data} mostrarCpf={false} />}
+            <InformacaoDoPainel
               icone={<Mail className="size-(--tamanho-icone-interface)" aria-hidden />}
               rotulo={textosLead.dados.email}
               valor={lead.data.email}
-            />}
-            {!layoutV2 && !dadosClienteAtivos && <ConsultaDarwin key={`darwin:${leadId}`} leadId={leadId} cpfAtual={lead.data.cpf} permitido={capacidades.pode("contatos.editar")} />}
+              vazio={textosLead.dados.naoInformado}
+              acao={podeEditar && <EditorEmailDoLead key={leadId} lead={lead.data} permitido />}
+            />
+            {!layoutV2 && !dadosClienteAtivos && <ConsultaDarwin key={`darwin:${leadId}`} leadId={leadId} cpfAtual={lead.data.cpf} permitido={podeEditar} mostrarCpf={false} />}
             <InformacaoDoPainel
               icone={<MapPin className="size-(--tamanho-icone-interface)" aria-hidden />}
               rotulo={textosLead.dados.localizacao}
@@ -235,6 +263,9 @@ export function PainelDaConversa({ leadId, atendimentoId, responsavelNome, onRet
             />
           </div>
         </div>
+
+        <OutrosDadosDoLead key={`outros:${leadId}`} lead={lead.data} permitido={podeEditar}
+          classeDaLista={layoutV2 ? fichaV2.dados : undefined} />
 
         {/* FASE 2: trava temporária de teste para etapas e controles de preenchimento automático. */}
         <SomenteAdministrador>
@@ -339,10 +370,10 @@ export function PainelDaConversa({ leadId, atendimentoId, responsavelNome, onRet
               <div className="space-y-3">
                 {lead.data.empresa && <p className="text-sm">{lead.data.empresa}</p>}
                 <CampoCodigoDoLead key={leadId} leadId={leadId} valorAtual={lead.data.codigo} />
-                {dadosClienteAtivos ? <DadosClienteLocais lead={lead.data} mostrarCpf={false} /> : (
-                  <ConsultaDarwin key={`darwin:${leadId}`} leadId={leadId} cpfAtual={lead.data.cpf}
-                    permitido={capacidades.pode("contatos.editar")} mostrarCpf={false} />
-                )}
+                {dadosClienteAtivos
+                  ? !campoNascimento && <DadosClienteLocais lead={lead.data} mostrarCpf={false} />
+                  : <ConsultaDarwin key={`darwin:${leadId}`} leadId={leadId} cpfAtual={lead.data.cpf}
+                      permitido={podeEditar} mostrarCpf={false} />}
               </div>
             </SecaoColapsavel>
           )}

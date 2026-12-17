@@ -6,6 +6,8 @@ import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
 import com.synapse.crm.core.application.campocustomizado.CampoCustomizadoRepositorio;
+import com.synapse.crm.core.application.campocustomizado.GestaoDeCamposRepositorio;
+import com.synapse.crm.core.domain.campocustomizado.CampoCadastrado;
 import com.synapse.crm.core.domain.campocustomizado.CampoCustomizado;
 
 /**
@@ -14,7 +16,7 @@ import com.synapse.crm.core.domain.campocustomizado.CampoCustomizado;
  * dado de um lead especifico, e conhecer o formulario nao vaza nada sensivel.
  */
 @Repository
-class CampoCustomizadoRepositorioJpa implements CampoCustomizadoRepositorio {
+class CampoCustomizadoRepositorioJpa implements CampoCustomizadoRepositorio, GestaoDeCamposRepositorio {
 
     private final CampoCustomizadoJpaRepository jpa;
 
@@ -24,11 +26,25 @@ class CampoCustomizadoRepositorioJpa implements CampoCustomizadoRepositorio {
 
     @Override
     public List<CampoCustomizado> listarTodos() {
-        return jpa.findAllByOrderByOrdemAscChaveAsc().stream().map(CampoCustomizadoEntity::paraDominio).toList();
+        return jpa.findByAtivoTrueOrderByOrdemAscChaveAsc().stream().map(CampoCustomizadoEntity::paraDominio).toList();
     }
 
     @Override
     public Optional<CampoCustomizado> porChave(String chave) {
-        return jpa.findById(chave).map(CampoCustomizadoEntity::paraDominio);
+        return jpa.findById(chave)
+                .filter(CampoCustomizadoEntity::ativo)
+                .map(CampoCustomizadoEntity::paraDominio);
+    }
+
+    @Override
+    public List<CampoCadastrado> listar() {
+        return jpa.findAllByOrderByOrdemAscChaveAsc().stream()
+                .map(entidade -> new CampoCadastrado(entidade.paraDominio(), entidade.ativo()))
+                .toList();
+    }
+
+    @Override
+    public void salvar(CampoCadastrado campo) {
+        jpa.save(CampoCustomizadoEntity.de(campo));
     }
 }

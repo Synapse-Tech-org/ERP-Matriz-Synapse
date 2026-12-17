@@ -3,6 +3,7 @@ package com.synapse.crm.core.application.lead;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.synapse.crm.core.application.campocustomizado.CampoCustomizadoRepositorio;
 import com.synapse.crm.core.application.etapa.EtapaNaoEncontradaException;
 import com.synapse.crm.core.application.etapa.EtapaRepositorio;
+import com.synapse.crm.core.domain.campocustomizado.CampoCustomizado;
 import com.synapse.crm.core.domain.campocustomizado.ValidadorDeDadosCustomizados;
 import com.synapse.crm.core.domain.etapa.EtapaAtendimento;
 import com.synapse.crm.core.domain.evento.EtapaDoLeadAlterada;
@@ -70,11 +72,15 @@ public class AtualizarLeadUseCase {
             // dadosCustomizados so e tocado quando o cliente efetivamente mandou algo: ausencia no
             // corpo do PUT significa "nao mexa", igual a qualquer outro campo desta ficha.
             if (dados.dadosCustomizados() != null) {
+                List<CampoCustomizado> ativos = camposCustomizados.listarTodos();
                 Map<String, Object> validado = ValidadorDeDadosCustomizados.validar(
-                        dados.dadosCustomizados(), camposCustomizados.listarTodos());
+                        dados.dadosCustomizados(), ativos, atual.dadosCustomizados());
+                // O que esta fora do catalogo ativo (campo desativado) nao aparece na tela e por isso
+                // nao vem no corpo: preserva, em vez de apagar sem ninguem ver.
+                Map<String, Object> preenchidos = new LinkedHashMap<>(atual.dadosCustomizados());
+                ativos.forEach(campo -> preenchidos.remove(campo.chave()));
                 // Campo opcional vazio vem como null da ficha: omite a chave no JSONB em vez de
                 // passar null para Lead, cujo mapa imutavel nao aceita valores nulos.
-                Map<String, Object> preenchidos = new LinkedHashMap<>();
                 validado.forEach((chave, valor) -> {
                     if (valor != null) preenchidos.put(chave, valor);
                 });

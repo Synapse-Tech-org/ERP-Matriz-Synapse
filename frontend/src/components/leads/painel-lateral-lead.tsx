@@ -29,6 +29,10 @@ import { FormularioLembrete } from "@/components/lembretes/formulario-lembrete";
 import { FormularioMensagemProgramada } from "@/components/mensagens-programadas/formulario-mensagem-programada";
 import { CampoNomeDoLead } from "@/components/leads/campo-nome-do-lead";
 import { EditorTelefoneDoLead } from "@/components/leads/editor-telefone-do-lead";
+import { formatarCpfDaFicha } from "@/components/leads/dados-cliente-locais";
+import { EditorCampoDoLead, EditorCpfDoLead, EditorEmailDoLead } from "@/components/leads/editores-de-dados-do-lead";
+import { ehCampoDeNascimento } from "@/components/leads/outros-dados-do-lead";
+import { nascimentoComIdade } from "@/lib/lead/nascimento-com-idade";
 import { ErroDeApi } from "@/lib/api/errors";
 import { useTextos } from "@/lib/config/textos-provider";
 import { useReservarEspacoDaLigacao } from "@/lib/telefonia/reservar-espaco";
@@ -131,6 +135,11 @@ export function PainelLateralLead({
   const tagsDoLead = useTagsDoLead(leadId);
   const timeline = useTimelineDoLead(leadId);
   const salvar = useSalvarFicha(leadId ?? "");
+  const campoNascimento = campos.data?.find(ehCampoDeNascimento);
+  const camposDoFormulario = useMemo(
+    () => (campos.data ?? []).filter((campo) => !ehCampoDeNascimento(campo)),
+    [campos.data],
+  );
   const capacidades = useCapacidades();
   const podeEditarFicha = capacidades.pode("contatos.editar");
   const vincular = useVincularTag(leadId ?? "");
@@ -165,12 +174,18 @@ export function PainelLateralLead({
 
   if (!leadId) return null;
 
+  const textosEditores = textos.editores;
   const indisponivel = lead.error instanceof ErroDeApi && lead.error.status === 404;
 
   function salvarFicha(evento: React.FormEvent) {
     evento.preventDefault();
     if (!lead.data || !campos.data) return;
-    const ausente = primeiroCampoObrigatorioAusente(campos.data, valores);
+    // A data de nascimento tem editor próprio: vai no envio com o valor atual, não com o do formulário.
+    const nascimento = campoNascimento ? valoresIniciais(lead.data, [campoNascimento]) : {};
+    const completos = campoNascimento
+      ? { ...valores, [campoNascimento.chave]: nascimento[campoNascimento.chave] }
+      : valores;
+    const ausente = primeiroCampoObrigatorioAusente(campos.data, completos);
     if (ausente) {
       setAvisoEdicao("obrigatorio");
       document.getElementById(`campo-${ausente.chave}`)?.focus();
@@ -178,7 +193,7 @@ export function PainelLateralLead({
     }
 
     const anterior = lead.data;
-    const payload = { notas, dadosCustomizados: paraPayload(campos.data, valores) };
+    const payload = { notas, dadosCustomizados: paraPayload(campos.data, completos) };
     setAvisoEdicao(null);
     salvar.mutate(payload, {
       onError: () => {
@@ -257,8 +272,29 @@ export function PainelLateralLead({
                   />
                 )}
               />
-              <Informacao rotulo={textos.dados.email} valor={lead.data.email} vazio={textos.dados.naoInformado} />
-              <Informacao rotulo={textos.dados.cpf} valor={lead.data.cpf} vazio={textos.dados.naoInformado} />
+              <Informacao
+                rotulo={textos.dados.email}
+                valor={lead.data.email}
+                vazio={textos.dados.naoInformado}
+                acao={<EditorEmailDoLead key={lead.data.id} lead={lead.data} permitido={podeEditarFicha} />}
+              />
+              <Informacao
+                rotulo={textos.dados.cpf}
+                valor={formatarCpfDaFicha(lead.data.cpf)}
+                vazio={textos.dados.naoInformado}
+                acao={<EditorCpfDoLead key={lead.data.id} lead={lead.data} permitido={podeEditarFicha} />}
+              />
+              {campoNascimento && (
+                <Informacao
+                  rotulo={textosEditores.nascimento}
+                  valor={nascimentoComIdade(lead.data.dadosCustomizados?.[campoNascimento.chave], textosEditores)}
+                  vazio={textos.dados.naoInformado}
+                  acao={(
+                    <EditorCampoDoLead key={lead.data.id} lead={lead.data} campo={campoNascimento}
+                      rotulo={textosEditores.nascimento} nascimento permitido={podeEditarFicha} />
+                  )}
+                />
+              )}
               <Informacao rotulo={textos.dados.empresa} valor={lead.data.empresa} vazio={textos.dados.naoInformado} />
               <Informacao rotulo={textos.dados.codigo} valor={lead.data.codigo} vazio={textos.dados.naoInformado} />
               <Informacao rotulo={textos.dados.localizacao} valor={lead.data.localizacao} vazio={textos.dados.naoInformado} />
@@ -323,12 +359,12 @@ export function PainelLateralLead({
                   />
                 </div>
 
-                {(campos.data?.length ?? 0) > 0 && (
+                {camposDoFormulario.length > 0 && (
                   <section className="space-y-3">
                     <h3 className="text-sm font-semibold text-foreground">
                       {textos.edicao.camposCustomizados}
                     </h3>
-                    {campos.data?.map((campo) => (
+                    {camposDoFormulario.map((campo) => (
                       <CampoDaFicha
                         key={campo.chave}
                         campo={campo}

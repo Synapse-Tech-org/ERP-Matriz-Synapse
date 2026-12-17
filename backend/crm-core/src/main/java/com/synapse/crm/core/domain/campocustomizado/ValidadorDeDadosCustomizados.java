@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,31 @@ public final class ValidadorDeDadosCustomizados {
                             "campo customizado '" + campo.chave() + "' e obrigatorio");
                 });
         return validado;
+    }
+
+    /**
+     * Idem, para quem regrava a ficha inteira: o valor de lista ja gravado continua aceito mesmo que
+     * a opcao tenha saido do cadastro. Sem isso, remover uma opcao impediria salvar qualquer outra
+     * coisa na ficha de quem a tinha escolhido.
+     */
+    public static Map<String, Object> validar(
+            Map<String, Object> bruto, List<CampoCustomizado> metadados, Map<String, Object> gravados) {
+        return validar(bruto, metadados.stream()
+                .map(campo -> aceitandoOGravado(campo, gravados.get(campo.chave())))
+                .toList());
+    }
+
+    private static CampoCustomizado aceitandoOGravado(CampoCustomizado campo, Object gravado) {
+        if (campo.tipo() != TipoCampoCustomizado.LISTA
+                || !(gravado instanceof String texto)
+                || campo.opcoes().contains(texto)) {
+            return campo;
+        }
+        List<String> opcoes = new ArrayList<>(campo.opcoes());
+        opcoes.add(texto);
+        return new CampoCustomizado(
+                campo.chave(), campo.rotulo(), campo.tipo(), opcoes, campo.obrigatorio(), campo.filtravel(),
+                campo.ordem());
     }
 
     private static Object validarValor(CampoCustomizado campo, Object bruto) {

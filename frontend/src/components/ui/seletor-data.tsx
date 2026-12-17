@@ -16,7 +16,13 @@ interface SeletorDataProps {
   id?: string;
   obrigatorio?: boolean;
   ariaLabel?: string;
+  /** Último dia escolhível (`AAAA-MM-DD`); os posteriores ficam bloqueados. */
+  maximo?: string;
+  /** Mês e ano em lista, para datas distantes como a de nascimento. */
+  anosEmLista?: boolean;
 }
+
+const PRIMEIRO_ANO_DA_LISTA = 1900;
 
 function paraDataLocal(valor: string): Date | undefined {
   const partes = valor.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -40,8 +46,11 @@ export function SeletorData({
   id,
   obrigatorio,
   ariaLabel,
+  maximo,
+  anosEmLista,
 }: SeletorDataProps) {
   const selecionada = paraDataLocal(valor);
+  const limite = maximo ? paraDataLocal(maximo) : undefined;
 
   return (
     <Popover>
@@ -74,7 +83,11 @@ export function SeletorData({
           locale={ptBR}
           weekStartsOn={0}
           selected={selecionada}
-          defaultMonth={selecionada}
+          defaultMonth={selecionada ?? limite}
+          disabled={limite ? { after: limite } : undefined}
+          captionLayout={anosEmLista ? "dropdown" : "label"}
+          startMonth={anosEmLista ? new Date(PRIMEIRO_ANO_DA_LISTA, 0) : undefined}
+          endMonth={limite}
           onSelect={(data) => onChange(data ? paraIsoLocal(data) : "")}
         />
       </PopoverContent>
