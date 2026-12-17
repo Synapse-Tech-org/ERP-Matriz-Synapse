@@ -480,6 +480,8 @@ backlog e teste real precisam de autorização; 2xx não comprova envio de Whats
 | `Z_API_MIDIA_HOSTS_PERMITIDOS` | vazio | Hosts CDN exatos separados por vírgula, verificados na homologação. Sem wildcard/IP/redirect, DNS público fixado na conexão. Vazio recusa download. |
 | `Z_API_MIDIA_ENTRADA_CONCORRENCIA` | `1` | Bulkhead separado de download; limites de tamanho reutilizam os tetos/configurações de anexos existentes. |
 | `Z_API_REPASSE_AUTOMACAO_HABILITADO` | `false` | Repasse assíncrono de recebidos suportados; não migra workflows que chamam a Uzapi diretamente. |
+| `Z_API_REENVIO_NUMERO_NAO_ENCONTRADO_SEGUNDOS` | `90` | E251: espera antes do único reenvio automático quando a Z-API devolve "Phone number does not exist" (mensagem humana do CRM). `0` desliga. Ver [roteiro-operacional.md, seção 8](docs/integracoes/z-api/roteiro-operacional.md). |
+| `Z_API_REENVIO_NUMERO_NAO_ENCONTRADO_JANELA_SEGUNDOS` | `600` | E251: só reenvia se a falha chegou até este tempo depois do envio original (evita mensagem fora de contexto). |
 | `AUTOMACAO_WEBHOOK_REPASSE_TOKEN` | vazio | Autenticação CRM→n8n pelo contrato próprio `X-Synapse-Webhook-Token`; para repasse Z-API é obrigatório/exclusivo. Não é header do fornecedor. Meta/Uzapi mantêm compatibilidade. |
 | `AUTOMACAO_WEBHOOK_CA_PEM_BASE64` | vazio | Certificado público da CA privada, em Base64 de uma linha. Afeta apenas o cliente de repasse. |
 | `AUTOMACAO_REPASSE_TLS_REPLICAS` | `0` | Réplicas do proxy privado de repasse. Habilitar com `1` somente no piloto. |

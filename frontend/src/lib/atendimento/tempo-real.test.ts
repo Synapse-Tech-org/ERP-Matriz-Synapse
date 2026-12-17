@@ -100,6 +100,23 @@ describe("mesclarMensagens", () => {
     expect(mesclarMensagens([local], [{ ...enviado, idempotencyKey: "chave-1" }])[0].statusEntrega).toBe("ENVIADO");
   });
 
+  it("E251: o servidor reabre a falha para o reenvio automático (PENDENTE + marca) e a segunda falha é final", () => {
+    const falhou: MensagemResposta = { ...mensagem("real-1", "2026-01-01T00:00:00Z", "FALHOU"),
+      erroEntrega: { codigo: null, titulo: "NUMERO_NAO_ENCONTRADO_NO_WHATSAPP" } };
+    const reenvio: MensagemResposta = { ...falhou, statusEntrega: "PENDENTE",
+      erroEntrega: { codigo: null, titulo: "NUMERO_NAO_ENCONTRADO_NO_WHATSAPP", reenvioAutomatico: true } };
+    const tentando = mesclarMensagens([falhou], [reenvio])[0];
+    expect(tentando.statusEntrega).toBe("PENDENTE");
+    expect(tentando.erroEntrega?.reenvioAutomatico).toBe(true);
+
+    const segundaFalha: MensagemResposta = { ...reenvio, statusEntrega: "FALHOU" };
+    const final = mesclarMensagens([tentando], [segundaFalha])[0];
+    expect(final.statusEntrega).toBe("FALHOU");
+    expect(final.erroEntrega?.titulo).toBe("NUMERO_NAO_ENCONTRADO_NO_WHATSAPP");
+    // Um PENDENTE comum (resposta HTTP velha, sem a marca) nunca reabre a falha.
+    expect(mesclarMensagens([final], [{ ...falhou, statusEntrega: "PENDENTE", erroEntrega: null }])[0].statusEntrega).toBe("FALHOU");
+  });
+
   it("falha tardia não rebaixa entrega ou leitura comprovadas", () => {
     for (const estado of ["ENTREGUE", "LIDO"] as const) {
       const comprovada = mensagem("real-1", "2026-01-01T00:00:00Z", estado);

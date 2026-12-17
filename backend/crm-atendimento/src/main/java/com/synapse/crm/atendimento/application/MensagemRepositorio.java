@@ -50,6 +50,15 @@ public interface MensagemRepositorio {
     Optional<StatusDeEntregaAplicado> aplicarStatusDoProvedor(
             String wamid, StatusEntrega novo, Integer codigoErro, String tituloErro);
 
+    /**
+     * @param aposReenvioAutomatico a mensagem carrega a marca do reenvio automatico unico (E251); permite
+     *     diagnosticar o resultado da segunda tentativa sem reler a mensagem
+     */
     record StatusDeEntregaAplicado(
-            UUID mensagemId, UUID atendimentoId, UUID leadId, StatusEntrega status) {}
+            UUID mensagemId, UUID atendimentoId, UUID leadId, StatusEntrega status, boolean aposReenvioAutomatico) {
+
+        public StatusDeEntregaAplicado(UUID mensagemId, UUID atendimentoId, UUID leadId, StatusEntrega status) {
+            this(mensagemId, atendimentoId, leadId, status, false);
+        }
+    }
 }

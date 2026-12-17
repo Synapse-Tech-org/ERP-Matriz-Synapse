@@ -16,5 +16,15 @@ public interface CorrelacaoDeMensagemDoCanalRepositorio {
     /** False preserva o vinculo anterior; conflito nao deve desfazer um aceite externo. */
     boolean registrar(IdentidadeDeMensagemDoCanal identidade, UUID mensagemId, Instant enviadoEm, UUID atendimentoId);
     void observar(StatusComIdentidade status);
-    Optional<StatusDeEntregaAplicado> aplicar(IdentidadeDeMensagemDoCanal identidade);
+    /**
+     * Aplica o status observado a mensagem correlacionada.
+     *
+     * @param motivoDaFalha codigo estavel da falha observada agora (E251); {@code null} quando nao ha,
+     *     caso do status guardado antes da correlacao: nele a falha cai no codigo generico
+     */
+    Optional<StatusDeEntregaAplicado> aplicar(IdentidadeDeMensagemDoCanal identidade, String motivoDaFalha);
+
+    default Optional<StatusDeEntregaAplicado> aplicar(IdentidadeDeMensagemDoCanal identidade) {
+        return aplicar(identidade, null);
+    }
 }

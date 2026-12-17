@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import com.synapse.crm.atendimento.domain.canal.IdentidadeDeMensagemDoCanal;
 import com.synapse.crm.atendimento.domain.canal.TradutorDeCanal;
+import com.synapse.crm.atendimento.domain.mensagem.MotivosDeFalhaDeEntrega;
 import com.synapse.crm.atendimento.domain.mensagem.StatusEntrega;
 
 /**
@@ -100,8 +101,10 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
         if ("DeliveryCallback".equals(texto(no, "type"))) {
             String id = texto(no, "messageId");
             if (!deliveryValido(no)) return List.of();
-            StatusEntrega estado = temErro(no) ? StatusEntrega.FALHOU : StatusEntrega.ENVIADO;
-            return List.of(new StatusComIdentidade(identidade("WHATSAPP", id), estado, horario));
+            boolean falhou = temErro(no);
+            StatusEntrega estado = falhou ? StatusEntrega.FALHOU : StatusEntrega.ENVIADO;
+            return List.of(new StatusComIdentidade(identidade("WHATSAPP", id), estado, horario,
+                    falhou ? codigoDoMotivoDaFalha(no) : null));
         }
         if (!"MessageStatusCallback".equals(texto(no, "type")) || namespaceStatus == null) return List.of();
         StatusEntrega estado = switch (no.path("status").asText()) {
@@ -269,6 +272,19 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
         return (no.path("error").isTextual() && !no.path("error").asText().isBlank())
                 || (no.path("errorCode").isTextual() && !no.path("errorCode").asText().isBlank());
     }
+    /** Trecho (em minusculas) do erro que a Z-API manda em DeliveryCallback quando o WhatsApp nao acha o numero. */
+    private static final String TEXTO_NUMERO_NAO_ENCONTRADO = "phone number does not exist";
+    /**
+     * Texto do fornecedor -> codigo estavel do CRM. O texto bruto nunca sai daqui: pode carregar telefone ou
+     * conteudo, entao so o codigo segue para a mensagem e para o log. Desconhecido e o codigo generico.
+     */
+    private static String codigoDoMotivoDaFalha(JsonNode no) {
+        String erro = no.path("error").isTextual() ? no.path("error").asText().toLowerCase(java.util.Locale.ROOT) : "";
+        return erro.contains(TEXTO_NUMERO_NAO_ENCONTRADO)
+                ? MotivosDeFalhaDeEntrega.NUMERO_NAO_ENCONTRADO_NO_WHATSAPP
+                : MotivosDeFalhaDeEntrega.ENVIO_RECUSADO_PELO_CANAL;
+    }
+
     private static boolean flagsValidas(JsonNode no) {
         return List.of("isGroup", "isNewsletter", "isStatusReply", "waitingMessage", "isEdit", "fromMe").stream()
                 .allMatch(campo -> !no.has(campo) || no.path(campo).isBoolean());

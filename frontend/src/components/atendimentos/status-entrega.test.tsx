@@ -61,7 +61,9 @@ const TEXTOS_FIXTURE = {
         falhou: "Falha ao enviar",
       },
       reenviar: "Reenviar",
+      tentandoReenviar: "Tentando reenviar…",
       motivosFalhaEntrega: {
+        NUMERO_NAO_ENCONTRADO_NO_WHATSAPP: "O WhatsApp não encontrou o número agora. Tente reenviar em alguns instantes.",
         "131026": "O WhatsApp não conseguiu entregar a mensagem",
         "131047": "Fora da janela de 24 horas — só template aprovado",
         "131053": "Formato de arquivo não suportado",
@@ -131,6 +133,39 @@ describe("StatusEntregaIcone", () => {
     screen.getByRole("button", { name: "Reenviar" }).click();
 
     expect(onReenviar).toHaveBeenCalledTimes(1);
+  });
+
+  it("E251: número não encontrado mostra o motivo em português, sem o código, e mantém o Reenviar", () => {
+    renderComTextos(
+      <StatusEntregaIcone
+        status="FALHOU"
+        erroEntrega={{ codigo: null, titulo: "NUMERO_NAO_ENCONTRADO_NO_WHATSAPP", reenvioAutomatico: true }}
+        onReenviar={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("O WhatsApp não encontrou o número agora. Tente reenviar em alguns instantes.")).toBeInTheDocument();
+    expect(screen.queryByText("NUMERO_NAO_ENCONTRADO_NO_WHATSAPP")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reenviar" })).toBeInTheDocument();
+  });
+
+  it("E251: enquanto o reenvio automático está pendente mostra 'Tentando reenviar…' e não a falha", () => {
+    renderComTextos(
+      <StatusEntregaIcone
+        status="PENDENTE"
+        erroEntrega={{ codigo: null, titulo: "NUMERO_NAO_ENCONTRADO_NO_WHATSAPP", reenvioAutomatico: true }}
+        onReenviar={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("status", { name: "Tentando reenviar…" })).toBeInTheDocument();
+    expect(screen.getByText("Tentando reenviar…")).toBeVisible();
+    expect(screen.queryByText("Falha ao enviar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reenviar" })).not.toBeInTheDocument();
+  });
+
+  it("E251: PENDENTE comum, sem a marca do reenvio automático, continua como 'Enviando'", () => {
+    renderComTextos(<StatusEntregaIcone status="PENDENTE" erroEntrega={null} />);
+    expect(screen.getByText("Enviando")).toBeVisible();
+    expect(screen.queryByText("Tentando reenviar…")).not.toBeInTheDocument();
   });
 
   it("FALHOU sem callback não mostra o botão de reenviar", () => {
