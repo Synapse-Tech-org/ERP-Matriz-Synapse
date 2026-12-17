@@ -70,6 +70,7 @@ def compose_base():
                     ("migracao-v22", "migrations/V22__resumo_manual.sql"),
                     ("migracao-v23", "migrations/V23__alertas_operacionais.sql"),
                     ("migracao-v24", "migrations/V24__indice_memoria_por_sessao.sql"),
+                    ("migracao-v25", "migrations/V25__jornada_chatbot_agenda.sql"),
                 )],
                 "deploy": {"replicas": 0, "restart_policy": {"condition": "none"}, "labels": {"traefik.enable": "false"}},
             },
@@ -98,6 +99,13 @@ class SegurancaDaAutomacaoTest(unittest.TestCase):
         configs = compose["services"]["automacao-banco"]["configs"]
         configs[:] = [item for item in configs if item["source"] != "migracao-v18"]
         with self.assertRaisesRegex(AssertionError, "V18__informacoes_chatbot_pendentes"):
+            validar(compose)
+
+    def test_rejeita_stack_sem_migracao_da_jornada_do_chatbot(self):
+        compose = compose_base()
+        configs = compose["services"]["automacao-banco"]["configs"]
+        configs[:] = [item for item in configs if item["source"] != "migracao-v25"]
+        with self.assertRaisesRegex(AssertionError, "V25__jornada_chatbot_agenda"):
             validar(compose)
 
     def test_rejeita_regressoes_de_seguranca(self):
