@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { AdaptadorEntrada, MensagemRecebida } from "./entrada.js";
-import { prefixoOpcaoAtendente, prefixoOpcaoSetor } from "./agente/opcoes-transferencia.js";
+import { prefixoOpcaoAjuda, prefixoOpcaoAtendente, prefixoOpcaoSetor } from "./agente/opcoes-transferencia.js";
 import { PREFIXO_ESCOLHA_SAIDA } from "./agente/lista-saida.js";
 import type { Descartes, MotivoDescarte } from "./descartes.js";
 import { finalizacaoAvaliavel, type FinalizacaoAvaliavel } from "./agente/fluxo-avaliacao.js";
@@ -62,7 +62,8 @@ export function registrarWebhookConversa(app: FastifyInstance, obter: () => Entr
         const conteudo = m.conteudo;
         // O executor valida a assinatura da escolha normal ou a pendencia do #sair.
         const cliqueAtendente = conteudo.tipo==="clique" && conteudo.origem==="lista" &&
-          (conteudo.opcaoId.startsWith(prefixoOpcaoAtendente) || conteudo.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA));
+          (conteudo.opcaoId.startsWith(prefixoOpcaoAtendente) || conteudo.opcaoId.startsWith(prefixoOpcaoAjuda) ||
+            conteudo.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA));
         const cliqueAvaliacao = conteudo.tipo==="clique" && conteudo.opcaoId.startsWith(PREFIXO_AVALIACAO);
         const cliqueSetor = conteudo.tipo==="clique" && conteudo.opcaoId.startsWith(prefixoOpcaoSetor);
         const cliqueChatbot = conteudo.tipo==="clique" && entrada.aceitaClique?.(conteudo.opcaoId);

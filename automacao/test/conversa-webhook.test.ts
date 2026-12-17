@@ -3,11 +3,13 @@ import test from "node:test";
 import Fastify from "fastify";
 import { EntradaEvolution } from "../src/conversa/evolution.js";
 import { EntradaMeta } from "../src/conversa/meta.js";
+import { EntradaZApi } from "../src/conversa/z-api.js";
 import { criarIndicadorDigitando } from "../src/conversa/indicador-digitando.js";
 import type { MensagemRecebida } from "../src/conversa/entrada.js";
 import type { ListaConversa } from "../src/conversa/envio-lista.js";
 import type { Descartes } from "../src/conversa/descartes.js";
 import { prepararListaSaida } from "../src/conversa/agente/lista-saida.js";
+import { opcoesTransferencia, prefixoOpcaoAjuda } from "../src/conversa/agente/opcoes-transferencia.js";
 import { decidirExpediente, lerExpedienteFaq, retornoExpediente } from "../src/conversa/agente/expediente-transferencia.js";
 import { registrarWebhookConversa, rotaConversa } from "../src/conversa/webhook.js";
 import { criarTurnoWebhook, idEntradaCrm } from "../src/conversa/agente/turno-webhook.js";
@@ -345,6 +347,28 @@ test("repasse Evolution enfileira escolha do #sair e mantem o filtro do piloto",
   assert.deepEqual(encaminhadas.map(m=>m.conteudo),[
     {tipo:"clique",origem:"lista",opcaoId,rotulo:"Ana"},
   ]);
+});
+
+test("repasse Z-API enfileira a escolha da lista de recuperacao e rejeita lista desconhecida", async t => {
+  const app = Fastify();
+  t.after(() => app.close());
+  const enfileiradas: MensagemRecebida[] = [];
+  const descartes: Descartes[] = [];
+  const opcaoId = opcoesTransferencia("interno",["z-api","hml",telefone,"at1"],undefined,prefixoOpcaoAjuda)
+    .emitir("11111111-1111-4111-8111-111111111111");
+  registrarWebhookConversa(app,()=>({numeros:new Set([telefone]),token:"fixture",adaptador:new EntradaZApi("hml"),
+    registrarDescartes:async d=>{descartes.push(d);},
+    enfileirar:async (_id,m)=>{enfileiradas.push(m);return true;},
+  }));
+  for (const [messageId, selectedRowId] of [["ignorada","outra-lista:1"],["clique",opcaoId]]) {
+    const r = await app.inject({method:"POST",url:rotaConversa,headers,payload:{
+      type:"ReceivedCallback",instanceId:"hml",fromMe:false,phone:telefone,momment:12345,messageId,
+      referenceMessageId:"menu-de-recuperacao",listResponseMessage:{selectedRowId,title:"Ana"},
+    }});
+    assert.equal(r.statusCode,202);
+  }
+  assert.deepEqual(descartes,[{TIPO_IGNORADO:1}]);
+  assert.deepEqual(enfileiradas.map(m=>m.conteudo),[{tipo:"clique",origem:"lista",opcaoId,rotulo:"Ana"}]);
 });
 
 test("triagem recebe a ferramenta e pode conversar sem aciona-la", async () => {
