@@ -44,9 +44,12 @@ final class FiltrosDeFerias {
         if (escopo.setorId() != null) {
             sql.append(" AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id AND us.setor_id = ?)");
         }
-        if (escopo.excluirSetoresQueNaoRecebem()) {
-            sql.append(" AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id")
-                    .append(" WHERE us.usuario_id = m.id AND (st.recebe_da_triagem = FALSE OR st.ativo = FALSE))");
+        if (escopo.aplicaFiltroDoRodizioGeral()) {
+            // Mesma regra do rodizio geral (E255), para o membro que esta de ferias: sem setor ou com ao menos um
+            // setor ativo que recebe da triagem.
+            sql.append(" AND (NOT EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id)")
+                    .append(" OR EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id")
+                    .append(" WHERE us.usuario_id = m.id AND st.recebe_da_triagem = TRUE AND st.ativo = TRUE))");
         }
         return sql.append(")").toString();
     }

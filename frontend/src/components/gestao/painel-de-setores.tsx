@@ -2,12 +2,12 @@
 
 import { useId, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { Network, Pencil, Plus } from "lucide-react";
+import { Check, ChevronDown, Network, Pencil, Plus } from "lucide-react";
 
 import { AvatarIniciais } from "@/components/ui/avatar-iniciais";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Seletor } from "@/components/ui/seletor";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { ErroDeApi } from "@/lib/api/errors";
 import type { SetoresTextos } from "@/lib/config/schema-setores";
@@ -165,6 +165,8 @@ function LinhaDeSetor({ textos, setor, integrantes, podeEditar }: {
 }) {
   const atualizar = useAtualizarSetor();
   const [editando, setEditando] = useState(false);
+  const [mostrandoIntegrantes, setMostrandoIntegrantes] = useState(false);
+  const listaId = useId();
   const botaoRenomear = useRef<HTMLButtonElement>(null);
 
   function salvar(alteracao: AlteracaoNaLinha, aoSalvar?: () => void) {
@@ -232,8 +234,31 @@ function LinhaDeSetor({ textos, setor, integrantes, podeEditar }: {
               ))}
             </span>
           )}
-          {contagem}
+          <button
+            type="button"
+            aria-expanded={mostrandoIntegrantes}
+            aria-controls={listaId}
+            aria-label={preencher(mostrandoIntegrantes ? textos.ocultarIntegrantes : textos.verIntegrantes, { nome: setor.nome })}
+            className="inline-flex items-center gap-1 rounded-md outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => setMostrandoIntegrantes((aberto) => !aberto)}
+          >
+            {contagem}
+            <ChevronDown
+              className={cn("size-3.5 transition-transform", mostrandoIntegrantes && "rotate-180")}
+              aria-hidden
+            />
+          </button>
         </div>
+        {/* Quem está em vários setores aparece na lista de cada um deles. */}
+        {mostrandoIntegrantes && (
+          <ul id={listaId} className="mt-2 space-y-1 text-[13px] text-foreground">
+            {integrantes.length === 0 ? (
+              <li className="text-muted-foreground">{textos.semIntegrantes}</li>
+            ) : (
+              integrantes.map((pessoa) => <li key={pessoa.id}>{pessoa.nome}</li>)
+            )}
+          </ul>
+        )}
       </div>
 
       {podeEditar ? (
@@ -324,46 +349,131 @@ function RenomearSetor({ textos, nomeAtual, salvando, onSalvar, onEncerrar }: {
   );
 }
 
-/** Setor de um integrante, em uma célula da tabela da equipe. Somente leitura quando não pode atribuir. */
+/**
+ * Setores de um integrante (E255: zero, um ou vários), em uma célula da tabela da equipe: um chip por setor e, para
+ * quem pode atribuir, um botão que abre a lista com caixas de marcar. Só setor ativo pode ser acrescentado; o inativo
+ * que a pessoa já tem aparece marcado e atenuado, e pode ser desmarcado. Somente leitura quando não pode atribuir.
+ */
 export function SetorDoIntegrante({
   textos,
   setores,
   usuarioId,
   nome,
-  setorId,
+  setorIds,
   podeAtribuir,
 }: {
   textos: SetoresTextos;
   setores: Setor[];
   usuarioId: string;
   nome: string;
-  setorId: string | null;
+  setorIds: readonly string[];
   podeAtribuir: boolean;
 }) {
   const atribuir = useAtribuirSetor();
-  const atual = setores.find((setor) => setor.id === setorId);
+  const atuais = setores.filter((setor) => setorIds.includes(setor.id));
+
+  const chips =
+    atuais.length === 0 ? (
+      <span className="text-xs text-muted-foreground">{textos.semSetor}</span>
+    ) : (
+      atuais.map((setor) => (
+        <span
+          key={setor.id}
+          className={cn(
+            "rounded-full border border-border px-2 py-0.5 text-[11px] font-medium",
+            setor.ativo ? "text-foreground" : "text-muted-foreground opacity-60",
+          )}
+        >
+          {setor.nome}
+        </span>
+      ))
+    );
 
   if (!podeAtribuir) {
-    return <span className="text-xs text-muted-foreground">{atual?.nome ?? textos.semSetor}</span>;
+    return <div className="flex flex-wrap items-center gap-1">{chips}</div>;
   }
   return (
     <div>
-      <Seletor
-        valor={setorId ?? ""}
-        placeholder={textos.semSetor}
-        ariaLabel={preencher(textos.setorDe, { nome })}
-        desabilitado={atribuir.isPending}
-        className="h-8 min-w-36"
-        opcoes={setores
-          .filter((setor) => setor.ativo || setor.id === setorId)
-          .map((setor) => ({ valor: setor.id, rotulo: setor.nome, desabilitada: !setor.ativo }))}
-        onChange={(valor) => atribuir.mutate({ usuarioId, setorId: valor || null })}
-      />
+      <div className="flex flex-wrap items-center gap-1">
+        {chips}
+        <EditorDeSetores
+          textos={textos}
+          nome={nome}
+          opcoes={setores.filter((setor) => setor.ativo || setorIds.includes(setor.id))}
+          marcados={setorIds}
+          ocupado={atribuir.isPending}
+          onChange={(proximos) => atribuir.mutate({ usuarioId, setorIds: proximos })}
+        />
+      </div>
       {atribuir.isError && (
         <p role="alert" className="mt-1 text-[11px] text-destructive">
           {mensagemDeErro(textos, atribuir.error)}
         </p>
       )}
     </div>
+  );
+}
+
+/** Lista com caixas de marcar; cada marcação grava o conjunto inteiro (a tela reflete o que o servidor devolveu). */
+function EditorDeSetores({ textos, nome, opcoes, marcados, ocupado, onChange }: {
+  textos: SetoresTextos;
+  nome: string;
+  opcoes: Setor[];
+  marcados: readonly string[];
+  ocupado: boolean;
+  onChange: (setorIds: string[]) => void;
+}) {
+  function alternar(setorId: string) {
+    onChange(marcados.includes(setorId) ? marcados.filter((id) => id !== setorId) : [...marcados, setorId]);
+  }
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="size-7 shrink-0 text-muted-foreground"
+            aria-label={preencher(textos.setorDe, { nome })}
+            title={preencher(textos.editarSetores, { nome })}
+          />
+        }
+      >
+        <Pencil className="size-3.5" aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        sideOffset={6}
+        className="max-h-72 w-56 overflow-y-auto rounded-lg border border-border bg-popover p-1.5 shadow-lg"
+      >
+        <div role="listbox" aria-multiselectable="true" aria-label={preencher(textos.setorDe, { nome })}>
+          {opcoes.map((setor) => {
+            const marcado = marcados.includes(setor.id);
+            return (
+              <button
+                key={setor.id}
+                type="button"
+                role="option"
+                aria-selected={marcado}
+                disabled={ocupado}
+                className={cn(
+                  "flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs outline-none transition-colors hover:bg-accent focus-visible:bg-accent disabled:opacity-50",
+                  marcado && "bg-accent/70 text-accent-foreground",
+                  !setor.ativo && "opacity-60",
+                )}
+                onClick={() => alternar(setor.id)}
+              >
+                <span className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-input bg-card">
+                  {marcado && <Check className="size-3" aria-hidden />}
+                </span>
+                <span className="truncate">{setor.ativo ? setor.nome : `${setor.nome} · ${textos.inativo}`}</span>
+              </button>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

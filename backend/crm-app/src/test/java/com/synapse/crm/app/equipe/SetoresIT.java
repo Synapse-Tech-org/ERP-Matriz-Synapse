@@ -104,6 +104,7 @@ class SetoresIT extends PostgresIT {
                 .isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(chamar(tokenGestor, HttpMethod.PUT, "/api/v1/usuarios/" + ana + "/setor", Map.of()).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(definir(ana).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM setor WHERE nome LIKE ?", Integer.class, PREFIXO + "%"))
                 .isZero();
     }
@@ -188,48 +189,201 @@ class SetoresIT extends PostgresIT {
         assertThat(chamar(tokenSubgestor, HttpMethod.PUT, "/api/v1/usuarios/" + ana + "/setor", mapa("setorId", vendas))
                         .getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(setorDe(ana)).isNull();
+        assertThat(setoresDe(ana)).isEmpty();
     }
 
     // --- ligada: atribuicao ------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("atribui, troca (um setor por usuário), remove com null, conta só integrantes ativos")
-    void atribuiTrocaERemove() throws Exception {
+    @DisplayName("rota antiga (obsoleta): atribui, TROCA o conjunto por um setor só, remove com null, conta só ativos")
+    void rotaAntigaAtribuiTrocaERemove() throws Exception {
         ligar();
         UUID vendas = criar("Vendas", true);
         UUID suporte = criar("Suporte", true);
 
-        assertThat(atribuir(ana, vendas).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ResponseEntity<String> primeira = atribuir(ana, vendas);
+        assertThat(primeira.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(atribuir(bruno, vendas).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(contagem(vendas)).isEqualTo(2);
+        // A resposta ganha setorIds (lista) e mantem o setorId singular obsoleto.
+        JsonNode corpo = json.readTree(primeira.getBody());
+        assertThat(corpo.path("setorId").asText()).isEqualTo(vendas.toString());
+        assertThat(corpo.path("setorIds")).hasSize(1);
+        assertThat(corpo.path("setorIds").get(0).asText()).isEqualTo(vendas.toString());
 
         assertThat(atribuir(ana, suporte).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(setorDe(ana)).isEqualTo(suporte);
+        assertThat(setoresDe(ana)).containsExactly(suporte);
         assertThat(contagem(vendas)).isEqualTo(1);
         assertThat(contagem(suporte)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM usuario_setor WHERE usuario_id = ?", Integer.class, ana))
-                .isEqualTo(1);
 
-        assertThat(atribuir(bruno, null).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(setorDe(bruno)).isNull();
+        ResponseEntity<String> removido = atribuir(bruno, null);
+        assertThat(removido.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(json.readTree(removido.getBody()).path("setorId").isNull()).isTrue();
+        assertThat(json.readTree(removido.getBody()).path("setorIds")).isEmpty();
+        assertThat(setoresDe(bruno)).isEmpty();
         assertThat(contagem(vendas)).isZero();
     }
 
     @Test
-    @DisplayName("o banco impede dois setores para o mesmo usuário (índice relaxável), e a atribuição audita")
-    void bancoImpedeDoisSetoresEAuditaAAtribuicao() {
+    @DisplayName("E255: rota nova atribui zero, um ou vários setores e troca o conjunto inteiro")
+    void rotaNovaAtribuiZeroUmEVarios() throws Exception {
+        ligar();
+        UUID vendas = criar("Vendas", true);
+        UUID suporte = criar("Suporte", true);
+        UUID diretoria = criar("Diretoria", false);
+
+        assertThat(definir(ana, vendas, suporte).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(setoresDe(ana)).containsExactlyInAnyOrder(vendas, suporte);
+
+        ResponseEntity<String> trocado = definir(ana, suporte, diretoria);
+        JsonNode corpo = json.readTree(trocado.getBody());
+        assertThat(setoresDe(ana)).containsExactlyInAnyOrder(suporte, diretoria);
+        assertThat(corpo.path("setorIds")).hasSize(2);
+        // setorId obsoleto = primeiro por nome (Diretoria vem antes de Suporte).
+        assertThat(corpo.path("setorId").asText()).isEqualTo(diretoria.toString());
+
+        assertThat(definir(ana, vendas).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(setoresDe(ana)).containsExactly(vendas);
+
+        assertThat(definir(ana).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(setoresDe(ana)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("E255: quem continua no setor mantém data e autor originais; só o setor novo grava os seus")
+    void atribuicoesMantidasPreservamDataEAutor() {
+        ligar();
+        UUID vendas = criar("Vendas", true);
+        UUID suporte = criar("Suporte", true);
+        definir(ana, vendas);
+        Timestamp antiga = Timestamp.from(Instant.parse("2020-01-02T03:04:05Z"));
+        jdbc.update("UPDATE usuario_setor SET atribuido_em = ?, atribuido_por_id = NULL WHERE usuario_id = ? AND setor_id = ?",
+                antiga, ana, vendas);
+
+        assertThat(definir(ana, vendas, suporte).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT atribuido_em FROM usuario_setor WHERE usuario_id = ? AND setor_id = ?",
+                        Timestamp.class, ana, vendas))
+                .as("setor mantido: data original")
+                .isEqualTo(antiga);
+        assertThat(jdbc.queryForObject(
+                        "SELECT atribuido_por_id FROM usuario_setor WHERE usuario_id = ? AND setor_id = ?",
+                        UUID.class, ana, vendas))
+                .as("setor mantido: autor original (nulo no cenario)")
+                .isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT atribuido_por_id FROM usuario_setor WHERE usuario_id = ? AND setor_id = ?",
+                        UUID.class, ana, suporte))
+                .as("setor novo: grava quem atribuiu")
+                .isEqualTo(idDe(EMAIL_GESTOR));
+        assertThat(jdbc.queryForObject(
+                        "SELECT atribuido_em > ? FROM usuario_setor WHERE usuario_id = ? AND setor_id = ?",
+                        Boolean.class, antiga, ana, suporte))
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("E255: setor repetido ou lista ausente são recusados e nada é gravado")
+    void listaComRepeticaoOuAusenteERecusada() {
+        ligar();
+        UUID vendas = criar("Vendas", true);
+        definir(ana, vendas);
+
+        assertThat(definir(ana, vendas, vendas).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(chamar(tokenGestor, HttpMethod.PUT, "/api/v1/usuarios/" + ana + "/setores", Map.of()).getStatusCode())
+                .isIn(HttpStatus.BAD_REQUEST, HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(setoresDe(ana)).containsExactly(vendas);
+    }
+
+    @Test
+    @DisplayName("E255: setor inativo não entra no conjunto de ninguém, mas quem já estava nele continua")
+    void inativoNaoEntraMasQuemJaEstavaFica() {
+        ligar();
+        UUID vendas = criar("Vendas", true);
+        UUID suporte = criar("Suporte", true);
+        definir(ana, vendas);
+        chamar(tokenGestor, HttpMethod.PUT, "/api/v1/setores/" + vendas,
+                Map.of("nome", PREFIXO + "Vendas", "recebeDaTriagem", true, "ativo", false));
+
+        assertThat(definir(bruno, vendas).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(definir(ana, vendas, suporte).getStatusCode())
+                .as("Ana ja estava em Vendas (inativo): continua, e ganha Suporte")
+                .isEqualTo(HttpStatus.OK);
+        assertThat(setoresDe(ana)).containsExactlyInAnyOrder(vendas, suporte);
+        assertThat(definir(ana, suporte).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(definir(ana, vendas, suporte).getStatusCode())
+                .as("depois de sair do setor inativo, nao volta")
+                .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(setoresDe(bruno)).isEmpty();
+        assertThat(setoresDe(ana)).containsExactly(suporte);
+    }
+
+    @Test
+    @DisplayName("E255: a contagem por setor conta a pessoa em cada setor dela; GET /setores devolve uma atribuição por par")
+    void contagemPorSetorContaEmCadaUm() throws Exception {
+        ligar();
+        UUID vendas = criar("Vendas", true);
+        UUID suporte = criar("Suporte", true);
+        definir(ana, vendas, suporte);
+        definir(bruno, vendas);
+
+        assertThat(contagem(vendas)).isEqualTo(2);
+        assertThat(contagem(suporte)).isEqualTo(1);
+        JsonNode atribuicoes = json.readTree(chamar(tokenGestor, HttpMethod.GET, "/api/v1/setores", null).getBody())
+                .path("atribuicoes");
+        long deAna = 0;
+        for (JsonNode atribuicao : atribuicoes) {
+            if (ana.toString().equals(atribuicao.path("usuarioId").asText())) {
+                deAna++;
+            }
+        }
+        assertThat(deAna).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("E255: a rota nova respeita capacidade desligada (404), ATENDENTE (403) e SUBGESTOR sem delegação (403)")
+    void rotaNovaRespeitaCapacidadeEPermissao() {
+        assertThat(definir(ana).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        ligar();
+        UUID vendas = criar("Vendas", true);
+        assertThat(chamar(tokenAna, HttpMethod.PUT, "/api/v1/usuarios/" + bruno + "/setores", Map.of("setorIds", java.util.List.of(vendas)))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(chamar(tokenSubgestor, HttpMethod.PUT, "/api/v1/usuarios/" + ana + "/setores", Map.of("setorIds", java.util.List.of(vendas)))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(setoresDe(ana)).isEmpty();
+        assertThat(setoresDe(bruno)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("o banco aceita mais de um setor por usuário (V148), mas não o mesmo setor duas vezes; a atribuição audita")
+    void bancoAceitaVariosSetoresMasNaoRepeticaoEAuditaAAtribuicao() {
         ligar();
         UUID vendas = criar("Vendas", true);
         UUID suporte = criar("Suporte", true);
         atribuir(ana, vendas);
 
+        jdbc.update("INSERT INTO usuario_setor (usuario_id, setor_id) VALUES (?, ?)", ana, suporte);
+        assertThat(setoresDe(ana)).containsExactlyInAnyOrder(vendas, suporte);
         assertThatThrownBy(() -> jdbc.update("INSERT INTO usuario_setor (usuario_id, setor_id) VALUES (?, ?)", ana, suporte))
                 .isInstanceOf(DuplicateKeyException.class);
         assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM pg_indexes WHERE indexname = 'ux_usuario_setor_usuario'", Integer.class))
+                .isZero();
+
+        definir(ana, vendas, suporte);
+        assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM audit_log WHERE acao = 'ATRIBUIR_SETOR_AO_USUARIO' AND entidade_id = ?",
                         Integer.class, ana))
-                .isPositive();
+                .isGreaterThanOrEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                        "SELECT dados_depois::text FROM audit_log WHERE acao = 'ATRIBUIR_SETOR_AO_USUARIO' AND entidade_id = ?"
+                                + " ORDER BY criado_em DESC LIMIT 1",
+                        String.class, ana))
+                .contains("setorIds");
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM audit_log WHERE acao = 'CRIAR_SETOR'", Integer.class))
                 .isGreaterThanOrEqualTo(2);
@@ -245,8 +399,8 @@ class SetoresIT extends PostgresIT {
                 Map.of("nome", PREFIXO + "Vendas", "recebeDaTriagem", true, "ativo", false));
 
         assertThat(atribuir(bruno, vendas).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
-        assertThat(setorDe(bruno)).isNull();
-        assertThat(setorDe(ana)).isEqualTo(vendas);
+        assertThat(setoresDe(bruno)).isEmpty();
+        assertThat(setoresDe(ana)).containsExactly(vendas);
     }
 
     @Test
@@ -342,10 +496,14 @@ class SetoresIT extends PostgresIT {
         return mapa;
     }
 
-    private UUID setorDe(UUID usuario) {
+    private ResponseEntity<String> definir(UUID usuario, UUID... setores) {
+        return chamar(tokenGestor, HttpMethod.PUT, "/api/v1/usuarios/" + usuario + "/setores",
+                Map.of("setorIds", java.util.List.of(setores)));
+    }
+
+    private java.util.List<UUID> setoresDe(UUID usuario) {
         return jdbc.query("SELECT setor_id FROM usuario_setor WHERE usuario_id = ?",
-                        (linha, indice) -> linha.getObject("setor_id", UUID.class), usuario)
-                .stream().findFirst().orElse(null);
+                (linha, indice) -> linha.getObject("setor_id", UUID.class), usuario);
     }
 
     private int contagem(UUID setor) throws Exception {

@@ -130,11 +130,82 @@ describe("Setores na aba Equipe", () => {
     );
   });
 
-  it("ligada, o setor do integrante aparece e a escolha chama a atribuição", () => {
+  it("ligada, o setor do integrante aparece como chip e o botão de editar abre a lista", () => {
     funcionalidades = ["setores"];
     renderizar(minhasDe("GESTOR", ["equipe.editar"]));
 
-    expect(screen.getByRole("combobox", { name: "Setor de Ana Atendente" })).toHaveTextContent("Vendas");
+    const celula = screen.getByRole("button", { name: "Setores de Ana Atendente" }).closest("td")!;
+    expect(within(celula).getByText("Vendas")).toBeInTheDocument();
+    expect(within(celula).queryByText(TEXTOS_SETORES.semSetor)).not.toBeInTheDocument();
+  });
+
+  it("E255: marcar mais um setor grava o conjunto inteiro; desmarcar tira só aquele", async () => {
+    funcionalidades = ["setores"];
+    renderizar(minhasDe("GESTOR", ["equipe.editar"]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Setores de Ana Atendente" }));
+    const diretoria = await screen.findByRole("option", { name: "Diretoria" });
+    expect(screen.getByRole("option", { name: "Vendas" })).toHaveAttribute("aria-selected", "true");
+    expect(diretoria).toHaveAttribute("aria-selected", "false");
+
+    fireEvent.click(diretoria);
+    expect(atribuir.mutate).toHaveBeenLastCalledWith({ usuarioId: "ana", setorIds: ["s1", "s2"] });
+
+    fireEvent.click(screen.getByRole("option", { name: "Vendas" }));
+    expect(atribuir.mutate).toHaveBeenLastCalledWith({ usuarioId: "ana", setorIds: [] });
+  });
+
+  it("E255: quem está em dois setores tem uma linha só na equipe, os dois chips e aparece na lista de cada setor", () => {
+    funcionalidades = ["setores"];
+    visao.atribuicoes = [
+      { usuarioId: "ana", setorId: "s1" },
+      { usuarioId: "ana", setorId: "s2" },
+    ];
+    renderizar(minhasDe("GESTOR", ["equipe.editar"]));
+
+    expect(screen.getAllByText("Ana Atendente")).toHaveLength(1);
+    const celula = screen.getByRole("button", { name: "Setores de Ana Atendente" }).closest("td")!;
+    expect(within(celula).getByText("Vendas")).toBeInTheDocument();
+    expect(within(celula).getByText("Diretoria")).toBeInTheDocument();
+
+    const painel = screen.getByRole("region", { name: TEXTOS_SETORES.titulo });
+    for (const setor of ["Vendas", "Diretoria"]) {
+      const botao = within(painel).getByRole("button", { name: `Ver integrantes de ${setor}` });
+      fireEvent.click(botao);
+      const lista = document.getElementById(botao.getAttribute("aria-controls")!)!;
+      expect(within(lista).getByText("Ana Atendente")).toBeInTheDocument();
+    }
+  });
+
+  it("E255: abrir um setor sem ninguém avisa, e abrir de novo oculta a lista", () => {
+    funcionalidades = ["setores"];
+    renderizar(minhasDe("GESTOR", ["equipe.editar"]));
+    const painel = screen.getByRole("region", { name: TEXTOS_SETORES.titulo });
+
+    fireEvent.click(within(painel).getByRole("button", { name: "Ver integrantes de Diretoria" }));
+    expect(within(painel).getByText(TEXTOS_SETORES.semIntegrantes)).toBeInTheDocument();
+    fireEvent.click(within(painel).getByRole("button", { name: "Ocultar integrantes de Diretoria" }));
+    expect(within(painel).queryByText(TEXTOS_SETORES.semIntegrantes)).not.toBeInTheDocument();
+  });
+
+  it("E255: setor inativo que a pessoa já tem aparece marcado e atenuado; um inativo que ela não tem nem é oferecido", async () => {
+    funcionalidades = ["setores"];
+    visao.setores = [
+      ...visao.setores,
+      { id: "s3", nome: "Antigo", recebeDaTriagem: true, ativo: false, quantidadeDeUsuarios: 1 },
+      { id: "s4", nome: "Extinto", recebeDaTriagem: true, ativo: false, quantidadeDeUsuarios: 0 },
+    ];
+    visao.atribuicoes = [
+      { usuarioId: "ana", setorId: "s1" },
+      { usuarioId: "ana", setorId: "s3" },
+    ];
+    renderizar(minhasDe("GESTOR", ["equipe.editar"]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Setores de Ana Atendente" }));
+    const antigo = await screen.findByRole("option", { name: `Antigo · ${TEXTOS_SETORES.inativo}` });
+    expect(antigo).toHaveAttribute("aria-selected", "true");
+    expect(antigo.className).toContain("opacity-60");
+    expect(screen.queryByRole("option", { name: new RegExp("Extinto") })).not.toBeInTheDocument();
   });
 
   it("sem equipe.editar o painel é só leitura e não oferece criar nem atribuir", () => {
@@ -145,7 +216,7 @@ describe("Setores na aba Equipe", () => {
     expect(within(painel).getByText("Vendas")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: TEXTOS_SETORES.criar })).not.toBeInTheDocument();
     expect(screen.getByText(TEXTOS_SETORES.somenteGestao)).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Setor de Ana Atendente" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Setores de Ana Atendente" })).not.toBeInTheDocument();
     expect(within(painel).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(painel).getByText(TEXTOS_SETORES.naoRecebeDaTriagem)).toBeInTheDocument();
   });
@@ -208,11 +279,10 @@ describe("Setor no Novo usuário", () => {
     fireEvent.change(screen.getByLabelText(f.senha), { target: { value: "sintetica-123" } });
   }
 
+  /** Campo múltiplo (E255): cada chamada marca mais um setor; o menu continua aberto entre elas. */
   async function escolherSetor(nome: string) {
-    fireEvent.click(campoSetor()!);
-    const opcao = await screen.findByRole("option", { name: nome });
-    fireEvent.pointerDown(opcao, { pointerType: "mouse" });
-    fireEvent.click(opcao);
+    if (!screen.queryByRole("listbox")) fireEvent.click(campoSetor()!);
+    fireEvent.click(await screen.findByRole("option", { name: nome }));
   }
 
   /** O backend cria e devolve o usuário; o formulário segue daí. */
@@ -252,10 +322,27 @@ describe("Setor no Novo usuário", () => {
     expect(atribuir.mutate).not.toHaveBeenCalled();
 
     responderCriacao();
-    expect(atribuir.mutate).toHaveBeenCalledWith({ usuarioId: "bia", setorId: "s1" }, expect.anything());
+    expect(atribuir.mutate).toHaveBeenCalledWith({ usuarioId: "bia", setorIds: ["s1"] }, expect.anything());
     expect(fecharNovo).not.toHaveBeenCalled();
     act(() => atribuir.mutate.mock.calls[0][1].onSuccess());
     expect(fecharNovo).toHaveBeenCalledOnce();
+  });
+
+  it("E255: com dois setores marcados atribui os dois numa chamada só; desmarcar um tira da lista", async () => {
+    renderizar(gestor(), true);
+    preencherFormulario();
+    await escolherSetor("Vendas");
+    await escolherSetor("Diretoria");
+    expect(campoSetor()).toHaveTextContent("Vendas, Diretoria");
+    await escolherSetor("Vendas");
+    expect(campoSetor()).toHaveTextContent("Diretoria");
+    await escolherSetor("Vendas");
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    fireEvent.click(botaoCriar());
+    responderCriacao();
+
+    expect(atribuir.mutate).toHaveBeenCalledOnce();
+    expect(atribuir.mutate).toHaveBeenCalledWith({ usuarioId: "bia", setorIds: ["s2", "s1"] }, expect.anything());
   });
 
   it("falha só na atribuição: fecha, avisa e não cria de novo", async () => {

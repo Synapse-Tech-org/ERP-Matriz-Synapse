@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
-import { Seletor } from "@/components/ui/seletor";
+import { SeletorMultiplo } from "@/components/ui/seletor-multiplo";
 import { Switch } from "@/components/ui/switch";
 import type { SetoresTextos } from "@/lib/config/schema-setores";
 import { useTextos } from "@/lib/config/textos-provider";
@@ -77,7 +77,7 @@ export function DialogoUsuario({
   const [nome, setNome] = useState(existente?.nome ?? "");
   const [email, setEmail] = useState(existente?.email ?? "");
   const [senha, setSenha] = useState("");
-  const [setorId, setSetorId] = useState("");
+  const [setorIds, setSetorIds] = useState<string[]>([]);
   const [emailVisitado, setEmailVisitado] = useState(false);
   const [senhaVisitada, setSenhaVisitada] = useState(false);
   const [usuarioTeste,setUsuarioTeste]=useState(false);
@@ -114,8 +114,8 @@ export function DialogoUsuario({
           onCriado?.({ setorDefinido });
           aoConcluir();
         };
-        if (!setorId) encerrar(true);
-        else atribuirSetor.mutate({ usuarioId: criado.id, setorId }, { onSuccess: () => encerrar(true), onError: () => encerrar(false) });
+        if (setorIds.length === 0) encerrar(true);
+        else atribuirSetor.mutate({ usuarioId: criado.id, setorIds }, { onSuccess: () => encerrar(true), onError: () => encerrar(false) });
       },
     });
   }
@@ -140,8 +140,8 @@ export function DialogoUsuario({
     )}
     {!existente && setor && (setor.ativos.length > 0 ? (
       <Campo rotulo={setor.textos.colunaSetor} ajuda={setor.textos.campoAjuda}>
-        {({ id }) => <Seletor id={id} valor={setorId} placeholder={setor.textos.nenhum} desabilitado={salvando}
-          opcoes={setor.ativos.map((opcao) => ({ valor: opcao.id, rotulo: opcao.nome }))} onChange={setSetorId} />}
+        {() => <SeletorMultiplo valores={setorIds} placeholder={setor.textos.nenhum} ariaLabel={setor.textos.colunaSetor}
+          opcoes={setor.ativos.map((opcao) => ({ valor: opcao.id, rotulo: opcao.nome, desabilitada: salvando }))} onChange={setSetorIds} />}
       </Campo>
     ) : (
       <p className="text-[13px] text-muted-foreground">

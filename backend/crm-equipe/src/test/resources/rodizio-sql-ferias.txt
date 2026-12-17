@@ -89,12 +89,13 @@ SELECT u.id, u.nome, u.email
   LEFT JOIN disponibilidade_atendente_ia d ON d.atendente_id = u.id
   LEFT JOIN carga c ON c.atendente_id = u.id
   LEFT JOIN recebimentos r ON r.atendente_id = u.id
- WHERE (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND (st.recebe_da_triagem = FALSE OR st.ativo = FALSE)))) AND NOT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = u.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND u.ativo = TRUE AND NOT u.usuario_teste
+ WHERE (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND (NOT EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id) OR EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND st.recebe_da_triagem = TRUE AND st.ativo = TRUE)))) AND NOT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = u.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND u.ativo = TRUE AND NOT u.usuario_teste
    -- Espelha PapelUsuario.recebeAtendimento()
    AND u.papel IN ('ATENDENTE', 'SUBGESTOR') AND u.status_presenca = 'ONLINE'
     AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)
- AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
-                 WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))
+ AND (NOT EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = u.id)
+     OR EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+                 WHERE us.usuario_id = u.id AND s.recebe_da_triagem = TRUE AND s.ativo = TRUE))
 ORDER BY COALESCE(c.atendimentos_abertos, 0),
           r.ultimo_recebido_em NULLS FIRST,
           u.id
@@ -106,10 +107,10 @@ SELECT count(*) FILTER (WHERE u.ativo = TRUE) AS ativos,
                           AND u.papel IN ('ATENDENTE', 'SUBGESTOR')) AS com_papel_permitido,
        count(*) FILTER (WHERE u.ativo = TRUE
                           AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
-                          AND (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND (st.recebe_da_triagem = FALSE OR st.ativo = FALSE))))) AS disponiveis_para_ia,
+                          AND (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND (NOT EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id) OR EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND st.recebe_da_triagem = TRUE AND st.ativo = TRUE))))) AS disponiveis_para_ia,
        count(*) FILTER (WHERE u.ativo = TRUE
                           AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
-                          AND (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND (st.recebe_da_triagem = FALSE OR st.ativo = FALSE))))
+                          AND (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND (NOT EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id) OR EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND st.recebe_da_triagem = TRUE AND st.ativo = TRUE))))
                           AND u.status_presenca = 'ONLINE' AND NOT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = u.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim)
                            AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)) AS online,
        count(*) FILTER (WHERE u.ativo = TRUE
@@ -118,8 +119,9 @@ SELECT count(*) FILTER (WHERE u.ativo = TRUE) AS ativos,
   FROM usuario u
   LEFT JOIN disponibilidade_atendente_ia d ON d.atendente_id = u.id
  WHERE NOT u.usuario_teste
-AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
-                 WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))
+AND (NOT EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = u.id)
+     OR EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+                 WHERE us.usuario_id = u.id AND s.recebe_da_triagem = TRUE AND s.ativo = TRUE))
 ---
 === listar EscopoDoRodizio[setorId=00000000-0000-0000-0000-000000000001, excluirSetoresQueNaoRecebem=true]
 WITH carga AS (
@@ -152,13 +154,11 @@ SELECT u.id, u.nome, u.email
   LEFT JOIN disponibilidade_atendente_ia d ON d.atendente_id = u.id
   LEFT JOIN carga c ON c.atendente_id = u.id
   LEFT JOIN recebimentos r ON r.atendente_id = u.id
- WHERE ((d.disponivel_para_ia = TRUE AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = u.id AND us.setor_id = ?)) OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id AND us.setor_id = ?) AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND (st.recebe_da_triagem = FALSE OR st.ativo = FALSE)))) AND NOT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = u.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND u.ativo = TRUE AND NOT u.usuario_teste
+ WHERE ((d.disponivel_para_ia = TRUE AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = u.id AND us.setor_id = ?)) OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id AND us.setor_id = ?))) AND NOT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = u.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND u.ativo = TRUE AND NOT u.usuario_teste
    -- Espelha PapelUsuario.recebeAtendimento()
    AND u.papel IN ('ATENDENTE', 'SUBGESTOR') AND u.status_presenca = 'ONLINE'
     AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)
- AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
-                 WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))
-ORDER BY COALESCE(c.atendimentos_abertos, 0),
+ ORDER BY COALESCE(c.atendimentos_abertos, 0),
           r.ultimo_recebido_em NULLS FIRST,
           u.id
 
@@ -169,10 +169,10 @@ SELECT count(*) FILTER (WHERE u.ativo = TRUE) AS ativos,
                           AND u.papel IN ('ATENDENTE', 'SUBGESTOR')) AS com_papel_permitido,
        count(*) FILTER (WHERE u.ativo = TRUE
                           AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
-                          AND (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id AND us.setor_id = ?) AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND (st.recebe_da_triagem = FALSE OR st.ativo = FALSE))))) AS disponiveis_para_ia,
+                          AND (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id AND us.setor_id = ?)))) AS disponiveis_para_ia,
        count(*) FILTER (WHERE u.ativo = TRUE
                           AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
-                          AND (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id AND us.setor_id = ?) AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND (st.recebe_da_triagem = FALSE OR st.ativo = FALSE))))
+                          AND (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id AND us.setor_id = ?)))
                           AND u.status_presenca = 'ONLINE' AND NOT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = u.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim)
                            AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)) AS online,
        count(*) FILTER (WHERE u.ativo = TRUE
@@ -181,8 +181,7 @@ SELECT count(*) FILTER (WHERE u.ativo = TRUE) AS ativos,
   FROM usuario u
   LEFT JOIN disponibilidade_atendente_ia d ON d.atendente_id = u.id
  WHERE NOT u.usuario_teste
- AND (EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = u.id AND us.setor_id = ?) OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id AND us.setor_id = ?) AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND (st.recebe_da_triagem = FALSE OR st.ativo = FALSE))))AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
-                 WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))
+ AND (EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = u.id AND us.setor_id = ?) OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id AND us.setor_id = ?)))
 ---
 === disponivelPorId comSetores=false
 SELECT u.id, u.nome, u.email
@@ -200,11 +199,10 @@ SELECT u.id, u.nome, u.email
   FROM usuario u
   LEFT JOIN disponibilidade_atendente_ia d ON d.atendente_id = u.id
  WHERE u.id = ?
-   AND (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND (st.recebe_da_triagem = FALSE OR st.ativo = FALSE)))) AND NOT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = u.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND u.ativo = TRUE AND NOT u.usuario_teste
+   AND (d.disponivel_para_ia = TRUE OR EXISTS (SELECT 1 FROM substituto_em_ferias s JOIN usuario m ON m.id = s.usuario_id JOIN disponibilidade_atendente_ia dm ON dm.atendente_id = m.id WHERE s.substituto_id = u.id AND s.destino = 'USUARIO' AND dm.disponivel_para_ia = TRUE AND m.ativo = TRUE AND NOT m.usuario_teste AND m.papel IN ('ATENDENTE', 'SUBGESTOR') AND EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = m.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND (NOT EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = m.id) OR EXISTS (SELECT 1 FROM usuario_setor us JOIN setor st ON st.id = us.setor_id WHERE us.usuario_id = m.id AND st.recebe_da_triagem = TRUE AND st.ativo = TRUE)))) AND NOT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = u.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim) AND u.ativo = TRUE AND NOT u.usuario_teste
    -- Espelha PapelUsuario.recebeAtendimento()
    AND u.papel IN ('ATENDENTE', 'SUBGESTOR') AND u.status_presenca = 'ONLINE'
     AND NOT COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA') AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE)
 AND EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
-             WHERE us.usuario_id = u.id AND s.recebe_da_triagem = TRUE AND s.ativo = TRUE)AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
-                 WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))
+             WHERE us.usuario_id = u.id AND s.recebe_da_triagem = TRUE AND s.ativo = TRUE)
 ---

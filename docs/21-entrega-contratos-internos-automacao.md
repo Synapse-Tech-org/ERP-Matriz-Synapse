@@ -793,3 +793,24 @@ automação precisa ignorar `respostaDeAvaliacao = true` também quando ela mesm
    mais o atendimento `EM_IA` extra: o passo que o finalizava precisa aceitar que não existe atendimento
    aberto (não chamar a finalização, ou tratar o `409` como sucesso).
 3. No fluxo de conversa, ignorar a mensagem quando `respostaDeAvaliacao = true` (ou `status = "FINALIZADO"`).
+
+## Usuário em mais de um setor (E255)
+
+Desde a V148 uma pessoa pode estar em zero, um ou vários setores. **Nenhum campo, rota ou formato dos contratos
+internos mudou**: `GET /internal/v1/atendentes/disponiveis`, `transferir-proximo-humano` e `aguardar-atendente`
+respondem exatamente como antes. O que muda é quem entra em cada rodízio, e só com a capacidade `setores` ligada
+(desligada, nada muda):
+
+| Pedido | Quem participa |
+|---|---|
+| Com `setorId` (X) | Quem está em X, desde que X esteja ativo e receba da triagem (validado antes, como sempre). Os outros setores da pessoa não importam: quem está em Vendas e Diretoria participa do rodízio de Vendas. |
+| Sem `setorId` (rodízio geral) | Quem não tem setor, ou tem ao menos um setor ativo que recebe da triagem. Só fica de fora quem tem setores e **todos** são "não recebe" ou inativos. Antes bastava um setor assim para sair: Vendas + Diretoria saía, agora participa. |
+| Atendente vinculado | Vale se a pessoa está em um setor ativo que recebe da triagem; com `ia.distribuicao.setor_do_vinculo`, se está nesse setor. Os demais setores dela não anulam o vínculo. |
+
+Ninguém aparece duas vezes em `disponiveis` por estar em vários setores (os filtros de setor usam `EXISTS`, não
+junção). Férias seguem a mesma regra: o substituto cobre quem tem ao menos um setor que recebe, ou nenhum setor.
+
+API de gestão (aditiva): `PUT /api/v1/usuarios/{id}/setores` com `{ "setorIds": [...] }` troca o conjunto inteiro
+(lista vazia = nenhum). As respostas dos PUTs de setor ganharam `setorIds`. **Obsoleto**: `PUT /api/v1/usuarios/{id}/setor`
+(continua funcionando: um setor vira o conjunto de um, `null` esvazia) e o campo singular `setorId` das respostas
+(o primeiro por nome). `GET /api/v1/setores` segue devolvendo uma `atribuicoes` por par pessoa-setor.

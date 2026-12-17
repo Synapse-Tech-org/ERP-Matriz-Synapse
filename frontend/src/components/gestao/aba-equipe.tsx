@@ -34,7 +34,7 @@ import {
   useEquipe,
   useGerarSenhaProvisoria,
 } from "@/lib/equipe/use-equipe";
-import { FLAG_SETORES, useSetores } from "@/lib/gestao/setores";
+import { FLAG_SETORES, setoresPorUsuario, useSetores } from "@/lib/gestao/setores";
 import type { MinhasPermissoes, Papel, Perfil } from "@/lib/gestao/types";
 import { normalizar } from "@/lib/gestao/rascunho";
 import { CHAVE_GESTAO, usePerfis, usePermissoesDaEquipe } from "@/lib/gestao/use-gestao";
@@ -90,7 +90,7 @@ export function AbaEquipe({
   const setores = useSetores(setoresLigados);
   const campoNovoSetor = useRef<HTMLInputElement>(null);
   const [usuarioSemSetor, setUsuarioSemSetor] = useState(false);
-  const setorPorUsuario = new Map((setores.data?.atribuicoes ?? []).map((a) => [a.usuarioId, a.setorId]));
+  const setoresDoUsuario = setoresPorUsuario(setores.data?.atribuicoes ?? []);
   const cache = useQueryClient();
   const equipe = useEquipe();
   const perfis = usePerfis();
@@ -213,7 +213,8 @@ export function AbaEquipe({
   const podeEditarSetores = atorFixo && pode(minhas, "equipe.editar");
   const integrantesPorSetor = new Map((setores.data?.setores ?? []).map((setor) => [
     setor.id,
-    (equipe.data ?? []).filter((u) => u.ativo && setorPorUsuario.get(u.id) === setor.id),
+    // Quem está em vários setores entra na lista de cada um; a equipe em si continua com uma linha por pessoa.
+    (equipe.data ?? []).filter((u) => u.ativo && (setoresDoUsuario.get(u.id) ?? []).includes(setor.id)),
   ]));
 
   /** O diálogo devolve o foco a quem o abriu ao fechar; só depois disso o campo de setor pode recebê-lo. */
@@ -361,7 +362,7 @@ export function AbaEquipe({
                           setores={setores.data.setores}
                           usuarioId={u.id}
                           nome={u.nome}
-                          setorId={setorPorUsuario.get(u.id) ?? null}
+                          setorIds={setoresDoUsuario.get(u.id) ?? []}
                           podeAtribuir={podeGerenciar && u.ativo && pode(minhas, "equipe.editar")}
                         />
                       )}

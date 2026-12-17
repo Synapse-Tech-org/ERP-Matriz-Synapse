@@ -18,4 +18,14 @@ public record EscopoDoRodizio(UUID setorId, boolean excluirSetoresQueNaoRecebem)
     public boolean eGlobal() {
         return setorId == null && !excluirSetoresQueNaoRecebem;
     }
+
+    /**
+     * Rodízio geral (sem setor pedido) com setores ligados (E255): participa quem não tem setor ou tem ao menos um
+     * setor ativo que recebe da triagem; só fica de fora quem tem setores e <b>todos</b> são "não recebe" ou inativos.
+     * Com setor pedido o filtro não vale: o setor já foi validado (ativo e recebe) e só importa estar nele, os demais
+     * setores da pessoa são irrelevantes.
+     */
+    public boolean aplicaFiltroDoRodizioGeral() {
+        return excluirSetoresQueNaoRecebem && setorId == null;
+    }
 }

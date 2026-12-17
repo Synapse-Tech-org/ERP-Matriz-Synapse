@@ -102,7 +102,9 @@ class AuditoriaDeAcoesSensiveisTest {
             AcaoSensivel.viaAuditable(CriarSetorUseCase.class, "executar", String.class, boolean.class),
             AcaoSensivel.viaAuditable(
                     AtualizarSetorUseCase.class, "executar", UUID.class, String.class, boolean.class, boolean.class),
-            AcaoSensivel.viaAuditable(AtribuirSetorAoUsuarioUseCase.class, "executar", UUID.class, UUID.class));
+            AcaoSensivel.viaAuditable(AtribuirSetorAoUsuarioUseCase.class, "executar", UUID.class, UUID.class),
+            AcaoSensivel.viaAuditable(
+                    AtribuirSetorAoUsuarioUseCase.class, "executarVarios", UUID.class, java.util.List.class));
 
     @Test
     @DisplayName("toda acao sensivel marcada como AUDITABLE tem @Auditable no metodo")

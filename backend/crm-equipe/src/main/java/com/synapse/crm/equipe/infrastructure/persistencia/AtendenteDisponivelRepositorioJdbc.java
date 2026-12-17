@@ -149,10 +149,16 @@ class AtendenteDisponivelRepositorioJdbc implements AtendenteDisponivelRepositor
              AND EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
                           WHERE us.usuario_id = u.id AND s.recebe_da_triagem = TRUE AND s.ativo = TRUE)""";
 
+    /**
+     * Rodizio geral com setores ligados (E255): participa quem nao tem setor ou tem ao menos um setor ativo que
+     * recebe da triagem. So fica de fora quem tem setores e todos sao "nao recebe" ou inativos (Vendas + Diretoria
+     * participa; so Diretoria nao).
+     */
     static final String FILTRO_SETOR_QUE_NAO_RECEBE =
             """
-             AND NOT EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
-                              WHERE us.usuario_id = u.id AND (s.recebe_da_triagem = FALSE OR s.ativo = FALSE))""";
+             AND (NOT EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = u.id)
+                  OR EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+                              WHERE us.usuario_id = u.id AND s.recebe_da_triagem = TRUE AND s.ativo = TRUE))""";
 
     /** Mesmos filtros de elegibilidade das consultas acima, para um usuario so (chave primaria). */
     private static final String SQL_DISPONIVEL_POR_ID =
@@ -202,7 +208,7 @@ class AtendenteDisponivelRepositorioJdbc implements AtendenteDisponivelRepositor
         RowMapper<AtendenteDisponivelParaIa> mapeador = (linha, indice) -> new AtendenteDisponivelParaIa(
                 UUID.fromString(linha.getString("id")), linha.getString("nome"), linha.getString("email"));
         String sql = comFerias(base, escopo);
-        if (escopo.excluirSetoresQueNaoRecebem()) {
+        if (escopo.aplicaFiltroDoRodizioGeral()) {
             sql = antesDoOrderBy(sql, FILTRO_SETOR_QUE_NAO_RECEBE.strip());
         }
         return jdbc.query(sql, mapeador, doSetor(sql, escopo));
@@ -242,10 +248,10 @@ class AtendenteDisponivelRepositorioJdbc implements AtendenteDisponivelRepositor
 
     @Override
     public Optional<AtendenteDisponivelParaIa> disponivelPorId(UUID usuarioId, boolean comSetores) {
-        // Os dois filtros: pertencer a um setor que recebe E nao estar em nenhum que nao recebe (se um dia o
-        // UNIQUE(usuario_id) for removido, quem tem Diretoria junto com Vendas continua fora do vinculo direto).
+        // E255: vale estar em ao menos um setor ativo que recebe; os outros setores da pessoa (Diretoria, por
+        // exemplo) sao irrelevantes para o vinculo direto.
         String base = comFerias(SQL_DISPONIVEL_POR_ID, new EscopoDoRodizio(null, comSetores));
-        String sql = comSetores ? base + FILTRO_EM_SETOR_QUE_RECEBE + FILTRO_SETOR_QUE_NAO_RECEBE : base;
+        String sql = comSetores ? base + FILTRO_EM_SETOR_QUE_RECEBE : base;
         return jdbc.query(
                         sql,
                         (linha, indice) -> new AtendenteDisponivelParaIa(
@@ -286,7 +292,7 @@ class AtendenteDisponivelRepositorioJdbc implements AtendenteDisponivelRepositor
         if (escopo.setorId() != null) {
             sql += " AND (" + FILTRO_DO_SETOR.substring(" AND ".length()) + " OR " + substituto + ")";
         }
-        return escopo.excluirSetoresQueNaoRecebem() ? sql + FILTRO_SETOR_QUE_NAO_RECEBE : sql;
+        return escopo.aplicaFiltroDoRodizioGeral() ? sql + FILTRO_SETOR_QUE_NAO_RECEBE : sql;
     }
 
     private static String trocar(String sql, String trecho, String novo) {

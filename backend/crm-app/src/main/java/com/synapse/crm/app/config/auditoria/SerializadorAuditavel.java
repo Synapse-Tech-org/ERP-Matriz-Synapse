@@ -51,7 +51,7 @@ public class SerializadorAuditavel {
                     "conviteCriado")),
             // Setores (D2 da Disbrel): estrutura da instancia e quem esta em qual. Sem dado de lead.
             Map.entry("SETOR", Set.of("id", "nome", "recebeDaTriagem", "ativo")),
-            Map.entry("USUARIO_SETOR", Set.of("usuarioId", "setorId")),
+            Map.entry("USUARIO_SETOR", Set.of("usuarioId", "setorId", "setorIds")),
             // Telefonia (E239): qual ramal ficou com quem. Nunca senha SIP, token da central nem nome do ramal.
             // O pedido de credencial (SOFTPHONE) audita com capturarDados=false e fica fora desta lista de proposito.
             Map.entry("RAMAL_DO_USUARIO", Set.of("usuarioId", "extensionUuid", "ramal")));
