@@ -44,11 +44,30 @@ const criarSetor = (nome: string) =>
 const atualizarSetor = (id: string, dados: AlteracaoDeSetor) =>
   apiFetch<Setor>(`/api/v1/setores/${id}`, { method: "PUT", body: JSON.stringify(dados) });
 
-const atribuirSetor = (usuarioId: string, setorId: string | null) =>
-  apiFetch<AtribuicaoDeSetor>(`/api/v1/usuarios/${usuarioId}/setor`, {
+/** Troca o conjunto de setores do usuário (E255): lista vazia = nenhum. `setorId` singular é obsoleto. */
+export interface SetoresDoUsuario {
+  usuarioId: string;
+  setorIds: string[];
+}
+
+const atribuirSetores = (usuarioId: string, setorIds: string[]) =>
+  apiFetch<SetoresDoUsuario>(`/api/v1/usuarios/${usuarioId}/setores`, {
     method: "PUT",
-    body: JSON.stringify({ setorId }),
+    body: JSON.stringify({ setorIds }),
   });
+
+/**
+ * Setores de cada pessoa, agrupando as atribuições (uma linha por par pessoa-setor). Quem está em vários setores
+ * aparece uma vez, com todos eles.
+ */
+export function setoresPorUsuario(atribuicoes: readonly AtribuicaoDeSetor[]): Map<string, string[]> {
+  const mapa = new Map<string, string[]>();
+  for (const { usuarioId, setorId } of atribuicoes) {
+    if (!setorId) continue;
+    mapa.set(usuarioId, [...(mapa.get(usuarioId) ?? []), setorId]);
+  }
+  return mapa;
+}
 
 /** `habilitado` só é verdadeiro com a flag ligada: com ela desligada a consulta nem é feita. */
 export function useSetores(habilitado: boolean) {
@@ -74,8 +93,8 @@ export function useAtualizarSetor() {
 export function useAtribuirSetor() {
   const cache = useQueryClient();
   return useMutation({
-    mutationFn: ({ usuarioId, setorId }: { usuarioId: string; setorId: string | null }) =>
-      atribuirSetor(usuarioId, setorId),
+    mutationFn: ({ usuarioId, setorIds }: { usuarioId: string; setorIds: string[] }) =>
+      atribuirSetores(usuarioId, setorIds),
     // Também na falha: o setor pode ter sido desativado em outra aba.
     onSettled: () => cache.invalidateQueries({ queryKey: CHAVE_SETORES }),
   });

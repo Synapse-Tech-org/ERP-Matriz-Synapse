@@ -71,6 +71,8 @@ class DistribuicaoPorSetorEVinculadoIT extends PostgresIT {
         jdbc.update("DELETE FROM mensagem WHERE atendimento_id IN (SELECT id FROM atendimento WHERE lead_id IN (SELECT id FROM lead WHERE nome LIKE ?))", PREFIXO + "%");
         jdbc.update("DELETE FROM atendimento WHERE lead_id IN (SELECT id FROM lead WHERE nome LIKE ?)", PREFIXO + "%");
         jdbc.update("DELETE FROM lead WHERE nome LIKE ?", PREFIXO + "%");
+        jdbc.update("DELETE FROM substituto_em_ferias WHERE usuario_id IN (SELECT id FROM usuario WHERE nome LIKE ?)", PREFIXO + "%");
+        jdbc.update("DELETE FROM ferias_usuario WHERE usuario_id IN (SELECT id FROM usuario WHERE nome LIKE ?)", PREFIXO + "%");
         jdbc.update("DELETE FROM usuario_setor WHERE setor_id IN (SELECT id FROM setor WHERE nome LIKE ?)", PREFIXO + "%");
         jdbc.update("DELETE FROM setor WHERE nome LIKE ?", PREFIXO + "%");
         jdbc.update("DELETE FROM disponibilidade_atendente_ia WHERE atendente_id IN (SELECT id FROM usuario WHERE nome LIKE ?)", PREFIXO + "%");
@@ -200,6 +202,176 @@ class DistribuicaoPorSetorEVinculadoIT extends PostgresIT {
         UUID atendimento = criarAtendimentoNaIa("diretoria");
         assertThat(transferirProximo(atendimento, "diretoria-1", null).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(dono(atendimento)).isEqualTo(vendedor);
+    }
+
+    // --- E255: usuario em varios setores -------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("E255 regra 2: no rodizio do setor X participa quem esta em X; os outros setores da pessoa nao importam")
+    void rodizioDoSetorIgnoraOsOutrosSetoresDaPessoa() {
+        ligarSetores();
+        UUID vendas = criarSetor("Vendas", true);
+        UUID suporte = criarSetor("Suporte", true);
+        UUID diretoria = criarSetor("Diretoria", false);
+        UUID vendasEDiretoria = criarAtendente("VENDAS-E-DIRETORIA", vendas);
+        colocarNoSetor(vendasEDiretoria, diretoria);
+        UUID vendasESuporte = criarAtendente("VENDAS-E-SUPORTE", vendas);
+        colocarNoSetor(vendasESuporte, suporte);
+        UUID soSuporte = criarAtendente("SO-SUPORTE", suporte);
+        // Quem esta so em Suporte fica ocupado: no rodizio de Vendas ele nem entra, e no de Suporte perde para quem esta ocioso.
+        criarAbertos("so-suporte", soSuporte, 3);
+        criarAbertos("vendas-e-suporte", vendasESuporte, 1);
+
+        UUID paraVendas = criarAtendimentoNaIa("multi-vendas");
+        assertThat(transferirProximo(paraVendas, "multi-1", Map.of("setorId", vendas)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(dono(paraVendas))
+                .as("Vendas+Diretoria participa do rodizio de Vendas (Diretoria e irrelevante) e esta ocioso")
+                .isEqualTo(vendasEDiretoria);
+
+        UUID paraSuporte = criarAtendimentoNaIa("multi-suporte");
+        assertThat(transferirProximo(paraSuporte, "multi-2", Map.of("setorId", suporte)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(dono(paraSuporte))
+                .as("quem esta em Vendas e Suporte participa do rodizio de Suporte; menor carga entre os dois do setor")
+                .isEqualTo(vendasESuporte);
+    }
+
+    @Test
+    @DisplayName("E255 regra 3: no rodizio geral so fica de fora quem tem setores e TODOS sao 'nao recebe' ou inativos")
+    void rodizioGeralSoExcluiQuemSoTemSetorQueNaoRecebe() {
+        ligarSetores();
+        UUID vendas = criarSetor("Vendas", true);
+        UUID diretoria = criarSetor("Diretoria", false);
+        UUID inativo = criarSetor("Antigo", true);
+        jdbc.update("UPDATE setor SET ativo = FALSE WHERE id = ?", inativo);
+
+        UUID vendasEDiretoria = criarAtendente("VENDAS-E-DIRETORIA", vendas);
+        colocarNoSetor(vendasEDiretoria, diretoria);
+        UUID soDiretoria = criarAtendente("SO-DIRETORIA", diretoria);
+        UUID semSetor = criarAtendente("SEM-SETOR", null);
+        UUID inativoEDiretoria = criarAtendente("INATIVO-E-DIRETORIA", inativo);
+        colocarNoSetor(inativoEDiretoria, diretoria);
+        UUID inativoEVendas = criarAtendente("INATIVO-E-VENDAS", inativo);
+        colocarNoSetor(inativoEVendas, vendas);
+
+        assertThat(disponiveis())
+                .contains(vendasEDiretoria, semSetor, inativoEVendas)
+                .doesNotContain(soDiretoria, inativoEDiretoria);
+    }
+
+    @Test
+    @DisplayName("E255 regra 3 (ferias): o substituto cobre quem tem Vendas+Diretoria, mas nao quem so tem Diretoria")
+    void feriasSeguemARegraDoRodizioGeral() {
+        ligarSetores();
+        UUID vendas = criarSetor("Vendas", true);
+        UUID diretoria = criarSetor("Diretoria", false);
+        UUID gestor = jdbc.queryForObject("SELECT id FROM usuario WHERE papel = 'GESTOR' LIMIT 1", UUID.class);
+        UUID membroMisto = criarAtendente("MEMBRO-MISTO", vendas);
+        colocarNoSetor(membroMisto, diretoria);
+        UUID membroDiretoria = criarAtendente("MEMBRO-DIRETORIA", diretoria);
+        UUID substitutoDoMisto = criarAtendente("SUBSTITUTO-MISTO", null);
+        UUID substitutoDaDiretoria = criarAtendente("SUBSTITUTO-DIRETORIA", null);
+        // Os substitutos so podem entrar cobrindo alguem: sozinhos ficam fora do rodizio.
+        jdbc.update(
+                "UPDATE disponibilidade_atendente_ia SET disponivel_para_ia = FALSE WHERE atendente_id IN (?, ?)",
+                substitutoDoMisto, substitutoDaDiretoria);
+        for (UUID[] par : new UUID[][] {{membroMisto, substitutoDoMisto}, {membroDiretoria, substitutoDaDiretoria}}) {
+            jdbc.update("UPDATE usuario SET status_presenca = 'OFFLINE' WHERE id = ?", par[0]);
+            jdbc.update(
+                    "INSERT INTO ferias_usuario (usuario_id, inicio, fim, criado_por)"
+                            + " VALUES (?, now() - interval '1 day', now() + interval '1 day', ?)",
+                    par[0], gestor);
+            jdbc.update(
+                    "INSERT INTO substituto_em_ferias (usuario_id, destino, substituto_id, atualizado_por)"
+                            + " VALUES (?, 'USUARIO', ?, ?)",
+                    par[0], par[1], gestor);
+        }
+
+        List<UUID> candidatos = disponiveis();
+
+        assertThat(candidatos).contains(substitutoDoMisto).doesNotContain(substitutoDaDiretoria);
+    }
+
+    @Test
+    @DisplayName("E255 regra 5: quem esta em varios setores aparece uma vez so na lista de atendentes (com e sem indisponiveis)")
+    void ninguemSeRepeteNaListaDeAtendentes() throws Exception {
+        ligarSetores();
+        UUID vendas = criarSetor("Vendas", true);
+        UUID suporte = criarSetor("Suporte", true);
+        UUID emDoisSetores = criarAtendente("EM-DOIS-SETORES", vendas);
+        colocarNoSetor(emDoisSetores, suporte);
+        UUID offline = criarAtendente("OFFLINE-EM-DOIS", vendas);
+        colocarNoSetor(offline, suporte);
+        jdbc.update("UPDATE usuario SET status_presenca = 'OFFLINE' WHERE id = ?", offline);
+
+        for (String url : List.of(
+                "/internal/v1/atendentes/disponiveis", "/internal/v1/atendentes/disponiveis?incluirIndisponiveis=true")) {
+            ResponseEntity<String> resposta = get(url);
+            assertThat(resposta.getStatusCode()).as(url).isEqualTo(HttpStatus.OK);
+            for (UUID esperado : List.of(emDoisSetores, offline)) {
+                long ocorrencias = 0;
+                for (JsonNode item : json.readTree(resposta.getBody())) {
+                    if (esperado.toString().equals(item.get("usuarioId").asText())) {
+                        ocorrencias++;
+                    }
+                }
+                assertThat(ocorrencias).as(url + " " + esperado).isLessThanOrEqualTo(1);
+            }
+        }
+        assertThat(disponiveis()).containsOnlyOnce(emDoisSetores);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM usuario_setor WHERE usuario_id = ?", Integer.class, emDoisSetores))
+                .isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("E255 regra 4: vinculado em varios setores vale para o setor da preferencia mesmo estando tambem em Diretoria")
+    void vinculadoEmVariosSetoresValePorSetor() {
+        UUID vendas = ligarPreferenciaDeVendas();
+        UUID suporte = criarSetor("Suporte", true);
+        UUID diretoria = criarSetor("Diretoria", false);
+        UUID vendedorMisto = criarAtendente("VENDEDOR-MISTO", vendas);
+        colocarNoSetor(vendedorMisto, diretoria);
+        colocarNoSetor(vendedorMisto, suporte);
+        UUID outroVendedor = criarAtendente("OUTRO-VENDEDOR", vendas);
+        UUID atendenteSuporte = criarAtendente("SO-SUPORTE", suporte);
+        criarAbertos("misto-ocupado", vendedorMisto, 3);
+
+        UUID retornoVendas = criarAtendimentoNaIa("misto-vendas");
+        vincular(leadDe(retornoVendas), vendedorMisto);
+        assertThat(transferirProximo(retornoVendas, "misto-1", Map.of("setorId", vendas)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(dono(retornoVendas))
+                .as("o vinculado esta em Vendas: vale, mesmo mais carregado e tambem em Diretoria")
+                .isEqualTo(vendedorMisto);
+
+        UUID retornoSuporte = criarAtendimentoNaIa("misto-suporte");
+        vincular(leadDe(retornoSuporte), vendedorMisto);
+        assertThat(transferirProximo(retornoSuporte, "misto-2", Map.of("setorId", suporte)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(dono(retornoSuporte))
+                .as("a preferencia so vale no setor configurado (Vendas): em Suporte vai pelo rodizio, menor carga")
+                .isEqualTo(atendenteSuporte)
+                .isNotEqualTo(outroVendedor);
+    }
+
+    @Test
+    @DisplayName("E255 regra 4: vinculado direto (sem setor no pedido) vale com Vendas+Diretoria, mesmo mais carregado")
+    void vinculadoDiretoComVariosSetores() {
+        ligarVinculado();
+        ligarSetores();
+        UUID vendas = criarSetor("Vendas", true);
+        UUID diretoria = criarSetor("Diretoria", false);
+        UUID misto = criarAtendente("MISTO", vendas);
+        colocarNoSetor(misto, diretoria);
+        UUID ocioso = criarAtendente("OCIOSO", vendas);
+        criarAbertos("misto", misto, 3);
+
+        UUID atendimento = criarAtendimentoNaIa("vinculo-misto");
+        vincular(leadDe(atendimento), misto);
+        assertThat(transferirProximo(atendimento, "vd-misto", null).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        assertThat(dono(atendimento)).as("honrado, mesmo mais carregado que o ocioso").isEqualTo(misto).isNotEqualTo(ocioso);
     }
 
     @Test
@@ -561,6 +733,11 @@ class DistribuicaoPorSetorEVinculadoIT extends PostgresIT {
             jdbc.update("INSERT INTO usuario_setor (usuario_id, setor_id) VALUES (?, ?)", id, setor);
         }
         return id;
+    }
+
+    /** Acrescenta mais um setor ao usuario (E255): quem ja esta em outros continua neles. */
+    private void colocarNoSetor(UUID usuario, UUID setor) {
+        jdbc.update("INSERT INTO usuario_setor (usuario_id, setor_id) VALUES (?, ?)", usuario, setor);
     }
 
     private void criarAbertos(String marcador, UUID dono, int quantidade) {
