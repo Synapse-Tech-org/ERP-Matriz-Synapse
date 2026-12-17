@@ -118,7 +118,7 @@ class FlywayBootSemMigrationV73IT extends PostgresIT {
             ScriptUtils.executeSqlScript(conexao,
                     new ClassPathResource("db/migration/V136__descricao_da_etapa.sql"));
             ScriptUtils.executeSqlScript(conexao,
-                    new ClassPathResource("db/migration/V146__campo_customizado_desativavel.sql"));
+                    new ClassPathResource("db/migration/V149__campo_customizado_desativavel.sql"));
             comando.executeUpdate("INSERT INTO lead (id, nome, telefone) VALUES "
                     + "('" + LEAD_IMPORTADO + "', 'lead sintetico importado', '061999999999'), "
                     + "('" + LEAD_COM_CONVERSA + "', 'lead sintetico com conversa', '5561999999999')");
