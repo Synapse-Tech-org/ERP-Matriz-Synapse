@@ -33,6 +33,9 @@ import { CardChatbotCrm, causaInformacoesChatbot } from "./crm/informacoes-chatb
 import { CpfDoLeadCrm } from "./crm/cpf-do-lead.js";
 import { InformacoesChatbotPendentes } from "./agente/informacoes-chatbot-pendentes.js";
 import { resumoTransferenciaHabilitado } from "./agente/configuracao-resumo-transferencia.js";
+import { lerModoConversa } from "./modo.js";
+import { montarChatbot } from "./chatbot/composicao.js";
+import { ehCliqueChatbot } from "./chatbot/jornada.js";
 
 const fila = "conversa-agente-texto";
 const filaAvaliacao = "conversa-avaliacao-finalizada";
@@ -50,7 +53,9 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   perfil: {diagnostico?:boolean; midiaPublica?:boolean; handoffCrm?:boolean; contextoCrmNoPrompt?:boolean;
     cardChatbot?:boolean} = {}) {
   const { restricao: publico, numeros } = carregarPublicoConversa(env);
-  if (env.AUTOMACAO_CONVERSA_MODO !== "AGENTE_IA") throw new Error("MODO_CONVERSA_NAO_IMPLEMENTADO");
+  const modo = lerModoConversa(env.AUTOMACAO_CONVERSA_MODO);
+  if (!modo) throw new Error("MODO_CONVERSA_NAO_CONFIGURADO");
+  const agenteAtivo = modo==="AGENTE_IA";
   const token = textoObrigatorio(env.AUTOMACAO_WEBHOOK_REPASSE_TOKEN);
   textoObrigatorio(env.SYNAPSE_TOKEN_INTERNO);
   // Defaults do EV-01: o router classifica, os outros dois respondem.
@@ -59,23 +64,26 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     modeloInstitucional: modeloAtendimento, modeloTriagem: modeloAtendimento };
   const canal = carregarCanal(env);
   const janelaBuffer = Number(env.AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS?.trim() || 10);
-  if (!Number.isInteger(janelaBuffer) || janelaBuffer<1 || janelaBuffer>30)
+  if (agenteAtivo && (!Number.isInteger(janelaBuffer) || janelaBuffer<1 || janelaBuffer>30))
     throw new Error("BUFFER_JANELA_INVALIDA");
   const http = new HttpJson(10000);
-  const catalogoEquipe = criarCatalogoEquipe(env,new HttpJson(10000));
-  const agente = { prompts, modelo: modeloOpenAI(env,undefined,perfil.contextoCrmNoPrompt,perfil.cardChatbot),
-    canal: canalDeConversa(canal, http, publico) };
-  lerPrompts(await prompts.listarPrompts());
+  const catalogoEquipe = agenteAtivo ? criarCatalogoEquipe(env,new HttpJson(10000)) : undefined;
+  const canalTexto = canalDeConversa(canal,http,publico);
+  const agente = agenteAtivo ? {prompts,modelo:modeloOpenAI(env,undefined,perfil.contextoCrmNoPrompt,perfil.cardChatbot),
+    canal:canalTexto} : undefined;
+  if (agenteAtivo) lerPrompts(await prompts.listarPrompts());
   const pool = new Pool({ ...banco, max: 2, connectionTimeoutMillis: 5000, statement_timeout: 15000 });
   pool.on("error", () => avisar("BANCO_CONVERSA_INDISPONIVEL"));
   const boss = new PgBoss({ schema: "automacao_fila", db: { executeSql: (sql, args) => pool.query(sql, args) } });
   boss.on("error", () => avisar("FILA_CONVERSA_INDISPONIVEL"));
-  const buffer = await conectarBuffer(env.AUTOMACAO_REDIS_URL || "redis://redis:6379",
+  const chatbot = !agenteAtivo ? await montarChatbot(env,pool,canal,publico,numeros,avisar)
+    .catch(async e=>{ await pool.end(); throw e; }) : undefined;
+  const buffer = agenteAtivo ? await conectarBuffer(env.AUTOMACAO_REDIS_URL || "redis://redis:6379",
     JSON.stringify([env.SYNAPSE_TENANT_CODIGO,env.AUTOMACAO_CRM_URL,banco.database,banco.user]),janelaBuffer,
-    () => avisar("BUFFER_REDIS_INDISPONIVEL")).catch(async e => { await pool.end(); throw e; });
+    () => avisar("BUFFER_REDIS_INDISPONIVEL")).catch(async e => { await pool.end(); throw e; }) : undefined;
   const hostsZApi = new Set((env.AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI ?? "").split(",").map(h=>h.trim().toLowerCase()).filter(Boolean));
-  const processarMidia = criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi,fetch,perfil.midiaPublica),env,
-    undefined,undefined,async () => (await prompts.listarPrompts()).find(p=>p.chave===chavesPrompt.imagem)?.valor);
+  const processarMidia = agenteAtivo ? criarProcessadorMidia(criarDownloadMidia(canal,hostsZApi,fetch,perfil.midiaPublica),env,
+    undefined,undefined,async () => (await prompts.listarPrompts()).find(p=>p.chave===chavesPrompt.imagem)?.valor) : undefined;
   const instancia = canal.tipo === "meta" ? canal.numero : canal.instancia;
   const pendenciasAvaliacao = new PendenciasAvaliacaoPostgres(pool);
   const baseCrm = (env.AUTOMACAO_CRM_URL || "http://synapse-backend-internal:8080").replace(/\/$/,"");
@@ -88,13 +96,14 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
   } : undefined;
   const avaliacao = new FluxoAvaliacao({
     base:baseCrm,token:tokenCrm,http,pendencias:pendenciasAvaliacao,
-    canal:{provedor:canal.tipo,instancia,texto:agente.canal,botoes:criarProvedorFollowup(canal,http,publico,3)},
+    canal:{provedor:canal.tipo,instancia,texto:canalTexto,botoes:criarProvedorFollowup(canal,http,publico,3)},
     publico:numeros,agora:() => new Date(),
   });
   const tokenAvaliacao = env.AUTOMACAO_AVALIACAO_TOKEN;
   const headerAvaliacao = env.AUTOMACAO_AVALIACAO_AUTH_HEADER?.trim().toLowerCase();
   const indicarDigitando = criarIndicadorDigitando(canal,new HttpJson(canal.tipo==="evolution" ? 5000 : 1500));
-  const processar = criarTurnoWebhook(env, { agente, modelos, http, memoria: new MemoriaAgente(pool),
+  const processar:ReturnType<typeof criarTurnoWebhook> = agente && buffer && processarMidia
+    ? criarTurnoWebhook(env, { agente, modelos, http, memoria: new MemoriaAgente(pool),
     ...(indicarDigitando ? {indicarDigitando} : {}),
     ...(perfil.handoffCrm ? {handoffCrm:true} : {}),
     ...(cardChatbot ? {cardChatbot} : {}),
@@ -108,7 +117,11 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
       const provedor = criarProvedorFollowup(canal,http,publico,quantidade);
       provedor.validar(pedido);
       return provedor.enviar(pedido);
-    }} : {}) });
+    }} : {}) })
+    : async (id,m,registrar) => {
+      const comando = m.conteudo.tipo==="texto" && m.conteudo.texto.trimStart().startsWith("#");
+      return (!comando ? await avaliacao.responder(id,m,registrar) : null) ?? chatbot!.jornada.executar(id,m);
+    };
   async function registrarDescartes(descartes: Descartes, diagnostico?: DiagnosticoTurno) {
     // Um registro por repasse, sem guardar telefone, texto ou identidade da mensagem.
     await pool.query(`INSERT INTO automacao_infra.followup_rodada
@@ -126,7 +139,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
       await boss.stop({ graceful: true, timeout: 85000 });
       await giroBuffer;
     }
-    finally { buffer.fechar(); await pool.end(); }
+    finally { buffer?.fechar(); try { await chatbot?.fechar(); } finally { await pool.end(); } }
   }
   async function executar(id:string, trabalho:(registrar:(d:DecisaoConversa) => void, diagnostico?:DiagnosticoTurno) => Promise<string>,
     filaMeta?:{ retryCount:number; retryLimit:number }) {
@@ -151,6 +164,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     if (status === "error") throw new Error(motivo);
   }
   async function processarLote() {
+    if (!buffer || !processarMidia) return;
     const lote = await buffer.retirar();
     if (!lote) return;
     try {
@@ -187,6 +201,7 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
         numeroNoPublico(numeros,data.telefone) && data.provedor === canal.tipo && data.instancia === instancia
           ? processar(id,data,registrar,undefined,diagnostico) : Promise.resolve("FORA_DO_PUBLICO"), { retryCount, retryLimit });
     });
+    await chatbot?.agendar(boss);
     if (tokenAvaliacao?.trim() && headerAvaliacao && /^[a-z0-9-]+$/.test(headerAvaliacao)) {
       await boss.createQueue(filaAvaliacao, {retryLimit:0,expireInSeconds:180,retentionSeconds:600,deleteAfterSeconds:3600});
       await boss.work<FinalizacaoAvaliavel>(filaAvaliacao,{localConcurrency:1},async jobs => {
@@ -196,14 +211,16 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     limpeza = setInterval(() => {
       void pendenciasAvaliacao.expirar().catch(() => avisar("AVALIACAO_LIMPEZA_PENDENTE"));
       void cardChatbot?.pendentes.expirar().catch(() => avisar("CARD_CHATBOT_LIMPEZA_PENDENTE"));
+      void chatbot?.estado.expirar().catch(() => avisar("CHATBOT_LIMPEZA_PENDENTE"));
     },60_000);
     limpeza.unref();
-    relogioBuffer = setInterval(() => {
+    if (buffer) relogioBuffer = setInterval(() => {
       if (!giroBuffer) giroBuffer = processarLote().catch(() => avisar("BUFFER_NAO_PROCESSADO"))
         .finally(() => { giroBuffer = undefined; });
     },500);
-    relogioBuffer.unref();
-    const entrada: EntradaConversa = { token, numeros, adaptador: criarAdaptadorEntrada(canal), registrarDescartes,aceitaMidia:true,
+    relogioBuffer?.unref();
+    const entrada: EntradaConversa = { token, numeros, adaptador: criarAdaptadorEntrada(canal), registrarDescartes,aceitaMidia:agenteAtivo,
+      ...(chatbot ? {aceitaClique:ehCliqueChatbot} : {}),
       async enfileirar(id, mensagem) {
         // O historico tambem reconhece duplicatas depois que o job original sai da fila.
         const anterior = await pool.query("SELECT 1 FROM automacao_infra.followup_rodada WHERE id=$1", [id]);

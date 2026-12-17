@@ -16,6 +16,7 @@ export interface EntradaConversa {
   enfileirar(id: string, mensagem: MensagemRecebida): Promise<boolean>;
   registrarDescartes(descartes: Descartes): Promise<void>;
   aceitaMidia?: boolean;
+  aceitaClique?: (id: string) => boolean;
   avaliacao?: { token:string; header:string; enfileirar: (evento:FinalizacaoAvaliavel) => Promise<void> };
 }
 
@@ -64,9 +65,10 @@ export function registrarWebhookConversa(app: FastifyInstance, obter: () => Entr
           (conteudo.opcaoId.startsWith(prefixoOpcaoAtendente) || conteudo.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA));
         const cliqueAvaliacao = conteudo.tipo==="clique" && conteudo.opcaoId.startsWith(PREFIXO_AVALIACAO);
         const cliqueSetor = conteudo.tipo==="clique" && conteudo.opcaoId.startsWith(prefixoOpcaoSetor);
+        const cliqueChatbot = conteudo.tipo==="clique" && entrada.aceitaClique?.(conteudo.opcaoId);
         const midiaSuportada = entrada.aceitaMidia && conteudo.tipo==="midia" && conteudo.formato!=="video";
         if (!numeroNoPublico(entrada.numeros,m.telefone)) descartar("FORA_DO_PUBLICO");
-        else if (conteudo.tipo!=="texto" && !cliqueAtendente && !cliqueAvaliacao && !cliqueSetor && !midiaSuportada &&
+        else if (conteudo.tipo!=="texto" && !cliqueAtendente && !cliqueAvaliacao && !cliqueSetor && !cliqueChatbot && !midiaSuportada &&
           !(conteudo.tipo==="clique" && conteudo.origem==="botao" && m.mensagemRespondidaId))
           descartar("TIPO_IGNORADO");
         else if (!await entrada.enfileirar(idConversa(m), m)) descartar("DUPLICADO");

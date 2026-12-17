@@ -447,6 +447,9 @@ services:
       AUTOMACAO_HABILITADA: ${AUTOMACAO_HABILITADA:-false}
       AUTOMACAO_FOLLOWUP_HABILITADO: ${AUTOMACAO_FOLLOWUP_HABILITADO:-false}
       AUTOMACAO_CONVERSA_MODO: ${AUTOMACAO_CONVERSA_MODO:-}
+      DARWIN_HABILITADO: ${DARWIN_HABILITADO:-false}
+      DARWIN_URL: ${DARWIN_URL:-https://developers.darwin.med.br}
+      DARWIN_TOKEN: ${DARWIN_TOKEN:-}
       AUTOMACAO_CONVERSA_WEBHOOK_HABILITADO: ${AUTOMACAO_CONVERSA_WEBHOOK_HABILITADO:-false}
       AUTOMACAO_CONVERSA_MODELO_ROUTER: ${AUTOMACAO_CONVERSA_MODELO_ROUTER:-gpt-5.6-terra}
       AUTOMACAO_CONVERSA_MODELO_ATENDIMENTO: ${AUTOMACAO_CONVERSA_MODELO_ATENDIMENTO:-gpt-6-luna}
@@ -660,6 +663,8 @@ services:
         target: /opt/automacao/migrations/V23__alertas_operacionais.sql
       - source: automacao-migracao-v24
         target: /opt/automacao/migrations/V24__indice_memoria_por_sessao.sql
+      - source: automacao-migracao-v25
+        target: /opt/automacao/migrations/V25__jornada_chatbot_agenda.sql
     networks:
       - synapse-internal
     deploy:
@@ -891,3 +896,5 @@ configs:
     file: ../automacao/banco/migrations/V23__alertas_operacionais.sql
   automacao-migracao-v24:
     file: ../automacao/banco/migrations/V24__indice_memoria_por_sessao.sql
+  automacao-migracao-v25:
+    file: ../automacao/banco/migrations/V25__jornada_chatbot_agenda.sql
