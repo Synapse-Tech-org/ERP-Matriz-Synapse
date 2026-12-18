@@ -146,8 +146,8 @@
 }
 
 .canvas div:global([data-slot="sidebar-logo"]) {
-  background: #1f5fd6;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 10px 22px -10px rgb(31 95 214 / 90%);
+  background: var(--cor-enfase, #1f5fd6);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 10px 22px -10px color-mix(in srgb, var(--cor-enfase, rgb(31 95 214)) 90%, transparent);
 }
 
 .canvas :global([data-slot="sidebar-navegacao"]) {
@@ -251,7 +251,7 @@
   height: 20px;
   flex: none;
   padding: 0 7px;
-  background: #1f5fd6;
+  background: var(--cor-enfase, #1f5fd6);
   color: #fff;
   font-size: 11.5px;
   font-weight: 600;
@@ -362,3 +362,18 @@
 }
 :global(html.dark) .canvas :global([data-slot="sidebar-perfil"]):hover { background: var(--crm-v2-suave); }
 :global(html.dark) .canvas :global([data-slot="sidebar-link"]) :is(.icone, svg) { color: var(--crm-v2-texto-suave); }
+
+/*
+ * E256, só com cor escolhida (data-paleta="synapse"). A foto do fundo é azul: a camada com a cor, em
+ * modo "hue", troca o matiz e mantém a luz e os cinzas. Sem isso a barra de vidro ficaria azulada com
+ * Vermelho ou Verde. O item ativo do menu passa a usar a cor também no rótulo e no ícone.
+ */
+:global(html[data-paleta="synapse"]:not(.dark)) .canvas {
+  background-image: linear-gradient(rgb(255 255 255 / 16%), rgb(255 255 255 / 16%)), linear-gradient(var(--cor-enfase), var(--cor-enfase)), url("/images/frontend-v2-canvas.jpg");
+  background-blend-mode: normal, hue, normal;
+  background-size: auto, auto, 1920px 2400px;
+}
+:global(html[data-paleta="synapse"]) .canvas :global([data-slot="sidebar-link"][aria-current="page"]),
+:global(html[data-paleta="synapse"]) .canvas :global([data-slot="sidebar-link"][aria-current="page"]) :is(.icone, svg) {
+  color: var(--cor-enfase-texto);
+}

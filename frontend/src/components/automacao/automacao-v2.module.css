@@ -3,10 +3,10 @@
   --foreground: #0e1220;
   --card: #fff;
   --card-foreground: #0e1220;
-  --primary: #1f5fd6;
+  --primary: var(--cor-enfase, #1f5fd6);
   --primary-foreground: #fff;
-  --accent: #edf2fd;
-  --accent-foreground: #1f5fd6;
+  --accent: var(--cor-enfase-suave, #edf2fd);
+  --accent-foreground: var(--cor-enfase-texto, #1f5fd6);
   --border: #e6e7eb;
   --input: #e6e7eb;
   --muted: #e9eaee;

@@ -29,37 +29,48 @@ describe("cor de destaque na tela de Aparência", () => {
   });
   afterEach(() => useAuthStore.setState({ usuarioId: null }));
 
-  it("oferece seis cores, com Vermelho no fim", () => {
+  it("oferece o Padrão da empresa e depois as seis cores, com Vermelho no fim", () => {
     renderizar();
     const grupo = screen.getByRole("group", { name: textosReais.configuracoes.aparencia!.cor });
 
-    expect(within(grupo).getAllByRole("button").map((opcao) => opcao.getAttribute("aria-label"))).toEqual([
-      "Azul", "Índigo", "Petróleo", "Verde", "Âmbar", "Vermelho",
+    expect(within(grupo).getAllByRole("button").map((opcao) => opcao.getAttribute("aria-label") ?? opcao.textContent)).toEqual([
+      "Padrão da empresa", "Azul", "Índigo", "Petróleo", "Verde", "Âmbar", "Vermelho",
     ]);
     expect(botao("Vermelho")).toHaveAttribute("data-cor-destaque", "vermelho");
   });
 
-  it("sem o token no tema, o padrão continua azul", () => {
-    renderizar();
+  it.each<CorDeDestaque | undefined>([undefined, "vermelho"])(
+    "quem não escolheu está no Padrão da empresa (corDestaquePadrao %s) e nada é gravado", (cor) => {
+      renderizar(cor);
 
-    expect(botao(rotulos.azul)).toHaveAttribute("aria-pressed", "true");
-    expect(botao(rotulos.vermelho)).toHaveAttribute("aria-pressed", "false");
-  });
+      expect(botao(rotulos.empresa)).toHaveAttribute("aria-pressed", "true");
+      expect(botao(rotulos.azul)).toHaveAttribute("aria-pressed", "false");
+      expect(botao(rotulos.vermelho)).toHaveAttribute("aria-pressed", "false");
+      expect(localStorage.length).toBe(0);
+    });
 
-  it("com corDestaquePadrao vermelho, quem não escolheu usa vermelho e nada é gravado", () => {
-    renderizar("vermelho");
-
-    expect(botao(rotulos.vermelho)).toHaveAttribute("aria-pressed", "true");
-    expect(botao(rotulos.azul)).toHaveAttribute("aria-pressed", "false");
-    expect(localStorage.getItem("synapse:aparencia:ana:cor")).toBeNull();
-  });
-
-  it("a escolha do usuário vence o padrão do tema, inclusive quando é azul", () => {
+  it("azul gravado antes aparece como Padrão da empresa; escolhido agora, continua Azul", () => {
     localStorage.setItem("synapse:aparencia:ana:cor", "azul");
+    const primeira = renderizar("vermelho");
+    expect(botao(rotulos.empresa)).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(botao(rotulos.azul));
+    primeira.unmount();
     renderizar("vermelho");
 
     expect(botao(rotulos.azul)).toHaveAttribute("aria-pressed", "true");
-    expect(localStorage.getItem("synapse:aparencia:ana:cor")).toBe("azul");
+    expect(botao(rotulos.empresa)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("a amostra da empresa usa o destaque do tema quando há um, e a primária da instância quando não há", () => {
+    const comDestaque = renderizar("vermelho");
+    expect(botao(rotulos.empresa).querySelector("span")).toHaveAttribute("data-cor-destaque", "vermelho");
+    comDestaque.unmount();
+
+    renderizar();
+    const amostra = botao(rotulos.empresa).querySelector("span")!;
+    expect(amostra).not.toHaveAttribute("data-cor-destaque");
+    expect(amostra.className).toContain("--cor-empresa");
   });
 
   it("Vermelho é selecionável e fica gravado para o usuário", () => {
@@ -68,6 +79,6 @@ describe("cor de destaque na tela de Aparência", () => {
     fireEvent.click(botao(rotulos.vermelho));
 
     expect(botao(rotulos.vermelho)).toHaveAttribute("aria-pressed", "true");
-    expect(localStorage.getItem("synapse:aparencia:ana:cor")).toBe("vermelho");
+    expect(localStorage.getItem("synapse:aparencia:ana:destaque")).toBe("vermelho");
   });
 });
