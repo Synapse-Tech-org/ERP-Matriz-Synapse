@@ -71,8 +71,9 @@ for (const modo of ["claro", "escuro"] as const) {
     await preparar(page, temaC, modo);
     await abrirAparencia(page);
 
-    const vermelho = page.getByRole("button", { name: textos.configuracoes.aparencia.cores.vermelho, exact: true });
-    await expect(vermelho).toHaveAttribute("aria-pressed", "true");
+    // E256: quem nunca escolheu está em "Padrão da empresa", que aplica o vermelho pedido pelo tema.
+    const empresa = page.getByRole("button", { name: textos.configuracoes.aparencia.cores.empresa, exact: true });
+    await expect(empresa).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("html")).toHaveAttribute("data-cor-destaque", "vermelho");
     // --cor-destaque só existe pela regra de destaque: o tema C já tem #8E0000 como primária.
     expect(await variavel(page, "--cor-destaque")).toBe(preenchimento);

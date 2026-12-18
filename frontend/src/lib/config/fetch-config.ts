@@ -63,7 +63,12 @@ export async function buscarTextos(): Promise<Textos> {
  * que faz os componentes shadcn mudarem de aparência SEM edição, só trocando tema.json.
  */
 export function temaParaCssVariaveis(tema: Tema): string {
-  const declaracoes: string[] = [
+  return `:root{${declaracoesDoTema(tema).join(";")}}`;
+}
+
+/** As mesmas declarações, sem o seletor: a paleta escolhida pelo usuário (paleta-synapse.ts) sai daqui. */
+export function declaracoesDoTema(tema: Tema): string[] {
+  return [
     // Tokens Synapse — nomeação própria, usada por componentes fora do shadcn (Sidebar).
     `--cor-primaria: ${tema.corPrimaria}`,
     `--cor-primaria-hover: ${tema.corPrimariaHover}`,
@@ -171,5 +176,4 @@ export function temaParaCssVariaveis(tema: Tema): string {
     `--sidebar-border: ${tema.fundoSidebarBloco}`,
     `--sidebar-ring: ${tema.corPrimaria}`,
   ];
-  return `:root{${declaracoes.join(";")}}`;
 }

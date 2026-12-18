@@ -77,7 +77,7 @@
 }
 
 .pagina :global([data-slot="trilho-equipe-pessoa"]):hover {
-  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--v2-azul);
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--cor-enfase, var(--v2-azul));
 }
 
 .pagina :global([data-slot="trilho-equipe-pessoa"]) :global([data-presenca]) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
 import { SinalizadorShellPronto } from "@/components/auth/sinalizador-shell-pronto";
@@ -53,18 +53,22 @@ function ShellInterno({ children }: { children: React.ReactNode }) {
   const naTrocaDeSenha = pathname === "/trocar-senha";
   const precisaTrocarSenha = useAuthStore((estado) => estado.precisaTrocarSenha);
   const { compacta } = useDensidadeDasListas();
-  const { escuro, cor, tamanho } = usePreferenciasAparencia();
-  useEffect(() => {
+  const { escuro, paleta, destaque, tamanho } = usePreferenciasAparencia();
+  // Layout effect: o shell só monta no cliente, e a marca precisa estar no <html> antes da primeira
+  // pintura, senão quem escolheu uma cor vê por um quadro a paleta da instância.
+  useLayoutEffect(() => {
     const raiz = document.documentElement;
     raiz.classList.toggle("dark", escuro);
-    raiz.dataset.corDestaque = cor.valor;
+    raiz.dataset.paleta = paleta;
+    raiz.dataset.corDestaque = destaque;
     raiz.dataset.tamanhoTexto = tamanho.valor;
     return () => {
       raiz.classList.remove("dark");
+      delete raiz.dataset.paleta;
       delete raiz.dataset.corDestaque;
       delete raiz.dataset.tamanhoTexto;
     };
-  }, [escuro, cor.valor, tamanho.valor]);
+  }, [escuro, paleta, destaque, tamanho.valor]);
   const funcionalidades = useFuncionalidadesHabilitadas(!precisaTrocarSenha);
   const dashboardV2 = funcionalidades.data?.includes("dashboard_layout_v2") ?? false;
   const atendimentosV2 = funcionalidades.data?.includes("atendimentos_layout_v2") ?? false;

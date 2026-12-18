@@ -288,9 +288,16 @@
 [data-cor-destaque="azul"] { --cor-destaque: #1f5fd6; }
 [data-cor-destaque="indigo"] { --cor-destaque: #4f46e5; }
 [data-cor-destaque="petroleo"] { --cor-destaque: #0f766e; }
-[data-cor-destaque="verde"] { --cor-destaque: #12855a; }
-[data-cor-destaque="ambar"] { --cor-destaque: #a35e0d; }
+[data-cor-destaque="verde"] { --cor-destaque: #0f7550; }
+[data-cor-destaque="ambar"] { --cor-destaque: #98580b; }
 [data-cor-destaque="vermelho"] { --cor-destaque: #8E0000; }
+/*
+ * E256: os tons acima são os da cor escolhida pelo usuário (lib/config/paleta-synapse.ts, que também
+ * gera o resto da paleta). No "Padrão da empresa", uma instância com corDestaquePadrao verde ou âmbar
+ * continua com os tons que já tinha.
+ */
+html[data-paleta="empresa"][data-cor-destaque="verde"] { --cor-destaque: #12855a; }
+html[data-paleta="empresa"][data-cor-destaque="ambar"] { --cor-destaque: #a35e0d; }
 /*
  * No escuro o vermelho precisa de dois tons: nenhum vermelho único passa 4,5:1 como texto sobre o cartão
  * (#171c2b) e, ao mesmo tempo, 4,5:1 com texto branco por cima (o máximo possível para os dois é ~4,1).

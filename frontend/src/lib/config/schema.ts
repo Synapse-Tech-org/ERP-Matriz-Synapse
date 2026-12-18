@@ -244,7 +244,7 @@ export const TextosSchema = z.object({
     aparencia: z.object({
       titulo: z.string(), tema: z.string(), cor: z.string(), tamanho: z.string(),
       temas: z.object({ claro: z.string(), escuro: z.string(), sistema: z.string() }),
-      cores: z.object({ azul: z.string(), indigo: z.string(), petroleo: z.string(), verde: z.string(), ambar: z.string(), vermelho: z.string().default("Vermelho") }),
+      cores: z.object({ empresa: z.string().default("Padrão da empresa"), azul: z.string(), indigo: z.string(), petroleo: z.string(), verde: z.string(), ambar: z.string(), vermelho: z.string().default("Vermelho") }),
       tamanhos: z.object({ compacto: z.string(), padrao: z.string(), grande: z.string() }),
     }).optional(),
     abaAjuda: z.string().default("Ajuda"),
