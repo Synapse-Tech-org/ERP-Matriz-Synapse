@@ -26,6 +26,7 @@ describe("cor de destaque vermelha no globals.css", () => {
   });
   afterEach(() => {
     delete raiz.dataset.corDestaque;
+    delete raiz.dataset.paleta;
     raiz.classList.remove("dark");
   });
 
@@ -46,7 +47,8 @@ describe("cor de destaque vermelha no globals.css", () => {
     expect(valor("--primary-texto").toUpperCase()).toBe("#FF8A80");
   });
 
-  it("não muda as outras cores no escuro", () => {
+  it("no padrão da empresa, não muda os tons das outras cores no escuro", () => {
+    raiz.dataset.paleta = "empresa";
     aplicar("verde", true);
 
     expect(valor("--cor-destaque")).toBe("#12855a");

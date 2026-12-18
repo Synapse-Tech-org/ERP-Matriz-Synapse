@@ -106,6 +106,6 @@
 .barra button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .descartar { color: #d3d8e4; }
 .descartar:hover { background: rgb(255 255 255 / 10%); }
-.salvar { background: #1f5fd6; color: #fff; font-weight: 600; }
+.salvar { background: var(--cor-enfase, #1f5fd6); color: #fff; font-weight: 600; }
 .salvar:disabled,
 .descartar:disabled { opacity: 0.55; cursor: not-allowed; }

@@ -36,7 +36,7 @@
 
 .indicador h2 svg {
   flex: none;
-  color: var(--v2-azul);
+  color: var(--cor-enfase-texto, var(--v2-azul));
 }
 
 .indicador strong {
@@ -170,7 +170,7 @@ button.barra:focus-visible { outline: 2px solid var(--ring); outline-offset: -2p
   flex: none;
   place-items: center;
   border-radius: 50%;
-  --tom: var(--v2-azul, var(--primary));
+  --tom: var(--cor-enfase-texto, var(--v2-azul, var(--primary)));
   background: color-mix(in srgb, var(--tom) 11%, var(--card));
   color: var(--tom);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tom) 17%, transparent);
@@ -285,7 +285,7 @@ button.barra:focus-visible { outline: 2px solid var(--ring); outline-offset: -2p
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--v2-azul, var(--primary));
+  background: var(--cor-enfase, var(--v2-azul, var(--primary)));
   content: "";
 }
 

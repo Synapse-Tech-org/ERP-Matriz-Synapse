@@ -22,7 +22,8 @@ vi.mock("@/lib/config/use-funcionalidades", () => ({
 vi.mock("@/components/shell/sidebar", () => ({ Sidebar: () => <aside>Menu</aside> }));
 vi.mock("@/components/auth/sinalizador-shell-pronto", () => ({ SinalizadorShellPronto: () => null }));
 vi.mock("@/components/auth/aviso-conta-teste", () => ({ AvisoContaTeste: () => null }));
-vi.mock("@/lib/config/fetch-config", () => ({
+vi.mock("@/lib/config/fetch-config", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/config/fetch-config")>(),
   buscarTema: async () => tema.atual,
   temaParaCssVariaveis: () => ":root{}",
 }));
@@ -84,11 +85,26 @@ describe("padrão da cor de destaque vindo do tema da instância", () => {
     estilo.remove();
   });
 
-  it("quem já escolheu mantém a escolha", async () => {
+  it("quem já escolheu mantém a escolha, já na paleta do Synapse", async () => {
     tema.atual = { corDestaquePadrao: "vermelho" };
     localStorage.setItem("synapse:aparencia:ana:cor", "verde");
     useAuthStore.setState({ usuarioId: "ana" });
 
     expect(await coresAplicadas()).toEqual(["verde"]);
+  });
+
+  it.each([
+    ["sem escolha", null, "empresa"],
+    ["com azul gravado antes", "azul", "empresa"],
+    ["com verde gravado antes", "verde", "synapse"],
+  ])("%s, o <html> recebe a paleta certa e o CSS das cores vai junto no shell", async (_nome, gravado, paleta) => {
+    if (gravado) localStorage.setItem("synapse:aparencia:ana:cor", gravado);
+    useAuthStore.setState({ usuarioId: "ana" });
+
+    await coresAplicadas();
+
+    expect(document.documentElement.dataset.paleta).toBe(paleta);
+    expect([...document.querySelectorAll("style")].some((estilo) =>
+      estilo.textContent?.includes('[data-paleta="synapse"]'))).toBe(true);
   });
 });

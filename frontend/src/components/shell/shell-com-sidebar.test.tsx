@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/lib/auth/auth-store";
@@ -243,9 +244,27 @@ describe("ShellComSidebar", () => {
 
     expect(document.documentElement).toHaveClass("dark");
     expect(document.documentElement).toHaveAttribute("data-cor-destaque", "verde");
+    expect(document.documentElement).toHaveAttribute("data-paleta", "synapse");
     act(() => useAuthStore.setState({ usuarioId: "bia" }));
     expect(document.documentElement).not.toHaveClass("dark");
     expect(document.documentElement).toHaveAttribute("data-cor-destaque", "azul");
+    expect(document.documentElement).toHaveAttribute("data-paleta", "empresa");
+  });
+
+  it("marca o <html> antes da primeira pintura, não depois (sem flash da paleta da instância)", () => {
+    localStorage.setItem("synapse:aparencia:ana:destaque", "verde");
+    useAuthStore.setState({ usuarioId: "ana" });
+    // O layout effect do pai roda depois do dos filhos e antes de qualquer useEffect (que já pode vir
+    // depois da pintura): é a fotografia do que o navegador pintaria primeiro.
+    const fotografia: (string | undefined)[] = [];
+    function Sonda({ children }: { children: ReactNode }) {
+      useLayoutEffect(() => { fotografia.push(document.documentElement.dataset.paleta); }, []);
+      return children;
+    }
+
+    render(<Sonda><ShellComSidebar><p>Agenda</p></ShellComSidebar></Sonda>);
+
+    expect(fotografia).toEqual(["synapse"]);
   });
 
   it("abre a sidebar no Dashboard sem mudar o estado inicial de Atendimentos", () => {
