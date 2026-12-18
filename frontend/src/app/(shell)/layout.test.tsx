@@ -29,7 +29,7 @@ vi.mock("@/components/auth/aviso-conta-teste", () => ({ AvisoContaTeste: () => n
 
 vi.mock("@/lib/config/fetch-config", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/config/fetch-config")>(),
-  buscarTema: async () => ({}),
+  buscarTema: async () => ({ corPrimaria: "#1F74E0" }),
   temaParaCssVariaveis: () => ":root{--primary:#123456}",
 }));
 

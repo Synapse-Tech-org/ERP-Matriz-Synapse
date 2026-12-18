@@ -159,10 +159,48 @@ function cssDoModo(modo: Modo): string {
 
 const CSS_DAS_PALETAS = modos.map(cssDoModo).join("");
 
+/** No padrão da empresa, Verde e Âmbar continuam no tom antigo (mesma regra do globals.css). */
+const TOM_DA_EMPRESA: Partial<Record<CorDeDestaque, string>> = { verde: "#12855a", ambar: "#a35e0d", vermelho: "#8E0000" };
+/** O mesmo vermelho do escuro que o globals.css usa. */
+const VERMELHO_DA_EMPRESA_NO_ESCURO = "#D83535";
+
+/**
+ * Cor da empresa nas telas V2 no "Padrão da empresa": os CSS modules têm azul fixo como reserva de
+ * `--cor-enfase`, e sem isto uma instância vermelha fica azul nessas telas. Instância com a primária
+ * do Synapse e sem `corDestaquePadrao` próprio não ganha nada: continua como era.
+ */
+function cssDaEmpresa(tema: Tema): string {
+  // "azul" é o valor de quem não tem destaque próprio: manda a primária do tema.
+  const destaque = tema.corDestaquePadrao === "azul" ? undefined : tema.corDestaquePadrao;
+  if (!destaque && tema.corPrimaria.toLowerCase() === base.corPrimaria.toLowerCase()) return "";
+  const claro = destaque ? TOM_DA_EMPRESA[destaque] ?? TONS[destaque].claro : tema.corPrimaria;
+
+  return modos.map((modo) => {
+    const escuro = modo === "escuro";
+    // No escuro só o vermelho troca o preenchimento (globals.css); o texto precisa de um tom claro.
+    const preenchimento = escuro && destaque === "vermelho" ? VERMELHO_DA_EMPRESA_NO_ESCURO : claro;
+    const textoNoEscuro = destaque ? TONS[destaque].textoEscuro : `color-mix(in srgb, ${claro} 50%, ${BRANCO})`;
+    const fundo = escuro ? SUPERFICIES_ESCURAS.fundoSuperficie : BRANCO;
+    const diluir = (parte: number) => `color-mix(in srgb, ${preenchimento} ${parte}%, ${fundo})`;
+    const declaracoes = [
+      `--cor-destaque: ${preenchimento}`,
+      `--cor-enfase: ${preenchimento}`,
+      `--cor-enfase-hover: color-mix(in srgb, ${preenchimento} 84%, ${PRETO})`,
+      `--cor-enfase-texto: ${escuro ? textoNoEscuro : claro}`,
+      `--cor-enfase-suave: ${diluir(escuro ? 20 : 9)}`,
+      `--cor-enfase-borda: ${diluir(escuro ? 45 : 24)}`,
+      `--cor-enfase-medio: ${diluir(55)}`,
+      `--cor-enfase-forte: color-mix(in srgb, ${preenchimento} 65%, ${PRETO})`,
+      ...(escuro ? [`--primary-texto: ${textoNoEscuro}`] : []),
+    ];
+    return `${SELETOR[modo].replace('"synapse"', '"empresa"')}{${declaracoes.join(";")}}`;
+  }).join("");
+}
+
 /**
  * CSS que o layout do shell põe ao lado do CSS do tema da instância. `--cor-empresa` não é
  * sobrescrita por paleta nenhuma: é a cor da amostra "Padrão da empresa".
  */
 export function cssDeAparencia(tema: Tema): string {
-  return `:root{--cor-empresa: ${tema.corPrimaria}}${CSS_DAS_PALETAS}`;
+  return `:root{--cor-empresa: ${tema.corPrimaria}}${cssDaEmpresa(tema)}${CSS_DAS_PALETAS}`;
 }

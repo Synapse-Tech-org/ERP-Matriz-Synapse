@@ -123,6 +123,19 @@ for (const instancia of ["disbrel", "sem-tema"] as const) {
   }
 }
 
+// O caso que passou: tema vermelho sem corDestaquePadrao. As telas V2 caíam no azul fixo dos CSS modules.
+test("padrão da empresa sem corDestaquePadrao: chaves e item ativo do menu ficam vermelhos", async ({ page }) => {
+  await preparar(page, { tema: { ...temaDisbrel, corDestaquePadrao: undefined } });
+  await abrirAparencia(page);
+  const vermelho = "rgb(142, 0, 0)";
+
+  await expect(page.getByRole("switch", { checked: true }).first()).toHaveCSS("background-color", vermelho);
+  await expect(page.getByRole("navigation", { name: textos.configuracoes.secoes })
+    .getByRole("button", { name: textos.configuracoes.abaInterface })).toHaveCSS("color", vermelho);
+  await page.mouse.move(900, 450);
+  await capturar(page, "disbrel-sem-destaque-padrao-da-empresa-aparencia-claro");
+});
+
 test("Vermelho numa instância sem tema: fundo, sidebar e botões ficam vermelhos", async ({ page }) => {
   await preparar(page, { tema: temaFixture, escolha: "vermelho" });
   await abrirAtendimentos(page);
