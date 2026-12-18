@@ -144,6 +144,22 @@ export type Tema = z.infer<typeof TemaSchema>;
  * adicionados depois da primeira versão precisam de default para tolerar o rollout independente
  * de frontend e backend; a estrutura fundacional continua obrigatória.
  */
+/**
+ * Vídeo de tutorial do atendente (E257): etapa 3 do primeiro acesso e Configurações › Ajuda.
+ * A instância troca o arquivo por `textos.json`; `url` vazia esconde o vídeo nos dois lugares.
+ */
+export const VideoTutorialSchema = z.object({
+  url: z.string().default("/videos/tutorial-geral-atendente.mp4"),
+  capa: z.string().default("/videos/tutorial-geral-atendente-capa.jpg"),
+  titulo: z.string().default("Assista ao tutorial do CRM"),
+  duracao: z.string().default("3 min"),
+  rotulo: z.string().default("Vídeo de tutorial do CRM"),
+  descricao: z.string().default("Tutorial em vídeo: responder, transferir, ficha do cliente, lembretes, agenda e feedbacks"),
+  erro: z.string().default("Não foi possível carregar o vídeo"),
+  cartaoTitulo: z.string().default("Tutorial do CRM"),
+  cartaoAcao: z.string().default("Assistir ao tutorial"),
+});
+
 export const TextosSchema = z.object({
   agendaConsultas: AgendaConsultasTextosSchema,
   darwin: DarwinTextosSchema,
@@ -300,6 +316,7 @@ export const TextosSchema = z.object({
       titulo: z.string(), etapaPerfil: z.string(), etapaOrientacao: z.string(),
       perfil: z.string(), orientacao: z.string(), dicas: z.array(z.string()),
       pular: z.string(), continuar: z.string(), concluir: z.string(),
+      video: VideoTutorialSchema.prefault({}),
     }).optional(),
     campoSenhaAtual: z.string(),
     campoNovaSenha: z.string(),

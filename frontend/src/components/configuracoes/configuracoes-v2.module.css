@@ -321,7 +321,7 @@
 
 .apoio h3 { margin-top: 18px; color: var(--chat-texto-forte); font-size: 15.5px; font-weight: 600; letter-spacing: -0.015em; }
 .apoio p { margin-top: 6px; color: var(--texto-fraco, var(--muted-foreground)); font-size: 13px; line-height: 20px; }
-.apoio a { display: inline-block; margin-top: 12px; color: var(--primary-texto, var(--primary)); font-size: 13.5px; font-weight: 500; }
-.apoio a::after { position: absolute; inset: 0; border-radius: 18px; content: ""; }
-.apoio a:focus-visible { outline: none; }
-.apoio a:focus-visible::after { outline: 2px solid var(--ring); outline-offset: 2px; }
+.apoio a, .apoio > button { display: inline-block; margin-top: 12px; color: var(--primary-texto, var(--primary)); font-size: 13.5px; font-weight: 500; }
+.apoio a::after, .apoio > button::after { position: absolute; inset: 0; border-radius: 18px; content: ""; }
+.apoio a:focus-visible, .apoio > button:focus-visible { outline: none; }
+.apoio a:focus-visible::after, .apoio > button:focus-visible::after { outline: 2px solid var(--ring); outline-offset: 2px; }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { VideoTutorial } from "@/components/tutorial/video-tutorial";
 import { AvatarIniciais } from "@/components/ui/avatar-iniciais";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,9 +20,10 @@ export function PrimeiroAcesso({ onConcluir }: { onConcluir: () => void }) {
   const foto = useAtualizarMinhaFoto();
   const dados = usuario.data;
   if (!textos) return null;
+  const video = textos.video.url ? textos.video : null;
 
   return (
-    <Card className="rounded-3xl shadow-sm sm:p-2">
+    <Card className="rounded-3xl shadow-sm sm:p-2" data-ampliado={orientacao && video ? "" : undefined}>
       <CardHeader>
         <CardDescription>{textos.titulo} · {orientacao ? textos.etapaOrientacao : textos.etapaPerfil}</CardDescription>
         <CardTitle className="text-2xl">{orientacao ? textos.orientacao : textos.perfil}</CardTitle>
@@ -29,6 +31,15 @@ export function PrimeiroAcesso({ onConcluir }: { onConcluir: () => void }) {
       <CardContent>
         {orientacao ? (
           <div className="space-y-5">
+            {video && (
+              <section className="space-y-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <h3 className="font-semibold">{video.titulo}</h3>
+                  <span className="text-xs text-muted-foreground">{video.duracao}</span>
+                </div>
+                <VideoTutorial video={video} />
+              </section>
+            )}
             <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
               {textos.dicas.map((dica) => <li key={dica}>{dica}</li>)}
             </ul>

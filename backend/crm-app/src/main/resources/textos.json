@@ -398,7 +398,18 @@
       ],
       "pular": "Pular",
       "continuar": "Continuar",
-      "concluir": "Começar a usar o CRM"
+      "concluir": "Começar a usar o CRM",
+      "video": {
+        "url": "/videos/tutorial-geral-atendente.mp4",
+        "capa": "/videos/tutorial-geral-atendente-capa.jpg",
+        "titulo": "Assista ao tutorial do CRM",
+        "duracao": "3 min",
+        "rotulo": "Vídeo de tutorial do CRM",
+        "descricao": "Tutorial em vídeo: responder, transferir, ficha do cliente, lembretes, agenda e feedbacks",
+        "erro": "Não foi possível carregar o vídeo",
+        "cartaoTitulo": "Tutorial do CRM",
+        "cartaoAcao": "Assistir ao tutorial"
+      }
     },
     "campoSenhaAtual": "Senha atual",
     "campoNovaSenha": "Nova senha",
