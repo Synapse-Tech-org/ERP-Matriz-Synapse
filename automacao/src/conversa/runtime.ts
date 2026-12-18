@@ -205,7 +205,12 @@ export async function iniciarConversa(env: NodeJS.ProcessEnv, banco: Configuraca
     if (tokenAvaliacao?.trim() && headerAvaliacao && /^[a-z0-9-]+$/.test(headerAvaliacao)) {
       await boss.createQueue(filaAvaliacao, {retryLimit:0,expireInSeconds:180,retentionSeconds:600,deleteAfterSeconds:3600});
       await boss.work<FinalizacaoAvaliavel>(filaAvaliacao,{localConcurrency:1},async jobs => {
-        for (const {id,data} of jobs) await executar(id, registrar => avaliacao.convidar(data,registrar));
+        for (const {id,data} of jobs) await executar(id, async registrar => {
+          // Limpa apenas o ciclo finalizado, independentemente do envio da avaliacao.
+          await buffer?.cancelar(data.atendimentoId,{provedor:canal.tipo,instancia})
+            .catch(()=>registrar("BUFFER_CANCELAMENTO_PENDENTE"));
+          return avaliacao.convidar(data,registrar);
+        });
       });
     }
     limpeza = setInterval(() => {

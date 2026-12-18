@@ -16,6 +16,7 @@ import { criarTurnoWebhook, idEntradaCrm } from "../src/conversa/agente/turno-we
 import { ModeloDeAtendimento } from "../src/conversa/agente/modelo.js";
 import { agruparMensagens } from "../src/conversa/agrupar-mensagens.js";
 import { chavesPrompt } from "../src/conversa/agente/prompts.js";
+import { chaveEscopoMemoria, type EscopoMemoria } from "../src/conversa/agente/configuracao-memoria.js";
 import { FalhaIntegracao, type TransporteJson } from "../src/followup/http.js";
 
 const telefone = "5511999990001";
@@ -40,7 +41,8 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     escolhaSetor?:"valida"|"inventada"; configFora?:string; vinculado?:boolean},
   indicarDigitando?: Parameters<typeof criarTurnoWebhook>[1]["indicarDigitando"],
   vinculo?: {falhas:number; status?:number; aguardar:(ms:number)=>Promise<void>},
-  processarMidia?: Parameters<typeof criarTurnoWebhook>[1]["processarMidia"]) {
+  processarMidia?: Parameters<typeof criarTurnoWebhook>[1]["processarMidia"],
+  escopoMemoria?:EscopoMemoria) {
   const passos: string[] = [];
   const registros: unknown[] = [];
   const digitandoNosEnvios: boolean[] = [];
@@ -68,6 +70,7 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
       if (vinculo && leituras<=vinculo.falhas)
         throw new FalhaIntegracao("HTTP_"+(vinculo.status ?? 404),vinculo.status ?? 404);
       const assumido = (opcao==="assumido" || opcao==="categoria invalida assumido") && leituras>1;
+      if (opcao==="finalizado") return {ativo:false,status:"FINALIZADO",atendimentoId:"at1",leadId:"lead-fixture"};
       return { ativo:true, status:transferido || assumido ? "EM_ATENDIMENTO" : "EM_IA", atendimentoId:"at1", leadId:"lead-fixture" };
     }
     if (url.endsWith("/faq/ativas")) return expediente
@@ -205,12 +208,16 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
     },
       listarDestinosNominais:async()=>[{usuarioId:atendente,nome:"Ana Souza"},
         ...(expediente.nominal==="ambiguo" ? [{usuarioId:setorVendas,nome:"Ana Silva"}] : [])]}} : {}),
-    memoria:{historico:async (lead,limite,atendimento) => {
+    memoria:{historico:async (lead,limite,atendimento,escopo) => {
       assert.deepEqual([lead,limite,atendimento],["lead-fixture",100,"at1"]);
+      assert.equal(escopo,escopoMemoria ?? "LEAD");
       return expediente ? [{type:"human",content:"conversa anterior"}] : [];
-    },registrarTurno:async (lead) => { assert.equal(lead,"lead-fixture"); passos.push("memoria"); },
+    },registrarTurno:async (lead,_pergunta,_resposta,atendimento) => {
+      assert.equal(lead,"lead-fixture"); assert.equal(atendimento,"at1"); passos.push("memoria");
+    },
       resetar:async () => { throw new Error("Nao deve resetar em turnos comuns"); }},
-    agente:{ modelo, prompts:{listarPrompts:async () => Object.values(chavesPrompt).map(chave=>({chave,valor:"prompt fixture"}))},
+    agente:{ modelo, prompts:{listarPrompts:async () => [...Object.values(chavesPrompt).map(chave=>({chave,valor:"prompt fixture"})),
+      ...(escopoMemoria ? [{chave:chaveEscopoMemoria,valor:escopoMemoria}] : [])]},
       canal:{enviar:async (n,_texto,_observar,opcoes) => {
         assert.equal(n, telefone);
         digitandoNosEnvios.push(opcoes?.digitando === true);
@@ -221,6 +228,25 @@ function simular(opcao = "", buffer?:Parameters<typeof criarTurnoWebhook>[1]["bu
   });
   return {passos,processar,listas,registros,digitandoNosEnvios,consultasSetores:()=>consultasSetores};
 }
+
+test("conversa consulta o escopo escolhido e grava a fala com o atendimento do CRM",async()=>{
+  const {processar,passos}=simular("",undefined,undefined,undefined,undefined,undefined,"ATENDIMENTO");
+  const decisoes:string[]=[];
+  assert.equal(await processar("job",mensagem!,d=>decisoes.push(d)),"ENVIADO_E_REGISTRADO");
+  assert.ok(decisoes.includes("MEMORIA_POR_ATENDIMENTO"));
+  assert.equal(passos.at(-1),"memoria");
+});
+
+test("atendimento finalizado cancela seu buffer sem chamar o agente",async()=>{
+  const cancelados:string[]=[];
+  const {processar,passos}=simular("finalizado",{
+    adicionar:async()=>{assert.fail("nao acumular mensagem finalizada");},
+    cancelar:async(at)=>{cancelados.push(at);},
+  });
+  assert.equal(await processar("job",mensagem!),"ATENDIMENTO_FORA_DA_IA");
+  assert.deepEqual(cancelados,["at1"]);
+  assert.deepEqual(passos,[]);
+});
 
 test("duas entradas ficam no buffer; somente o lote gera resposta e registro", async () => {
   const fila:MensagemRecebida[] = [];

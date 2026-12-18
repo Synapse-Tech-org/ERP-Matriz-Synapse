@@ -4,6 +4,7 @@ import { FalhaIntegracao, objeto, textoObrigatorio, type TransporteJson } from "
 import type { CanalTexto } from "../envio-texto.js";
 import type { MensagemRecebida } from "../entrada.js";
 import { LIMITE_LEITURA_MEMORIA, type MemoriaAgente } from "./memoria.js";
+import { lerEscopoMemoria } from "./configuracao-memoria.js";
 import { criarAtendimentoCrm } from "./atendimento-crm.js";
 import type { ConfiguracaoModelo } from "./modelo.js";
 import { TransferenciaCrm } from "../crm/atendimento.js";
@@ -110,6 +111,10 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       }
     }
     const statusInicial = vinculo.status;
+    const cancelarBufferFinalizado = async (v:Record<string,unknown>) => {
+      if (v.ativo===false && v.status==="FINALIZADO" && typeof v.atendimentoId==="string")
+        await recursos.buffer?.cancelar(v.atendimentoId,m).catch(()=>registrar?.("BUFFER_CANCELAMENTO_PENDENTE"));
+    };
     if (entrada.tipo === "clique" && entrada.origem === "botao" && !entrada.opcaoId.startsWith(prefixoOpcaoSetor) &&
         !entrada.opcaoId.startsWith(prefixoOpcaoAjuda) &&
         !ehBotaoIndisponivel(entrada.opcaoId)) {
@@ -133,8 +138,10 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       entrada = { tipo:"texto", texto:entrada.rotulo };
       registrar?.("FOLLOWUP_CICLO_RETOMADO");
     }
-    if (vinculo.ativo !== true || (statusInicial !== "EM_IA" && !(sair && statusInicial === "EM_ATENDIMENTO")))
+    if (vinculo.ativo !== true || (statusInicial !== "EM_IA" && !(sair && statusInicial === "EM_ATENDIMENTO"))) {
+      await cancelarBufferFinalizado(vinculo);
       return "ATENDIMENTO_FORA_DA_IA";
+    }
     const atendimento = textoObrigatorio(vinculo.atendimentoId);
     if (!lote && mensagemComum && recursos.buffer && m.conteudo.tipo!=="clique") {
       const {buffer,processarMidia} = recursos;
@@ -183,8 +190,10 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       // A equipe pode assumir a conversa enquanto o modelo responde.
       const atual = await resolver();
       if (atual.atendimentoId !== atendimento ||
-          atual.status !== (transferidoPara ? "EM_ATENDIMENTO" : statusInicial) || atual.ativo !== true)
+          atual.status !== (transferidoPara ? "EM_ATENDIMENTO" : statusInicial) || atual.ativo !== true) {
+        await cancelarBufferFinalizado(atual);
         throw new Error("ATENDIMENTO_MUDOU");
+      }
       const reserva = objeto(await diagnosticarHttp("CRM_RESERVA_ENVIO",
         ()=>http.chamar(prefixo + "/envios-automacao/reservas", headers, { chave:chaveEnvio })));
       if (reserva.novaReserva !== true || reserva.atendimentoId !== atendimento || reserva.chave !== chaveEnvio)
@@ -634,7 +643,9 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       await transferir(destino,equipe,true,"clique");
       return finalizarTransferencia();
     }
-    historico = await memoria.historico(leadDaMemoria(), LIMITE_LEITURA_MEMORIA, atendimento).catch(relatarFalha);
+    const escopoMemoria = lerEscopoMemoria(await listarPrompts().catch(relatarFalha));
+    if (escopoMemoria==="ATENDIMENTO") registrar?.("MEMORIA_POR_ATENDIMENTO");
+    historico = await memoria.historico(leadDaMemoria(), LIMITE_LEITURA_MEMORIA, atendimento, escopoMemoria).catch(relatarFalha);
     diagnostico?.registrar("MEMORIA_LIDA", { mensagens:historico.length });
     if (distribuirPorSetor)
       perguntarSetor = (await listarPrompts().catch(relatarFalha)).some(p => p.chave === chaveMenuSetores && p.valor === "true");
@@ -679,7 +690,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       },
     }, parametros).catch(relatarFalha);
     const memorizar = async (respostaAoLead?: string) => {
-      try { await memoria.registrarTurno(leadDaMemoria(), entrada.texto, respostaAoLead); }
+      try { await memoria.registrarTurno(leadDaMemoria(), entrada.texto, respostaAoLead, atendimento); }
       catch { throw new Error("CONVERSA_MEMORIA_PENDENTE"); }
       diagnostico?.registrar("MEMORIA_GRAVADA", { mensagens:respostaAoLead ? 2 : 1 });
     };

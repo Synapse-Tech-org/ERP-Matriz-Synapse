@@ -43,6 +43,31 @@ Então o print está certo: **havia várias mensagens desde o reset**. O que eu 
 - Depois de uma resposta de texto enviada e registrada no CRM, `registrarTurno` escreve o par `human` / `ai` em um único `INSERT`. Quando a ferramenta termina em menu, aviso ou transferência, o turno também é gravado. Se não houve resposta registrada, entra só a fala do cliente. Mensagens humanas do CRM, cliques e respostas sistemáticas não são importados para essa memória.
 - `#reset` invalida o lote atual e apaga a memória do lead e a sessão legada do atendimento atual, sem editar o CRM. `#sair` também preserva a limpeza explícita da memória. Nas primeiras leituras, a Automação reaproveita a memória legada do **atendimento que o CRM vinculou ao lead**. Sessões de atendimentos já fechados não são importadas automaticamente.
 
+### Configuracao por instancia
+
+Em **Prompts da IA > Memoria da IA**, o administrador escolhe uma das duas
+opcoes e salva. O valor e persistido em automacao_infra.prompt_conversa
+(conversa.memoria.escopo); nao exige variavel de ambiente nem deploy para
+trocar a opcao depois de instalada a versao.
+
+- LEAD (padrao): preserva o contexto entre atendimentos.
+- ATENDIMENTO: o agente so le falas associadas ao atendimento atual.
+  Ao iniciar outro atendimento, comeca com contexto vazio. Os turnos
+  anteriores permanecem no PostgreSQL para o resumo.
+
+Cada nova fala persistida na sessao do lead inclui o atendimentoId confirmado
+pelo CRM no JSON da mensagem. O EV-05 mantem a leitura por lead. Mensagens
+antigas da sessao do lead sem ID de atendimento continuam no historico,
+mas nao sao atribuidas ao atendimento atual por suposicao: podem ficar de
+fora da conversa na primeira mudanca de modo. A limpeza explicita por comando
+permanece como antes. Nao e criada outra copia da memoria no Redis.
+
+O buffer e independente da escolha. Quando chega o evento de finalizacao,
+o executor cancela as chaves daquele atendimento; caso o CRM nao envie esse
+evento (por exemplo, no encerramento automatico), a retirada do lote e a
+verificacao de atendimento ativo descartam o buffer. A expiracao das chaves
+tambem continua protegendo contra residuos caso o executor fique indisponivel.
+
 ### Recorte do EV-05
 
 O EV-05 chama `GET /internal/v1/ev05/atendimentos/{id}/contexto` só para validar o vínculo e o corte de gravação (`contextoAte`). O CRM ainda exige `EM_ATENDIMENTO`. As falas enviadas ao modelo de resumo vêm de `n8n_chat_histories`, na mesma sessão do agente, com até 100 entradas. Se não há fala do cliente, o painel registra `MEMORIA_LEAD_VAZIA` e não consome cota. Não há leitura do Redis nem mistura com as mensagens do atendimento atual.

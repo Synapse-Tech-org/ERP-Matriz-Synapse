@@ -5,6 +5,7 @@ import { chaveResumoTransferencia } from "../../src/conversa/agente/configuracao
 import { chaveLimpezaFollowup } from "../../src/followup/configuracao-limpeza";
 import { chaveAlertasDiscord } from "../../src/operacao/configuracao-alertas";
 import { chaveMenuSetores } from "../../src/conversa/agente/configuracao-menu-setores";
+import { chaveEscopoMemoria, escoposMemoria, escopoMemoriaValido } from "../../src/conversa/agente/configuracao-memoria";
 import { limiteRegraPrompt } from "../../src/conversa/agente/regras-prompt";
 import { api } from "./api";
 import { aoCarregar, comando, elemento, falhaDeGravacao, mensagem, rotular } from "./controles";
@@ -51,6 +52,54 @@ function toggleConfiguracao(chave: string, titulo: string, valor: string, podeEd
   return ajuste;
 }
 
+function editorMemoria(valor:string, podeEditar:boolean) {
+  const form = elemento("form","prompt-memory-form");
+  const grupo = elemento("fieldset","prompt-memory-options");
+  grupo.append(elemento("legend","",t.prompts.memoria));
+  const campos = escoposMemoria.map(escopo=>{
+    const radio = elemento("input");
+    radio.type = "radio";
+    radio.name = chaveEscopoMemoria;
+    radio.value = escopo;
+    radio.checked = escopo===valor;
+    const label = elemento("label","prompt-memory-option");
+    label.append(radio,elemento("span","",escopo==="LEAD" ? t.prompts.memoriaLead : t.prompts.memoriaAtendimento));
+    grupo.append(label);
+    return radio;
+  });
+  const gravar = comando(t.configuracao.salvar,Save,"config-button primary");
+  gravar.type = "submit";
+  const aviso = elemento("p","prompt-setting-status muted");
+  aviso.setAttribute("role","status");
+  let salvo = valor, ocupada = false;
+  const escolhido = () => campos.find(c=>c.checked)?.value;
+  function atualizar() {
+    grupo.disabled = !podeEditar || ocupada;
+    gravar.disabled = !podeEditar || ocupada || escolhido()===salvo || !escopoMemoriaValido(escolhido());
+  }
+  form.onchange = () => { atualizar(); mensagem(aviso,escolhido()===salvo ? "" : t.prompts.naoSalvo); };
+  form.onsubmit = async evento => {
+    evento.preventDefault();
+    const nova = escolhido();
+    if (gravar.disabled || !escopoMemoriaValido(nova)) return;
+    ocupada = true;
+    atualizar();
+    mensagem(aviso,t.configuracao.salvando);
+    try {
+      await api.salvarPrompt(chaveEscopoMemoria,nova);
+      salvo = nova;
+      mensagem(aviso,t.prompts.salvo);
+    } catch (erro) { mensagem(aviso,falhaDeGravacao(erro),true); }
+    finally { ocupada = false; atualizar(); }
+  };
+  atualizar();
+  form.append(grupo);
+  if (podeEditar) form.append(gravar);
+  else mensagem(aviso,t.configuracao.somenteLeitura);
+  form.append(aviso);
+  return form;
+}
+
 export function editorPrompts(podeEditar: boolean, modo: "prompts" | "regras" = "prompts"): HTMLElement {
   const regras = modo === "regras";
   const gruposEditor = regras ? gruposRegras : grupos;
@@ -76,6 +125,8 @@ export function editorPrompts(podeEditar: boolean, modo: "prompts" | "regras" = 
         if (valor !== undefined) toggles.append(toggleConfiguracao(chave,rotulo,valor,podeEditar));
       }
       if (toggles.childElementCount) cabecalho.append(toggles);
+      const escopo = salvos.get(chaveEscopoMemoria);
+      if (escopo !== undefined) cabecalho.append(editorMemoria(escopo,podeEditar));
     }
     const rascunhos = new Map<string, string>();
     const workspace = elemento("div", "prompt-layout");

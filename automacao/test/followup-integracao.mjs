@@ -396,6 +396,21 @@ try {
     await memoriaAgente.registrarTurno(leadReset,"Pedido antigo","Solicitação entendida");
     assert.equal((await memoriaAgente.historico(leadReset,100,randomUUID())).length,2);
     assert.deepEqual(await memoriaAgente.historico(randomUUID(),100),[]);
+    const leadEscopo=randomUUID(), atendimentoA=randomUUID(), atendimentoB=randomUUID();
+    await memoriaAgente.registrarTurno(leadEscopo,"Primeiro ciclo","Primeira resposta",atendimentoA);
+    assert.deepEqual(await memoriaAgente.historico(leadEscopo,100,atendimentoB,"ATENDIMENTO"),[]);
+    await memoriaAgente.registrarTurno(leadEscopo,"Segundo ciclo","Segunda resposta",atendimentoB);
+    assert.deepEqual((await memoriaAgente.historico(leadEscopo,100,atendimentoB,"ATENDIMENTO")).map(m=>m.content),
+        ["Segundo ciclo","Segunda resposta"]);
+    assert.deepEqual((await memoriaAgente.historico(leadEscopo,100,atendimentoA,"ATENDIMENTO")).map(m=>m.content),
+        ["Primeiro ciclo","Primeira resposta"]);
+    assert.equal((await memoriaAgente.historico(leadEscopo,100,atendimentoB)).length,4);
+    const legadoEscopo=randomUUID();
+    await pool.query("INSERT INTO public.n8n_chat_histories(session_id,message) VALUES ($1,$2::jsonb)",
+        [legadoEscopo,JSON.stringify({type:"human",content:"Mensagem legada"})]);
+    assert.deepEqual((await memoriaAgente.historico(leadEscopo,100,legadoEscopo,"ATENDIMENTO")).map(m=>m.content),
+        ["Mensagem legada"]);
+    assert.equal((await memoriaAgente.historico(leadEscopo,100,atendimentoB)).length,5);
     await pool.query("INSERT INTO public.n8n_chat_histories(session_id,message) VALUES ($1,'{}'),($2,'{}')",
         [sessaoReset,outraSessao]);
     const entrada = {provedor:"evolution",instancia:"hml",mensagemId:"reset-fixture",telefone:telefoneTeste,

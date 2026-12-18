@@ -6,6 +6,7 @@ import { chaveResumoTransferencia, resumoTransferenciaHabilitado } from "../conv
 import { chaveLimpezaFollowup } from "../followup/configuracao-limpeza.js";
 import { chaveAlertasDiscord } from "./configuracao-alertas.js";
 import { chaveMenuSetores } from "../conversa/agente/configuracao-menu-setores.js";
+import { chaveEscopoMemoria, escopoMemoriaValido, lerEscopoMemoria } from "../conversa/agente/configuracao-memoria.js";
 import rateLimit from "@fastify/rate-limit";
 import arquivos from "@fastify/static";
 import type { FastifyInstance } from "fastify";
@@ -169,6 +170,7 @@ export function registrarPainel(
         const campos = Array.from(permitidas,chave=>({chave,valor:salvos.get(chave)??""}));
         for (const chave of [chaveLimpezaFollowup, chaveAlertasDiscord, chaveMenuSetores])
           campos.push({chave,valor:String(salvos.get(chave)==="true")});
+        campos.push({chave:chaveEscopoMemoria,valor:lerEscopoMemoria(parametros)});
         if (admiteResumoTransferencia) campos.push({
           chave:chaveResumoTransferencia,valor:String(resumoTransferenciaHabilitado(parametros)),
         });
@@ -180,7 +182,9 @@ export function registrarPainel(
       }, async (req, reply) => {
         const {chave} = req.params;
         const {valor} = req.body;
-        if ([chaveResumoTransferencia, chaveLimpezaFollowup, chaveAlertasDiscord, chaveMenuSetores].includes(chave)) {
+        if (chave===chaveEscopoMemoria) {
+          if (!escopoMemoriaValido(valor)) return reply.code(400).send();
+        } else if ([chaveResumoTransferencia, chaveLimpezaFollowup, chaveAlertasDiscord, chaveMenuSetores].includes(chave)) {
           if (chave === chaveResumoTransferencia && !admiteResumoTransferencia) return reply.code(404).send();
           if (valor !== "true" && valor !== "false") return reply.code(400).send();
         } else {

@@ -20,6 +20,7 @@ import { chaveLimpezaFollowup } from "../src/followup/configuracao-limpeza.js";
 import { chaveAlertasDiscord } from "../src/operacao/configuracao-alertas.js";
 import { chavesRegrasPrompt } from "../src/conversa/agente/regras-prompt.js";
 import { chavesPrompt } from "../src/conversa/agente/prompts.js";
+import { chaveEscopoMemoria } from "../src/conversa/agente/configuracao-memoria.js";
 
 const usuario = { id: "gestor-teste", nome: "Gestor", papel: "GESTOR" };
 const permissoes = () => ({
@@ -99,6 +100,16 @@ test("resumo na transferencia nasce desligado, apenas admin muda e a preferencia
     assert.equal((await escreverRegra(chaveAlertasDiscord,"true",gestor)).statusCode,403);
     assert.equal((await escreverRegra(chaveAlertasDiscord,"true",admin)).statusCode,204);
     assert.equal(opcoes.get(chaveAlertasDiscord),"true");
+    opcoes.clear();
+    const lerMemoria = async () => (await a.inject({url,headers:admin})).json()
+      .find((p:{chave:string})=>p.chave===chaveEscopoMemoria)?.valor;
+    assert.equal(await lerMemoria(),"LEAD");
+    assert.equal((await escreverRegra(chaveEscopoMemoria,"ATENDIMENTO",gestor)).statusCode,403);
+    assert.equal((await escreverRegra(chaveEscopoMemoria,"true",admin)).statusCode,400);
+    assert.equal((await escreverRegra(chaveEscopoMemoria,"ATENDIMENTO",admin)).statusCode,204);
+    assert.equal(await lerMemoria(),"ATENDIMENTO");
+    assert.equal((await escreverRegra(chaveEscopoMemoria,"LEAD",admin)).statusCode,204);
+    assert.equal(await lerMemoria(),"LEAD");
     opcoes.clear();
     if (tenant !== "disbrel") {
       assert.equal(await ler(),undefined);

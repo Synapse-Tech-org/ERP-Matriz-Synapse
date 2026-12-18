@@ -71,7 +71,7 @@ export async function conectarBuffer(url:string, tenant:string, janela:number,on
   cliente.on("error",onErro);
   const prefixo = chaveBuffer("tenant",tenant);
   const indice = prefixo + ":prontos";
-  const escopo = (at:string,m:MensagemRecebida) => prefixo+":"+hash(JSON.stringify([m.provedor,m.instancia,at]));
+  const escopo = (at:string,m:Pick<MensagemRecebida,"provedor"|"instancia">) => prefixo+":"+hash(JSON.stringify([m.provedor,m.instancia,at]));
   const evalSeguro = async (script:string,keys:string[],args:string[]) => {
     try { return await cliente.eval(script,{keys,arguments:args}); }
     catch { throw new Error("BUFFER_REDIS_INDISPONIVEL"); }
@@ -130,7 +130,7 @@ export async function conectarBuffer(url:string, tenant:string, janela:number,on
       await evalSeguro(liberarReserva,
         [lote.escopo+":lote"],[lote.id]);
     },
-    async cancelar(atendimento:string,m:MensagemRecebida) {
+    async cancelar(atendimento:string,m:Pick<MensagemRecebida,"provedor"|"instancia">) {
       await evalSeguro(`redis.call('ZREM',KEYS[1],KEYS[2])
         redis.call('DEL',KEYS[2]..':fila',KEYS[2]..':inicio',KEYS[2]..':lote',KEYS[2]..':preparo',KEYS[2]..':midias')`,[indice,escopo(atendimento,m)],[]);
     },

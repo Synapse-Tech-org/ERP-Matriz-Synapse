@@ -680,6 +680,40 @@ tbody tr:hover {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.prompt-memory-form {
+  flex: 1 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 16px;
+}
+.prompt-memory-options {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.prompt-memory-options legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.prompt-memory-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.prompt-memory-option input {
+  flex-shrink: 0;
+  accent-color: var(--brand);
+}
+.prompt-memory-form .prompt-setting-status {
+  flex-basis: 100%;
+}
 .prompt-switch {
   appearance: none;
   position: relative;
