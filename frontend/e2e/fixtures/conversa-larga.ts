@@ -42,7 +42,8 @@ function paginaRecente(): MensagemResposta[] {
   const enchimento = Array.from({ length: 40 }, (_, i) => mensagem({
     id: `historico-${i}`,
     remetenteTipo: i % 2 ? enviada : "LEAD",
-    conteudo: `Histórico ${i + 1}. ${FRASE.repeat(1 + (i % 3))}`,
+    // A 21ª é alta o bastante para ficar cortada pelo topo da área.
+    conteudo: `Histórico ${i + 1}. ${FRASE.repeat(i === 20 ? 14 : 1 + (i % 3))}`,
     ...(i < 6 ? { atendimentoId: atendimentoAnterior } : {}),
   }, 3000 - i));
 

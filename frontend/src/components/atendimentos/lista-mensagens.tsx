@@ -230,7 +230,7 @@ export function ListaMensagens({
     scrollPaddingEnd: ESPACAMENTO_DE_SEGURANCA_DO_HISTORICO,
   });
 
-  usePosicaoAoRedimensionar(containerRef, chaveDaConversa);
+  usePosicaoAoRedimensionar(containerRef, chaveDaConversa, virtualizador);
 
   const temLinhas = linhas.length > 0;
   useEffect(() => {

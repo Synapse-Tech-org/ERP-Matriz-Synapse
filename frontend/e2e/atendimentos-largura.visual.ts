@@ -5,22 +5,30 @@ import { abrirConversa, prepararConversaLarga, type OpcoesDaConversaLarga } from
 /** E256: a conversa ocupa a largura da coluna; cada bolha continua do tamanho do conteúdo, com teto. */
 const TETO = 0.75;
 const TETO_DA_MIDIA_PX = 532;
+/** Folga da posição de leitura: arredondamento e quebra de linha. */
+const TOLERANCIA_PX = 8;
 
 const historico = (page: Page) => page.locator('[data-slot="historico-mensagens"]');
 
 async function alternarSidebar(page: Page, fixada: boolean) {
   const slot = page.locator('[data-slot="sidebar-slot"]');
-  if ((await slot.getAttribute("data-fixada")) !== String(fixada)) {
-    // Recolhida, o botão não recebe clique: o ponteiro precisa expandir a barra antes.
-    const barra = page.locator('[data-slot="sidebar"]');
-    await barra.hover({ position: { x: 30, y: 300 } });
-    await expect(barra).toHaveAttribute("data-state", "expanded");
-    await page.locator('[data-slot="sidebar-fixar"]').click();
-  }
-  await page.mouse.move(700, 300);
-  await page.locator('[data-slot="sidebar-fixar"]').blur();
-  await expect(slot).toHaveAttribute("data-fixada", String(fixada));
-  await expect(slot).toHaveAttribute("data-expandida", String(fixada));
+  const barra = page.locator('[data-slot="sidebar"]');
+  const fixar = page.locator('[data-slot="sidebar-fixar"]');
+  const prazo = { timeout: 2_000 };
+  // O hover pode se perder no meio da animação da barra: a sequência inteira é repetida.
+  await expect(async () => {
+    await page.mouse.move(700, 300);
+    if ((await slot.getAttribute("data-fixada")) !== String(fixada)) {
+      // Recolhida, o botão não recebe clique: o ponteiro precisa expandir a barra antes.
+      await barra.hover({ position: { x: 30, y: 300 }, ...prazo });
+      await expect(barra).toHaveAttribute("data-state", "expanded", prazo);
+      await fixar.click(prazo);
+      await page.mouse.move(700, 300);
+    }
+    await fixar.blur(prazo);
+    await expect(slot).toHaveAttribute("data-fixada", String(fixada), prazo);
+    await expect(slot).toHaveAttribute("data-expandida", String(fixada), prazo);
+  }).toPass({ timeout: 30_000 });
 }
 
 async function alternarPainel(page: Page, aberto: boolean) {
@@ -234,21 +242,64 @@ async function esperarFimVisivel(page: Page) {
   expect(medida.sobra).toBeLessThanOrEqual(4);
 }
 
-/** Primeira linha que começa dentro da área visível, com a distância até o topo dela. */
+/** A linha que está sendo lida: a primeira cujo fundo passa do topo da área, mesmo cortada por ele. */
 async function ancora(page: Page) {
   return historico(page).evaluate((el) => {
     const topo = el.getBoundingClientRect().top;
-    const linha = [...el.querySelectorAll<HTMLElement>("[data-mensagem-id]")]
-      .map((item) => ({ id: item.dataset.mensagemId!, distancia: item.getBoundingClientRect().top - topo }))
-      .filter((item) => item.distancia >= 0)
-      .sort((a, b) => a.distancia - b.distancia)[0];
-    return linha;
+    const item = [...el.querySelectorAll<HTMLElement>("[data-mensagem-id]")]
+      .find((linha) => linha.getBoundingClientRect().bottom > topo)!;
+    const caixa = item.getBoundingClientRect();
+    return { id: item.dataset.mensagemId!, distancia: caixa.top - topo, altura: caixa.height };
   });
 }
 
-async function distanciaAoTopo(page: Page, id: string) {
-  return page.locator(`[data-mensagem-id="${id}"]`).evaluate((item) =>
-    item.getBoundingClientRect().top - item.closest('[data-slot="historico-mensagens"]')!.getBoundingClientRect().top);
+type Ancora = Awaited<ReturnType<typeof ancora>>;
+
+/** Quanto a linha saiu de onde deveria: cortada pelo topo, vale a fração que já tinha passado. */
+async function deslocamento(page: Page, antes: Ancora) {
+  const depois = await page.locator(`[data-mensagem-id="${antes.id}"]`).evaluate((item) => {
+    const caixa = item.getBoundingClientRect();
+    const area = item.closest('[data-slot="historico-mensagens"]')!.getBoundingClientRect();
+    return { distancia: caixa.top - area.top, altura: caixa.height };
+  });
+  const esperada = antes.distancia < 0 ? (antes.distancia * depois.altura) / antes.altura : antes.distancia;
+  return depois.distancia - esperada;
+}
+
+/** Posição da linha em cada quadro pintado enquanto a mudança acontece. */
+async function quadrosPintados(page: Page, id: string, mudar: () => Promise<unknown>) {
+  await page.locator(`[data-mensagem-id="${id}"]`).evaluate((item) => {
+    const area = item.closest('[data-slot="historico-mensagens"]')!;
+    const janela = window as unknown as { quadros: number[]; parar: boolean };
+    janela.quadros = [];
+    janela.parar = false;
+    const canal = new MessageChannel();
+    // A mensagem postada no rAF é atendida logo depois da pintura daquele quadro.
+    canal.port1.onmessage = () => {
+      janela.quadros.push(item.getBoundingClientRect().top - area.getBoundingClientRect().top);
+      if (!janela.parar) requestAnimationFrame(() => canal.port2.postMessage(0));
+    };
+    requestAnimationFrame(() => canal.port2.postMessage(0));
+  });
+  await mudar();
+  await assentar(page);
+  return page.evaluate(() => {
+    const janela = window as unknown as { quadros: number[]; parar: boolean };
+    janela.parar = true;
+    return janela.quadros;
+  });
+}
+
+/** Põe o topo da linha `acima` pixels acima do topo da área. */
+async function posicionar(page: Page, id: string, acima: number) {
+  const linha = await mostrar(page, id);
+  for (let passo = 0; passo < 3; passo += 1) {
+    await linha.evaluate((item, px) => {
+      const area = item.closest('[data-slot="historico-mensagens"]')!;
+      area.scrollTop += item.getBoundingClientRect().top - area.getBoundingClientRect().top + px;
+    }, acima);
+    await assentar(page);
+  }
 }
 
 const mudancas: Array<[string, (page: Page) => Promise<void>]> = [
@@ -289,10 +340,10 @@ for (const v2 of [true, false]) {
         const antes = await ancora(page);
         await mudar(page);
         await assentar(page);
-        const depois = await distanciaAoTopo(page, antes.id);
-        info.annotations.push({ type: "deslocamento", description: `${nome}: ${Math.round(depois - antes.distancia)}px` });
-        console.log(`[${v2 ? "v2" : "legado"}] ${nome}: âncora ${antes.id} deslocou ${Math.round(depois - antes.distancia)}px`);
-        expect.soft(Math.abs(depois - antes.distancia)).toBeLessThanOrEqual(80);
+        const desvio = Math.round(await deslocamento(page, antes));
+        info.annotations.push({ type: "deslocamento", description: `${nome}: ${desvio}px` });
+        console.log(`[${v2 ? "v2" : "legado"}] ${nome}: âncora ${antes.id} deslocou ${desvio}px`);
+        expect.soft(Math.abs(desvio)).toBeLessThanOrEqual(TOLERANCIA_PX);
       });
     }
   });
@@ -312,9 +363,61 @@ for (const v2 of [true, false]) {
     fixture.liberarAntigas();
     await expect.poll(() => historico(page).evaluate((el) => el.scrollHeight)).toBeGreaterThan(alturaAntes + 200);
     await assentar(page);
-    const depois = await distanciaAoTopo(page, antes.id);
-    console.log(`[${v2 ? "v2" : "legado"}] carregar anteriores: âncora ${antes.id} deslocou ${Math.round(depois - antes.distancia)}px`);
-    expect(Math.abs(depois - antes.distancia)).toBeLessThanOrEqual(80);
+    const desvio = Math.round(await deslocamento(page, antes));
+    console.log(`[${v2 ? "v2" : "legado"}] carregar anteriores: âncora ${antes.id} deslocou ${desvio}px`);
+    expect(Math.abs(desvio)).toBeLessThanOrEqual(TOLERANCIA_PX);
+  });
+
+  test(`rolagem ${v2 ? "v2" : "legado"}: mensagem longa cortada pelo topo não salta, nem por um quadro`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await preparar(page, 1440, 700, { v2 });
+    await alternarPainel(page, false);
+    await posicionar(page, "historico-20", 24);
+    const trocas: Array<[string, () => Promise<unknown>]> = [
+      ["abrir o painel", () => alternarPainel(page, true)],
+      ["fechar o painel", () => alternarPainel(page, false)],
+      ["alargar a janela", () => page.setViewportSize({ width: 1920, height: 700 })],
+      ["estreitar a janela", () => page.setViewportSize({ width: 1180, height: 700 })],
+    ];
+    for (const [nome, mudar] of trocas) {
+      await test.step(nome, async () => {
+        const antes = await ancora(page);
+        expect(antes.id).toBe("historico-20");
+        expect(antes.distancia).toBeLessThan(0);
+        const quadros = await quadrosPintados(page, antes.id, mudar);
+        const desvio = await deslocamento(page, antes);
+        const fim = quadros.at(-1)!;
+        const depoisDaTroca = quadros.slice(quadros.findIndex((quadro) => quadro !== quadros[0]));
+        const salto = Math.max(...depoisDaTroca.map((quadro) => Math.abs(quadro - fim)));
+        console.log(`[${v2 ? "v2" : "legado"}] ${nome}: longa cortada desviou ${Math.round(desvio)}px, salto pintado ${Math.round(salto)}px`);
+        expect.soft(Math.abs(desvio)).toBeLessThanOrEqual(TOLERANCIA_PX);
+        expect.soft(salto).toBeLessThanOrEqual(TOLERANCIA_PX);
+      });
+    }
+  });
+
+  test(`rolagem ${v2 ? "v2" : "legado"}: PageUp logo depois de redimensionar não é desfeito`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await preparar(page, 1440, 900, { v2 });
+    /** Vai ao fim, estreita a janela e aperta PageUp depois de `esperaMs`; devolve quanto subiu. */
+    const estreitarESubir = async (esperaMs: number) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await assentar(page);
+      await irAoFim(page);
+      // O clique no respiro lateral faz o teclado rolar a conversa, como para quem estava lendo.
+      await historico(page).click({ position: { x: 4, y: 200 } });
+      await page.setViewportSize({ width: 1180, height: 900 });
+      await page.waitForTimeout(esperaMs);
+      await page.keyboard.press("PageUp");
+      await page.waitForTimeout(600);
+      await assentar(page);
+      return historico(page).evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+    };
+    // Referência: a mesma sequência com a tecla apertada depois de a área já ter assentado.
+    const depoisDeAssentar = await estreitarESubir(900);
+    const durante = await estreitarESubir(40);
+    console.log(`[${v2 ? "v2" : "legado"}] PageUp depois de assentar=${Math.round(depoisDeAssentar)} durante=${Math.round(durante)}`);
+    expect(durante).toBeGreaterThanOrEqual(depoisDeAssentar - 40);
   });
 }
 
