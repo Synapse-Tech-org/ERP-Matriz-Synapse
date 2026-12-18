@@ -8,7 +8,7 @@ import type { ConviteRecebido } from "@/lib/atendimento/use-convite-recebido";
 export function BloqueioConvite({ convite }: { convite: ConviteRecebido }) {
   const textos = useTextos().atendimentos.cabecalho;
   return <div className="min-h-0 overflow-y-auto bg-background px-4 pb-4 pt-3" data-slot="convite-pendente">
-    <div className="mx-auto max-w-[780px] rounded-xl border border-border bg-card p-4 shadow-md">
+    <div className="rounded-xl border border-border bg-card p-4 shadow-md">
       <div className="flex items-start gap-3">
         <UserPlus className="mt-0.5 size-(--tamanho-icone-interface) shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 flex-1 space-y-1">

@@ -282,11 +282,6 @@
   background: color-mix(in srgb, var(--card) 40%, var(--background));
 }
 
-.pagina :global([data-slot="mensagens-virtualizadas"]) {
-  max-width: 760px;
-  margin-inline: auto;
-}
-
 .pagina :global([data-slot="bolha-mensagem"]) {
   padding: 10px 14px;
   border-radius: 18px 18px 18px 6px;
@@ -303,11 +298,6 @@
 .pagina :global([data-slot="composer"]) {
   padding-inline: 20px;
   padding-bottom: max(18px, env(safe-area-inset-bottom));
-}
-
-.pagina :global([data-slot="composer"]) > div {
-  max-width: 800px;
-  margin-inline: auto;
 }
 
 .pagina :global([data-slot="composer"]) > div > div {

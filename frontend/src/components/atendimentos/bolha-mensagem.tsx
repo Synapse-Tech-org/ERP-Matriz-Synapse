@@ -67,6 +67,13 @@ function opcoesInterativas(json: string | null): OpcaoInterativa[] {
   }
 }
 
+// E256: a conversa ocupa a coluna inteira, então o limite passa a ser de cada bolha.
+const TETO_DA_BOLHA = "sm:max-w-[75%]";
+/** Imagem e vídeo param no tamanho que tinham na antiga coluna de 760px (70% dela), sem esticar e cortar. */
+const TETO_DA_MIDIA = "sm:max-w-[min(75%,532px)]";
+/** Texto que já é cortado com reticências não deve alargar a bolha para caber mais. */
+const TETO_DO_TEXTO_TRUNCADO = "max-w-[26rem]";
+
 type Props = {
   mensagem: MensagemResposta;
   leadId?: string;
@@ -196,6 +203,7 @@ export function BolhaMensagem({
       onBaixar={podeBaixar ? () => void baixarMidia() : undefined}
       rotuloBaixar={baixando ? textos.visualizador.carregando : textos.baixar}
       baixando={baixando}
+      classeDaBolha={mensagem.tipo === "IMAGEM" || mensagem.tipo === "VIDEO" ? TETO_DA_MIDIA : TETO_DA_BOLHA}
     >
       <div
         data-slot="bolha-mensagem"
@@ -220,6 +228,7 @@ export function BolhaMensagem({
             origem={origemDaCitacao}
             carregandoOrigem={carregandoOrigemDaCitacao}
             onNavegar={onNavegarParaCitacao}
+            classeDaPrevia={TETO_DO_TEXTO_TRUNCADO}
           />
         )}
         {!mensagem.citacao && ["z-api", "evolution"].includes(metadados.referenciaExterna?.provedor ?? "") &&
@@ -311,13 +320,13 @@ export function BolhaMensagem({
             onClick={() => podeAbrir && setVisualizadorAberto(true)}
             title={preencher(textos.visualizador.abrirMidia, { nome: metadados.nome ?? textos.documento })}
             aria-label={preencher(textos.visualizador.abrirMidia, { nome: metadados.nome ?? textos.documento })}
-            className="flex min-w-64 items-center gap-3 rounded-lg bg-background/10 p-2.5 text-left"
+            className="flex min-w-64 max-w-full items-center gap-3 rounded-lg bg-background/10 p-2.5 text-left"
           >
             <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-background/15">
               <FileText className="size-5" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold">
+              <span className={cn("block truncate font-semibold", TETO_DO_TEXTO_TRUNCADO)}>
                 {metadados.nome ?? textos.documento}
               </span>
               {metadados.tamanho !== undefined && (

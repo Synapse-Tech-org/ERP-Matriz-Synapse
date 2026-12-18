@@ -43,7 +43,7 @@ export const cartoesFixture = Array.from({ length: 15 }, (_, indice) => ({
 export async function prepararFrontendV2(page: Page, opcoes: OpcoesFrontendV2 = {}) {
   const { features = [], quantidade = 15, tema: temaDaFixture = temaFixture, dashboard, painelOperacional, contatosChat, acessaEquipe = false, acessaClientes = true, telefoneDoLead, iniciaConversa = false, acessaGestao = acessaEquipe, capacidadesExtras = [] } = opcoes;
   const cartoes = cartoesFixture;
-  await page.request.post("http://127.0.0.1:38981/__fixture/tema", { data: temaDaFixture });
+  await page.request.post(`http://127.0.0.1:${process.env.FIXTURE_CONFIG_PORT ?? 38981}/__fixture/tema`, { data: temaDaFixture });
   const chamadas: string[] = [];
   const requisicoes: string[] = [];
   const desconhecidas: string[] = [];

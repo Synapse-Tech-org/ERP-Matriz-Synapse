@@ -1425,7 +1425,7 @@ export function PaginaAtendimentosCliente({
               />}
               {atendimentoAtivo && !convite.pendente && capacidades.estado === "pronto" && !podeResponder ? (
                 <div className="shrink-0 bg-background px-4 pb-4 pt-3">
-                  <div className="mx-auto max-w-[780px] rounded-xl border border-input bg-card p-3 text-center text-sm text-muted-foreground">
+                  <div className="rounded-xl border border-input bg-card p-3 text-center text-sm text-muted-foreground">
                     {textosGerais.gestao.acesso.responderIndisponivel}
                   </div>
                 </div>
@@ -1447,7 +1447,7 @@ export function PaginaAtendimentosCliente({
                 />
               ) : (
                 <div className="shrink-0 bg-background px-4 pb-4 pt-3">
-                  <div className="mx-auto max-w-[780px] rounded-xl border border-input bg-card p-3 text-center text-sm text-muted-foreground">
+                  <div className="rounded-xl border border-input bg-card p-3 text-center text-sm text-muted-foreground">
                     {textos.finalizar.sucesso}
                   </div>
                 </div>
