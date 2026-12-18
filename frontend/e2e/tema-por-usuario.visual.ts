@@ -164,3 +164,55 @@ test("a troca vale na hora, sem recarregar, e chega à outra aba", async ({ page
   await expect.poll(() => variavel(page, "--primary")).toBe("#8e0000");
   expect(await page.evaluate(() => (window as unknown as { semRecarga: boolean }).semRecarga)).toBe(true);
 });
+
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+
+/** A cor que um elemento pintado com a variável recebe na tela. */
+const pintadoCom = (page: Page, nome: string) =>
+  page.evaluate((v) => {
+    const prova = document.createElement("span");
+    prova.style.backgroundColor = `var(${v})`;
+    document.body.append(prova);
+    const resultado = getComputedStyle(prova).backgroundColor;
+    prova.remove();
+    return resultado;
+  }, nome);
+
+test("no escuro cada amostra mostra o tom que a cor aplica", async ({ page }) => {
+  await preparar(page, { tema: temaDisbrel, modo: "escuro" });
+  await abrirAparencia(page);
+
+  // TONS.escuro de paleta-synapse.ts; o teste unitário confere o contraste de cada um.
+  const tons = { azul: "#3a70dd", indigo: "#6a62ec", petroleo: "#118279", verde: "#12855a", ambar: "#ab630e", vermelho: "#d83535" } as const;
+  for (const [nome, tom] of Object.entries(tons)) {
+    await expect.soft(page.getByRole("button", { name: rotulos[nome], exact: true }), nome)
+      .toHaveCSS("background-color", rgb(tom));
+  }
+});
+
+for (const destaque of ["indigo", "verde", "ambar"]) {
+  for (const modo of ["claro", "escuro"] as const) {
+    test(`amostra da empresa é a cor da tela: corDestaquePadrao ${destaque}, ${modo}`, async ({ page }) => {
+      await preparar(page, { tema: { ...temaFixture, corDestaquePadrao: destaque }, modo });
+      await abrirAparencia(page);
+      await expect(page.locator("html")).toHaveAttribute("data-cor-destaque", destaque);
+      const amostra = page.locator('[data-slot="aparencia-cor-empresa"] > span');
+      const daTela = await pintadoCom(page, "--primary");
+
+      await expect(amostra).toHaveCSS("background-color", daTela);
+      await page.getByRole("button", { name: rotulos.azul, exact: true }).click();
+      await expect(amostra).toHaveCSS("background-color", daTela);
+    });
+  }
+}
+
+test("texto de erro no escuro: tom claro com cor escolhida, sem mudar o padrão da empresa", async ({ page }) => {
+  await preparar(page, { tema: temaDisbrel, modo: "escuro", escolha: "azul" });
+  await abrirAparencia(page);
+  await expect.poll(() => pintadoCom(page, "--destructive")).toBe(rgb("#ffb4ab"));
+  expect(await pintadoCom(page, "--cor-perigo-fundo")).toBe(rgb("#c0392b"));
+
+  await page.getByRole("button", { name: rotulos.empresa, exact: true }).click();
+  // No padrão da empresa continua o erro da instância (o do Disbrel é diferente do tema base).
+  await expect.poll(() => pintadoCom(page, "--destructive")).toBe(rgb(temaDisbrel.corErro));
+});

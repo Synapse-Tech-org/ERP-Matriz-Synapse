@@ -296,8 +296,19 @@
  * gera o resto da paleta). No "Padrão da empresa", uma instância com corDestaquePadrao verde ou âmbar
  * continua com os tons que já tinha.
  */
-html[data-paleta="empresa"][data-cor-destaque="verde"] { --cor-destaque: #12855a; }
-html[data-paleta="empresa"][data-cor-destaque="ambar"] { --cor-destaque: #a35e0d; }
+html[data-paleta="empresa"][data-cor-destaque="verde"],
+[data-amostra="empresa"][data-cor-destaque="verde"] { --cor-destaque: #12855a; }
+html[data-paleta="empresa"][data-cor-destaque="ambar"],
+[data-amostra="empresa"][data-cor-destaque="ambar"] { --cor-destaque: #a35e0d; }
+/*
+ * No escuro cada amostra mostra o tom que a cor aplica (TONS.escuro). A da empresa fica de fora: ela
+ * repete o que o padrão da empresa aplica. O vermelho é coberto pela regra logo abaixo.
+ */
+html.dark [data-cor-destaque="azul"]:not([data-amostra="empresa"]) { --cor-destaque: #3a70dd; }
+html.dark [data-cor-destaque="indigo"]:not([data-amostra="empresa"]) { --cor-destaque: #6a62ec; }
+html.dark [data-cor-destaque="petroleo"]:not([data-amostra="empresa"]) { --cor-destaque: #118279; }
+html.dark [data-cor-destaque="verde"]:not([data-amostra="empresa"]) { --cor-destaque: #12855a; }
+html.dark [data-cor-destaque="ambar"]:not([data-amostra="empresa"]) { --cor-destaque: #ab630e; }
 /*
  * No escuro o vermelho precisa de dois tons: nenhum vermelho único passa 4,5:1 como texto sobre o cartão
  * (#171c2b) e, ao mesmo tempo, 4,5:1 com texto branco por cima (o máximo possível para os dois é ~4,1).

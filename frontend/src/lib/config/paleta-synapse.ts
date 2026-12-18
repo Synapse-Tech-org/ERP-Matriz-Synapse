@@ -35,6 +35,9 @@ export const TONS: Record<CorDeDestaque, Tons> = {
 const PRETO = "#000000";
 const BRANCO = "#ffffff";
 
+/** Texto de erro no escuro: o `corErro` do tema base dá de 2,99 a 3,33:1 sobre as superfícies escuras. */
+const TEXTO_DE_ERRO_NO_ESCURO = "#ffb4ab";
+
 /** Neutros do modo escuro: os `--crm-v2-*` do globals.css (um teste compara). */
 const SUPERFICIES_ESCURAS = {
   fundoApp: "#0e1220",
@@ -132,6 +135,11 @@ function declaracoesDaCor(nome: CorDeDestaque, modo: Modo): string[] {
     `--primary-texto: ${texto}`,
     `--accent-foreground: ${texto}`,
     `--secondary-foreground: ${tema.textoForte}`,
+    `--destructive: ${TEXTO_DE_ERRO_NO_ESCURO}`,
+    `--cor-erro: ${TEXTO_DE_ERRO_NO_ESCURO}`,
+    // Quem preenche com texto claro por cima, ou usa fundo suave, lê estes em vez do tom de texto.
+    `--cor-perigo-fundo: ${tema.corErro}`,
+    `--cor-perigo-suave: ${misturar(tema.corErro, fundo, 0.16)}`,
   ];
 }
 

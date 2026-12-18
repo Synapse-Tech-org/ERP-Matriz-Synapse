@@ -280,7 +280,7 @@
 }
 
 .icone:hover { background: var(--borda-suave, var(--muted)); color: var(--chat-texto-forte); }
-.icone[data-perigo]:hover { background: var(--cor-erro-suave); color: var(--destructive); }
+.icone[data-perigo]:hover { background: var(--cor-perigo-suave, var(--cor-erro-suave)); color: var(--destructive); }
 .icone:focus-visible,
 .verContatos:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 

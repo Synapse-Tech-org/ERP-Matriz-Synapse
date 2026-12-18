@@ -203,7 +203,7 @@
 }
 .botaoDestaque { background: var(--primary); color: var(--primary-foreground); box-shadow: var(--sombra-primaria); }
 .botaoDestaque:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--v2-contraste-escuro)); }
-.botaoPerigo { background: var(--destructive); color: var(--v2-contraste-claro); }
+.botaoPerigo { background: var(--cor-perigo-fundo, var(--destructive)); color: var(--v2-contraste-claro); }
 .acaoIcone { width: 34px; min-height: 34px; padding: 0; border-radius: 10px; color: var(--muted-foreground); }
 .botaoSecundario:hover:not(:disabled), .acaoIcone:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
 .enviarArquivo { min-width: 0; min-height: 34px; padding: 0 8px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 9%, var(--card)); color: var(--primary-texto, var(--primary)); font-size: 13px; }
@@ -296,7 +296,7 @@
   font-size: 13.5px;
   font-weight: 500;
 }
-.aviso[data-erro] { background: var(--destructive); }
+.aviso[data-erro] { background: var(--cor-perigo-fundo, var(--destructive)); }
 .aviso > svg { width: 18px; height: 18px; flex: none; color: color-mix(in srgb, var(--v2-verde) 75%, var(--v2-contraste-claro)); }
 .aviso button { padding: 6px 8px; border-radius: 10px; background: color-mix(in srgb, var(--v2-contraste-claro) 13%, transparent); }
 .aviso button svg { width: 16px; height: 16px; }

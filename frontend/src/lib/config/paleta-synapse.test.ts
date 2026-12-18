@@ -168,6 +168,36 @@ describe("CSS das paletas aplicado sobre o tema da instância", () => {
 
     expect(valor("--cor-empresa")).toBe(esperado);
   });
+
+  it.each(cores)("%s no escuro: texto de erro passa 4,5:1 e o preenchimento aceita texto branco", (nome) => {
+    aplicar(temaDisbrel, "synapse", nome, true);
+    const tema = temaDaCor(nome, "escuro");
+    const erro = cor(valor("--destructive"));
+    const cartao = cor(tema.fundoSuperficie);
+    const sutil = cor(tema.fundoSutil);
+    // Rodapé de diálogo: o "muted" a 50% sobre o popover.
+    const rodape = compor({ ...sutil, a: 0.5 }, cartao);
+    const superficies = [tema.fundoApp, tema.fundoCanvas, tema.corPrimariaSuave].map(cor).concat(cartao, sutil, rodape);
+    // Botão e selo destrutivos: o texto fica sobre o próprio tom diluído (20% parado, 30% no hover).
+    for (const base of [cartao, rodape]) {
+      superficies.push(...[0.05, 0.1, 0.2, 0.3].map((a) => compor({ ...erro, a }, base)));
+    }
+    superficies.push(compor({ ...erro, a: 0.2 }, sutil), cor(valor("--cor-perigo-suave")));
+
+    expect(valor("--cor-erro")).toBe(valor("--destructive"));
+    for (const [i, fundo] of superficies.entries()) {
+      expect(razao(erro, fundo), `superfície ${i}`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(razao(cor("#ffffff"), cor(valor("--cor-perigo-fundo")))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("padrão da empresa no escuro continua com o erro da instância e sem os tons novos", () => {
+    aplicar(temaDisbrel, "empresa", "vermelho", true);
+
+    expect(valor("--destructive")).toBe(temaDisbrel.corErro.toLowerCase());
+    expect(valor("--cor-perigo-fundo")).toBe("");
+    expect(valor("--cor-perigo-suave")).toBe("");
+  });
 });
 
 describe("azul fixo nos componentes não vaza para quem escolheu outra cor", () => {
@@ -206,5 +236,32 @@ describe("superfície que continua clara no modo escuro (detalhe da pessoa na Ge
     for (const tom of ["suave", "borda", "medio"]) {
       expect(bloco, tom).toMatch(new RegExp(`--cor-enfase-${tom}: color-mix\\(in srgb, var\\(--cor-enfase\\) \\d+%, #fff\\);`));
     }
+  });
+});
+
+describe("amostras no escuro", () => {
+  it.each(cores)("%s: mostra o tom aplicado e passa 3:1 sobre o cartão", (nome) => {
+    const regra = new RegExp(`html\\.dark \\[data-cor-destaque="${nome}"\\][^{]*\\{ --cor-destaque: (#[0-9a-f]+); \\}`, "i");
+    const tom = regra.exec(globals)?.[1].toLowerCase();
+
+    expect(tom).toBe(TONS[nome].escuro);
+    expect(razao(cor(tom!), cor(doGlobals("html.dark", "--crm-v2-cartao")))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("usos do tom de erro que não são texto sobre a superfície escura", () => {
+  it("preenchimento com texto claro usa o tom de fundo, e o hover das tags o tom suave", () => {
+    const banco = ler("src/components/banco-arquivos/banco-de-arquivos.module.css");
+    expect(banco).toContain(".botaoPerigo { background: var(--cor-perigo-fundo, var(--destructive));");
+    expect(banco).toContain(".aviso[data-erro] { background: var(--cor-perigo-fundo, var(--destructive)); }");
+    expect(ler("src/components/atendimentos/painel-operacional.tsx"))
+      .toContain("bg-[var(--cor-perigo-fundo,var(--destructive))] text-primary-foreground");
+    expect(ler("src/components/tags/tags-v2.module.css")).toContain("background: var(--cor-perigo-suave, var(--cor-erro-suave));");
+  });
+
+  it("o detalhe da pessoa na Gestão, claro também no escuro, volta ao tom escuro de erro", () => {
+    expect(ler("src/components/gestao/gestao-v2.module.css")).toMatch(
+      /:global\(html\.dark\[data-paleta="synapse"\]\) \.detalhePessoa:global\(\[data-slot="dialog-content"\]\) \{\s*--destructive: var\(--cor-perigo-fundo\);\s*--cor-erro: var\(--cor-perigo-fundo\);/,
+    );
   });
 });

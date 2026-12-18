@@ -51,7 +51,7 @@ export function PreferenciasDeAparencia({ densidade }: { densidade?: ReactNode }
             <button type="button" data-slot="aparencia-cor-empresa" aria-pressed={cor.valor === "empresa"}
               onClick={() => cor.definir("empresa")}
               className="flex h-9 items-center gap-2 rounded-full border ps-1 pe-3 text-sm aria-pressed:border-primary aria-pressed:bg-[color-mix(in_srgb,var(--primary)_10%,transparent)]">
-              <span aria-hidden data-cor-destaque={destaqueDaEmpresa}
+              <span aria-hidden data-amostra="empresa" data-cor-destaque={destaqueDaEmpresa}
                 className={"grid size-7 place-items-center rounded-full text-white "
                   + (destaqueDaEmpresa ? "bg-[var(--cor-destaque)]" : "bg-[var(--cor-empresa,var(--primary))]")}>
                 {cor.valor === "empresa" && <Check className="size-4" aria-hidden />}
