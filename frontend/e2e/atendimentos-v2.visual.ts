@@ -39,7 +39,13 @@ for (const largura of [1920, 1440, 1040, 720, 390]) {
       await expect(page.locator('[data-slot="lista-conversas"]')).toHaveCSS("width", "360px");
       await expect(page.locator('[data-slot="coluna-detalhes"]')).toHaveCSS("width", "340px");
       await expect(page.locator('[data-slot="cabecalho-conversa"]')).toHaveCSS("height", "74px");
-      await expect(page.locator('[data-slot="mensagens-virtualizadas"]')).toHaveCSS("width", "760px");
+      // E256: a lista ocupa a área útil do histórico, sem a antiga coluna central de 760px.
+      await expect.poll(() => page.locator('[data-slot="historico-mensagens"]').evaluate((historico) => {
+        const estilo = getComputedStyle(historico);
+        const util = historico.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+        const lista = historico.querySelector('[data-slot="mensagens-virtualizadas"]')!.getBoundingClientRect();
+        return Math.abs(util - lista.width);
+      })).toBeLessThanOrEqual(1);
       await page.keyboard.press("/");
       await expect(page.locator('[aria-keyshortcuts="/"]')).toBeFocused();
       await page.locator('[aria-keyshortcuts="/"]').blur();

@@ -27,4 +27,5 @@ createServer((pedido, resposta) => {
   const corpo = configuracoes[pedido.url];
   resposta.writeHead(corpo ? 200 : 404, { "Content-Type": "application/json" });
   resposta.end(corpo ?? "{}");
-}).listen(38981, "127.0.0.1");
+// A porta pode mudar quando outra worktree já está com a suíte no ar.
+}).listen(Number(process.env.FIXTURE_CONFIG_PORT ?? 38981), "127.0.0.1");

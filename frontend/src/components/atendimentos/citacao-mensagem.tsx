@@ -2,7 +2,7 @@ import { FileText, Image, MapPin, Music2, UserRound, Video } from "lucide-react"
 
 import type { CitacaoMensagem, OrigemDaCitacao } from "@/lib/atendimento/types";
 import { previaExibida } from "@/lib/atendimento/citacao";
-import { urlSegura } from "@/lib/utils";
+import { cn, urlSegura } from "@/lib/utils";
 import type { Textos } from "@/lib/config/schema";
 
 type TextosCitacao = Textos["atendimentos"]["mensagem"]["citacao"];
@@ -13,6 +13,8 @@ type Props = {
   origem?: OrigemDaCitacao | null;
   carregandoOrigem?: boolean;
   onNavegar?: () => void;
+  /** Limita a largura que o texto truncado pede à bolha; o quadro da citação continua esticando. */
+  classeDaPrevia?: string;
 };
 
 type MetadadosDaOrigem = {
@@ -33,6 +35,7 @@ export function CitacaoMensagemVisual({
   origem,
   carregandoOrigem = false,
   onNavegar,
+  classeDaPrevia,
 }: Props) {
   const titulo =
     citacao.tipoReferencia === "ENCAMINHAMENTO"
@@ -69,7 +72,7 @@ export function CitacaoMensagemVisual({
       ) : null}
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">{titulo}</span>
-        <span className="block truncate opacity-80">
+        <span data-slot="citacao-previa" className={cn("block truncate opacity-80", classeDaPrevia)}>
           {origemRemovida ? previa : metadados.legenda || previa}
         </span>
       </span>

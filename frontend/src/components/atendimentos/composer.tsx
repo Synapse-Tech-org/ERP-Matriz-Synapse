@@ -344,7 +344,7 @@ export function Composer({
   if (conversa.status === "FINALIZADO") {
     return (
       <div className="shrink-0 bg-background px-4 pb-4 pt-3">
-        <div className="mx-auto max-w-[780px] rounded-xl border border-input bg-card p-3 text-center text-sm text-muted-foreground shadow-md">
+        <div className="rounded-xl border border-input bg-card p-3 text-center text-sm text-muted-foreground shadow-md">
           {textosAtendimentos.finalizar.sucesso}
         </div>
       </div>
@@ -680,7 +680,7 @@ export function Composer({
     const semJanela = estadoDaJanela === "inexistente";
     return (
       <div className="min-h-0 overflow-y-auto bg-background px-4 pb-4 pt-3">
-        <div className="mx-auto max-w-[780px] rounded-xl border border-border bg-card p-4 shadow-md">
+        <div className="rounded-xl border border-border bg-card p-4 shadow-md">
           <div className="flex items-start gap-3">
             <Clock
               className="mt-0.5 size-(--tamanho-icone-interface) shrink-0 text-muted-foreground"
@@ -712,7 +712,7 @@ export function Composer({
       data-slot="composer"
       className="pointer-events-none absolute inset-x-0 bottom-0 z-20 shrink-0 px-4 pb-4 pt-3"
     >
-      <div className="relative mx-auto w-full max-w-[874px] [--tamanho-icone-composer:var(--tamanho-icone-interface)]">
+      <div className="relative w-full [--tamanho-icone-composer:var(--tamanho-icone-interface)]">
         <div className="pointer-events-auto rounded-xl border border-input bg-card p-3 shadow-md [--tamanho-icone-interface:calc(var(--tamanho-icone-composer)*1.1)]">
         <p
           data-slot="composer-janela"
