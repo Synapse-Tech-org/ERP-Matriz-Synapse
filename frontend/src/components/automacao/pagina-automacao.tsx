@@ -62,12 +62,15 @@ export function RotaAutomacao() {
   const flags = useFuncionalidadesHabilitadas().data;
   const clinica = flags?.includes("variante_clinica") ?? false;
   const visualV2 = clinica || (flags?.includes("gestao_layout_v2") ?? false);
-  return <PaginaAutomacao key={String(visualV2)} visualV2={visualV2} varianteClinica={clinica} />;
+  const produtos = flags?.includes("automacao_produtos") ?? false;
+  return <PaginaAutomacao key={String(visualV2)} visualV2={visualV2} varianteClinica={clinica} produtos={produtos} />;
 }
 
-export function PaginaAutomacao({ visualV2 = false, varianteClinica = false }: {
+export function PaginaAutomacao({ visualV2 = false, varianteClinica = false, produtos = false }: {
   visualV2?: boolean;
   varianteClinica?: boolean;
+  /** Flag `automacao_produtos` (E258). */
+  produtos?: boolean;
 } = {}) {
   const textos = useTextos();
   const t = textos.automacao;
@@ -90,6 +93,7 @@ export function PaginaAutomacao({ visualV2 = false, varianteClinica = false }: {
       <AutomacaoV2
         aba={aba}
         clinica={clinica}
+        produtos={produtos}
         onSelecionar={selecionarAba}
         paineis={{
           followUp: <PainelFollowUp textos={textos} visualV2 />,
@@ -129,7 +133,7 @@ export function PaginaAutomacao({ visualV2 = false, varianteClinica = false }: {
 
 /** Abas que só existem no layout V2; no V1 o link cai em Geral. */
 const ABAS_SO_V2: readonly AbaAutomacaoV2[] = [
-  "personalidade", "conhecimento", "distribuicao", "sistema", "envio", "avancado",
+  "personalidade", "conhecimento", "produtos", "distribuicao", "sistema", "envio", "avancado",
   "observacoesConsultas", "confirmacoesConsultas",
 ];
 

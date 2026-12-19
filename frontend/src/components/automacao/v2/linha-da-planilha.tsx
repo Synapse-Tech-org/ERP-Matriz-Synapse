@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { LIMITE_PERGUNTA, LIMITE_RESPOSTA, emBranco } from "@/lib/automacao/conteudo-faq";
 import { estaIncompleta, type ColunaDaBase, type LinhaDaBase } from "@/lib/automacao/planilha-faq";
 import { useTextos } from "@/lib/config/textos-provider";
+import { identificadorDaCelula } from "@/lib/planilha/navegacao";
 
 import estilos from "./planilha.module.css";
 
@@ -106,7 +107,7 @@ function Celula({ id, coluna, numero, valor, emEdicao, falta, podeEditar, ocupad
       ) : (
         <button
           type="button"
-          data-celula={`${id}:${coluna}`}
+          data-celula={identificadorDaCelula({ id, coluna })}
           aria-label={preencher(t.editarCelula, { coluna: t[coluna], numero, texto: vazia ? t.celulaVazia : valor })}
           onClick={onEditar}
         >

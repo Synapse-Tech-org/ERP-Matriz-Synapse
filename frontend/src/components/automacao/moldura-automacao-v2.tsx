@@ -12,7 +12,7 @@ import { useTextos } from "@/lib/config/textos-provider";
 import estilos from "./automacao-v2.module.css";
 
 const GRUPOS = [
-  { id: "grupoAssistente", abas: ["personalidade", "conhecimento", "distribuicao", "geral"] },
+  { id: "grupoAssistente", abas: ["personalidade", "conhecimento", "produtos", "distribuicao", "geral"] },
   { id: "grupoMensagens", abas: ["sistema", "envio", "followUp", "fidelizacao"] },
 ] as const;
 
@@ -20,6 +20,7 @@ const ICONES = {
   personalidade: "sparkling-2-line",
   geral: "filter-2-line",
   conhecimento: "table-line",
+  produtos: "shopping-bag-3-line",
   distribuicao: "user-shared-line",
   sistema: "chat-settings-line",
   envio: "mail-send-line",
@@ -34,9 +35,11 @@ export type AbaAutomacaoV2 = keyof typeof ICONES;
 
 export const ABA_PADRAO = "personalidade" satisfies AbaAutomacaoV2;
 
-export function MolduraAutomacaoV2({ aba, clinica = false, administrador = false, contagens = {}, onSelecionar, resumo, children }: {
+export function MolduraAutomacaoV2({ aba, clinica = false, administrador = false, produtos = false, contagens = {}, onSelecionar, resumo, children }: {
   aba: AbaAutomacaoV2;
   clinica?: boolean;
+  /** Flag `automacao_produtos`: desligada, a aba Produtos não existe. */
+  produtos?: boolean;
   /** Só administrador vê a aba Avançado. */
   administrador?: boolean;
   /** Números ao lado do item do menu; aba sem número não mostra nada. */
@@ -76,7 +79,7 @@ export function MolduraAutomacaoV2({ aba, clinica = false, administrador = false
             {GRUPOS.map(({ id, abas }) => (
               <div key={id} className={estilos.grupo} role="group" aria-label={v2.menu[id]}>
                 <p>{v2.menu[id]}</p>
-                {abas.map(botao)}
+                {abas.filter((item) => produtos || item !== "produtos").map(botao)}
               </div>
             ))}
             {clinica && (
