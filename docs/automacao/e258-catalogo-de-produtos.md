@@ -1,0 +1,423 @@
+# E258 — Catálogo de Produtos da Automação (desenho)
+
+Fonte única para as frentes F (fundação), A (banco/API), B (fotos), C (importação/exportação) e D (frontend).
+Quando uma frente descobrir que algo aqui é inviável no código real, **ela acrescenta um item em
+"Desvios registrados" no fim deste arquivo** e segue com a alternativa.
+
+Pedido: ClickUp "Nova Aba da automação: Produtos". Base: `codex/frontend-automacao-hml`.
+Migration: **V150** (última da base: V149; nenhum PR aberto com migration em 19/12/2026).
+
+---
+
+## 1. Decisões de arquitetura
+
+| Decisão | Escolha | Por quê |
+|---|---|---|
+| Onde mora | **Módulo novo `crm-catalogo`** (`com.synapse.crm.catalogo`) | Produto é domínio próprio (o ERP vai escrever nele), não parâmetro da automação. Dentro de `crm-automacao-config` herdaria a dependência de `crm-atendimento`. Custo: pom raiz, pom do `crm-app`, `Dockerfile` (cópia dos poms). O ArchUnit não lista módulos. |
+| Dependências | `crm-shared-kernel` + Spring/JDBC + MinIO SDK + OkHttp + poi-ooxml + commons-csv | Não depende de `crm-core`, `crm-atendimento` nem `crm-equipe`. Flag pela interface `ConsultaDeFuncionalidades` (shared-kernel); permissão pelo bean SpEL `@capacidades`. |
+| Acesso a dados | **JDBC (`NamedParameterJdbcTemplate`) no pool geral** | Keyset, JSONB, upsert em lote e `SKIP LOCKED` explícitos e medíveis. Nada no pool do chat (Bulkhead: o catálogo nunca rouba conexão do Atendimento). |
+| Busca | **Coluna `busca` normalizada pela aplicação** + GIN `gin_trgm_ops`. Sem `unaccent`. | `unaccent` não é usada no projeto (AGENTS.md: só `pg_trgm`), é `STABLE` (não entra em índice nem coluna gerada sem wrapper) e pode não estar liberada em Postgres gerenciado. A normalização fica em **uma** função de domínio (`TextoDeBusca`), usada na gravação e na consulta. Trigger descartada: precisaria de `unaccent` e de ler `produto_coluna` a cada linha. |
+| Reindexação | Mudou `pesquisavel` (ou coluna desativada/reativada) → `catalogo_estado.versao_busca + 1`; job recalcula `busca` em lotes de 1.000 onde `produto.versao_busca < atual`. | Idempotente, retomável; nunca um UPDATE de 100 mil linhas numa transação. |
+| Jobs | **Molde da finalização em massa (V94)**: `status` + `lease_ate`, reivindicação `UPDATE … WHERE id = (SELECT … FOR UPDATE SKIP LOCKED)`, `@Scheduled` em bean separado chamando outro bean transacional, `ContextoDeServico` (papel SERVICO), índice único parcial para "um ativo por instância". Cada job checa a flag antes de rodar. | É o mecanismo que já roda com segurança entre réplicas. Não há RabbitMQ nem ShedLock no backend. |
+| CPU | Executor `catalogoImagensExecutor` (2 threads, fila 16) para miniaturas; importação/exportação no thread do scheduler, um lote por vez. | Bulkhead: imagem pesada não ocupa o scheduler compartilhado. |
+| Fotos | **Upload direto por POST pré-assinado (PostPolicy)** ao MinIO; bucket privado `${MIDIA_S3_BUCKET}-catalogo`. | PUT pré-assinado não limita tamanho; a PostPolicy limita `content-length-range` e `Content-Type`. Precedente de bucket derivado: `BucketDeAvatares`. Clientes MinIO com `region("us-east-1")` explícita (assinar sem ida à rede). |
+| Miniaturas | 96 px (`p`), 480 px (`m`), 1080 px (`g`), **WebP** com gravador nativo (`com.github.usefulness:webp-imageio`; runtime `eclipse-temurin:21-jre`, glibc). | O TwelveMonkeys só lê WebP. **Alternativa se o nativo falhar no CI/runtime: JPEG q=0,85 pelo ImageIO** (registrar em Desvios). |
+| Planilhas | `.xlsx`: **SAX do `poi-ooxml`** (`XSSFReader` + `XSSFSheetXMLHandler` + `ReadOnlySharedStringsTable`); escrita `SXSSFWorkbook`. CSV: **`commons-csv`**. | POI é o leitor/escritor OOXML mais maduro em Java e já está no repo (`poi` 6.0.0 em crm-atendimento — usar a mesma versão). Uma lib cobre leitura e escrita em streaming. `commons-csv` trata aspas multilinha (o parser manual dos leads não trata). |
+| Google Sheets | OkHttp com `Dns` que recusa endereço não público (regra extraída do `ZApiDnsPublico` para `crm-shared-kernel`, Java puro), `followRedirects(false)`, redirecionamento seguido **à mão** (máx. 3) só para a allowlist fixa. Circuit breaker `catalogo-google-sheets`. | O export oficial responde 307 para `*.googleusercontent.com` (§5.4). |
+| Permissão | Ler: `automacao.ver`. Escrever (produtos, colunas, fotos, importar, exportar): **capacidade nova `automacao.produtos`** (módulo Automação, teto GESTOR/SUBGESTOR/ADMINISTRADOR, depende de `automacao.ver`). | Sem permissão = só leitura. |
+| Flag | `automacao_produtos`, `FALSE`. `FlagDoCatalogo.exigir()` → `FalhaDoCatalogo(CATALOGO_DESLIGADO)` → **404** nas rotas públicas **e internas**. Jobs não rodam com a flag desligada. | Padrão `FlagDaTelefonia`. |
+| Erros | `FalhaDoCatalogo(Motivo)` + `ProblemasDoCatalogo` (`@RestControllerAdvice(basePackages = "com.synapse.crm.catalogo")`), `type = https://synapse.crm/problemas/catalogo/<motivo-kebab>`, `codigo = "CATALOGO_<MOTIVO>"`. | Padrão `FalhasBancoArquivosAdvice` / `ProblemasDeGestao`. |
+
+Pacotes:
+
+```
+com.synapse.crm.catalogo
+  domain/          TipoDeColuna, ColunaDoProduto, ValoresDoProduto, TextoDeBusca, OrigemDoProduto,
+                   StatusDaImportacao, ModoDeImportacao, FonteDeProdutos (porta do ERP)
+  application/     produto/, coluna/, busca/, foto/, importacao/, exportacao/, massa/,
+                   FlagDoCatalogo, FalhaDoCatalogo, ArmazenamentoDoCatalogo (porta)
+  infrastructure/  persistencia/, storage/, planilha/, googlesheets/, imagem/
+  interfaces/      controllers públicos + ProblemasDoCatalogo;  interfaces/internal/ ProdutosInternalController
+```
+
+Agendadores `@Scheduled` em `crm-app` (`com.synapse.crm.app.catalogo`), como os demais.
+
+---
+
+## 2. Modelo de dados (V150)
+
+```sql
+CREATE TABLE produto_fonte (                 -- vazia nesta entrega; o conector de ERP cria a linha dele
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tipo VARCHAR(30) NOT NULL, nome VARCHAR(120) NOT NULL,
+  ativa BOOLEAN NOT NULL DEFAULT TRUE, ultima_sincronizacao_em TIMESTAMPTZ,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE produto_coluna (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  chave VARCHAR(60) NOT NULL UNIQUE CHECK (chave ~ '^[a-z][a-z0-9_]{2,59}$'),
+  rotulo VARCHAR(80) NOT NULL,
+  tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('TEXTO','TEXTO_LONGO','NUMERO','MOEDA','SIM_NAO','LISTA','URL')),
+  opcoes JSONB,                              -- só LISTA: até 100 opções de até 60 chars
+  ordem INT NOT NULL,
+  obrigatoria BOOLEAN NOT NULL DEFAULT FALSE,
+  pesquisavel BOOLEAN NOT NULL DEFAULT FALSE,
+  visivel_para_ia BOOLEAN NOT NULL DEFAULT TRUE,
+  largura INT CHECK (largura BETWEEN 60 AND 800),
+  ativa BOOLEAN NOT NULL DEFAULT TRUE,
+  fixa BOOLEAN NOT NULL DEFAULT FALSE,
+  origem VARCHAR(10) NOT NULL DEFAULT 'MANUAL' CHECK (origem IN ('MANUAL','ERP')),
+  versao INT NOT NULL DEFAULT 0,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(), atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- padrão (ordem 10..50): nome (TEXTO, obrigatoria, fixa, pesquisavel), codigo (TEXTO, fixa, pesquisavel),
+-- preco (MOEDA), descricao (TEXTO_LONGO, pesquisavel), estoque (NUMERO). Todas visivel_para_ia.
+-- nome e codigo existem aqui para rótulo/ordem/largura; o valor vive nas colunas reais de produto.
+
+CREATE TABLE catalogo_estado (id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id), versao_busca INT NOT NULL DEFAULT 1);
+INSERT INTO catalogo_estado DEFAULT VALUES;
+
+CREATE TABLE produto (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nome VARCHAR(200) NOT NULL,
+  nome_ordem VARCHAR(200) NOT NULL,          -- TextoDeBusca.normalizar(nome)
+  codigo VARCHAR(60),
+  valores JSONB NOT NULL DEFAULT '{}'::jsonb,
+  busca TEXT NOT NULL,
+  versao_busca INT NOT NULL DEFAULT 1,
+  ativo BOOLEAN NOT NULL DEFAULT TRUE,
+  origem VARCHAR(12) NOT NULL DEFAULT 'MANUAL' CHECK (origem IN ('MANUAL','IMPORTACAO','ERP')),
+  fonte_id UUID REFERENCES produto_fonte(id),
+  codigo_externo VARCHAR(120),
+  importacao_id UUID, importacao_linha INT,  -- idempotência da importação
+  imagem_principal_id UUID,                  -- desnormalizado: filtro "com foto" e lista sem JOIN
+  versao INT NOT NULL DEFAULT 0,
+  excluido_em TIMESTAMPTZ,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(), criado_por UUID,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(), atualizado_por UUID,
+  CHECK (codigo_externo IS NULL OR fonte_id IS NOT NULL)
+);
+CREATE UNIQUE INDEX uq_produto_codigo ON produto (upper(codigo)) WHERE codigo IS NOT NULL AND excluido_em IS NULL;
+CREATE UNIQUE INDEX uq_produto_fonte_externo ON produto (fonte_id, codigo_externo) WHERE codigo_externo IS NOT NULL;
+CREATE UNIQUE INDEX uq_produto_importacao_linha ON produto (importacao_id, importacao_linha) WHERE importacao_id IS NOT NULL;
+CREATE INDEX ix_produto_lista_nome ON produto (nome_ordem, id) WHERE excluido_em IS NULL;
+CREATE INDEX ix_produto_lista_ativo_nome ON produto (ativo, nome_ordem, id) WHERE excluido_em IS NULL;
+CREATE INDEX ix_produto_lista_atualizado ON produto (atualizado_em DESC, id DESC) WHERE excluido_em IS NULL;
+CREATE INDEX ix_produto_sync ON produto (atualizado_em, id);              -- inclui excluídos (lápides)
+CREATE INDEX ix_produto_busca ON produto USING gin (busca gin_trgm_ops) WHERE excluido_em IS NULL;
+CREATE INDEX ix_produto_valores ON produto USING gin (valores jsonb_path_ops) WHERE excluido_em IS NULL;
+CREATE INDEX ix_produto_reindexar ON produto (versao_busca, id);
+
+CREATE TABLE produto_imagem (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  produto_id UUID NOT NULL REFERENCES produto(id),
+  objeto VARCHAR(300) NOT NULL,              -- chave do original, gerada pelo servidor
+  miniaturas JSONB NOT NULL DEFAULT '{}'::jsonb, -- {"p":"…","m":"…","g":"…"}
+  status VARCHAR(12) NOT NULL CHECK (status IN ('AGUARDANDO','PROCESSANDO','PRONTA','RECUSADA','REMOVENDO')),
+  principal BOOLEAN NOT NULL DEFAULT FALSE, ordem INT NOT NULL DEFAULT 0,
+  largura INT, altura INT, bytes BIGINT, tipo VARCHAR(40), motivo VARCHAR(200),
+  tentativas INT NOT NULL DEFAULT 0, lease_ate TIMESTAMPTZ,
+  origem VARCHAR(12) NOT NULL DEFAULT 'MANUAL',
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(), atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uq_produto_imagem_principal ON produto_imagem (produto_id) WHERE principal AND status = 'PRONTA';
+CREATE INDEX ix_produto_imagem_produto ON produto_imagem (produto_id, ordem);
+CREATE INDEX ix_produto_imagem_pendente ON produto_imagem (status, atualizado_em)
+  WHERE status IN ('AGUARDANDO','PROCESSANDO','REMOVENDO');
+
+CREATE TABLE produto_importacao (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  status VARCHAR(12) NOT NULL CHECK (status IN ('ENVIADA','ANALISADA','PROCESSANDO','CONCLUIDA','FALHOU','CANCELADA')),
+  fonte VARCHAR(14) NOT NULL CHECK (fonte IN ('XLSX','CSV','GOOGLE_SHEETS')),
+  nome_arquivo VARCHAR(200), objeto VARCHAR(300) NOT NULL, aba VARCHAR(120),
+  cabecalho JSONB, mapeamento JSONB,         -- [{"indice":0,"coluna":"nome"},{"indice":3,"coluna":null}]
+  modo VARCHAR(22) CHECK (modo IN ('ADICIONAR','ATUALIZAR_POR_CODIGO')),
+  total INT, processadas INT NOT NULL DEFAULT 0, criadas INT NOT NULL DEFAULT 0,
+  atualizadas INT NOT NULL DEFAULT 0, recusadas INT NOT NULL DEFAULT 0,
+  linha_checkpoint INT NOT NULL DEFAULT 0,
+  cancelamento_solicitado BOOLEAN NOT NULL DEFAULT FALSE,
+  erro VARCHAR(300), lease_ate TIMESTAMPTZ,
+  criado_por UUID NOT NULL, criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  iniciada_em TIMESTAMPTZ, concluida_em TIMESTAMPTZ, atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uq_produto_importacao_ativa ON produto_importacao ((TRUE)) WHERE status = 'PROCESSANDO';
+
+CREATE TABLE produto_importacao_recusa (
+  importacao_id UUID NOT NULL REFERENCES produto_importacao(id) ON DELETE CASCADE,
+  linha INT NOT NULL, motivo VARCHAR(300) NOT NULL, celulas JSONB NOT NULL,
+  PRIMARY KEY (importacao_id, linha)
+);
+
+CREATE TABLE produto_exportacao (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  formato VARCHAR(4) NOT NULL CHECK (formato IN ('XLSX','CSV')),
+  status VARCHAR(12) NOT NULL CHECK (status IN ('PENDENTE','PROCESSANDO','CONCLUIDA','FALHOU')),
+  filtro JSONB NOT NULL DEFAULT '{}'::jsonb, objeto VARCHAR(300), total INT,
+  processadas INT NOT NULL DEFAULT 0, lease_ate TIMESTAMPTZ, erro VARCHAR(300),
+  criado_por UUID NOT NULL, criado_em TIMESTAMPTZ NOT NULL DEFAULT now(), concluida_em TIMESTAMPTZ
+);
+
+CREATE TABLE produto_acao_em_massa (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  acao VARCHAR(10) NOT NULL CHECK (acao IN ('ATIVAR','DESATIVAR','EXCLUIR')),
+  filtro JSONB NOT NULL,
+  status VARCHAR(12) NOT NULL CHECK (status IN ('PENDENTE','PROCESSANDO','CONCLUIDA','FALHOU')),
+  cursor_id UUID, total INT, processadas INT NOT NULL DEFAULT 0, lease_ate TIMESTAMPTZ,
+  criado_por UUID NOT NULL, criado_em TIMESTAMPTZ NOT NULL DEFAULT now(), concluida_em TIMESTAMPTZ
+);
+
+CREATE TABLE produto_evento (
+  id BIGSERIAL PRIMARY KEY,
+  produto_id UUID NOT NULL,
+  tipo VARCHAR(12) NOT NULL,                 -- CRIADO ALTERADO ATIVADO DESATIVADO EXCLUIDO RESTAURADO FOTO
+  origem VARCHAR(12) NOT NULL,               -- MANUAL IMPORTACAO ERP
+  ator_id UUID, importacao_id UUID,
+  alteracoes JSONB,                          -- {"preco":[10.5,12.0]}; nunca o produto inteiro
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_produto_evento_produto ON produto_evento (produto_id, criado_em DESC);
+
+INSERT INTO feature_flag (chave, habilitado, descricao)
+VALUES ('automacao_produtos', FALSE, 'Automação: aba Produtos (catálogo consultado pela IA)')
+ON CONFLICT (chave) DO NOTHING;
+```
+
+Regras:
+
+- **Sem RLS** (dado da instância). Autorização nos casos de uso (`@PreAuthorize`).
+- Desativar coluna **preserva** os valores (somem da tela, da IA e da busca; voltam ao reativar).
+- Limites por tipo: TEXTO ≤ 500 chars; TEXTO_LONGO ≤ 5.000; NUMERO e MOEDA `BigDecimal` gravados como número JSON (MOEDA escala 2, 0 a 999.999.999,99); SIM_NAO booleano JSON; LISTA uma das `opcoes`; URL `https?://` ≤ 2.000. `valores` ≤ 64 KB. Máx. 50 colunas ativas (contando as fixas).
+- `codigo`: trim, ≤ 60, único sem diferenciar maiúsculas entre não excluídos. Restaurar com código já reusado → 409 `CODIGO_EM_USO`.
+- Produto `origem = ERP`: `nome`, `codigo` e colunas `origem = ERP` somente leitura na API pública (422 `CAMPO_DO_ERP`); a tela mostra o selo "vem do ERP".
+- Exclusão lógica: `excluido_em = now()`, `atualizado_em = now()` (vira lápide no sync). Imagens de excluídos há > 30 dias são removidas pelo job de limpeza.
+- Todo UPDATE de produto: `versao = versao + 1, atualizado_em = now()`.
+
+`TextoDeBusca` (domínio puro):
+- `normalizar(s)`: NFD → remove `\p{M}` → `toLowerCase(Locale.ROOT)` → colapsa espaços → trim.
+- `montar(nome, codigo, valores, colunasPesquisaveis)`: textos normalizados unidos por `" | "`; números e listas como texto; ≤ 8.000 chars.
+- `termos(q)`: normaliza, separa por espaço/pontuação, descarta termos < 2 chars e palavras vazias pt-BR (`de da do das dos e o a os as um uma para com tem voce voces quero preciso qual quais`), máx. 8.
+
+---
+
+## 3. API pública — `/api/v1/automacao/produtos`
+
+Flag desligada → 404. Leitura: `automacao.ver`. Escrita: `automacao.produtos`.
+
+### 3.1 Produtos
+
+`GET ?cursor=&limite=50&q=&ativo=true|false&foto=com|sem&f.<chave>=<valor>&ordem=nome|-nome|atualizado|-atualizado`
+
+```json
+{
+  "itens": [{
+    "id": "uuid", "nome": "Vidro temperado 8mm", "codigo": "VT-8",
+    "valores": {"preco": 189.9, "descricao": "…", "estoque": 12, "cor": "Incolor"},
+    "ativo": true, "origem": "MANUAL", "versao": 3,
+    "foto": {"miniaturaUrl": "https://… (variante p, 5 min)", "status": "PRONTA"},
+    "atualizadoEm": "2026-12-19T12:00:00Z"
+  }],
+  "proximoCursor": "opaco-base64url ou null"
+}
+```
+
+- Keyset: cursor = `(valor da ordenação, id)`; `WHERE (nome_ordem, id) > (:v, :id) ORDER BY nome_ordem, id LIMIT :limite + 1`. `limite` 1–100. Nunca `OFFSET` nem `COUNT(*)` na lista.
+- `q`: todos os `termos(q)` presentes → `busca LIKE '%t1%' AND busca LIKE '%t2%'` (GIN trigram).
+- `f.<chave>` só para colunas LISTA/SIM_NAO ativas → `valores @> '{"cor":"Incolor"}'`. Coluna desconhecida → 400.
+- Ordenação por coluna dinâmica fica fora (custo de índice por coluna).
+- `foto=com` → `imagem_principal_id IS NOT NULL`.
+- A lista nunca devolve `busca`, eventos ou chaves do storage.
+
+`GET /contagem` → `{"total": 1240, "ativos": 1180}`, cache em memória de 15 s por réplica, invalidado por escrita na própria réplica.
+`GET /{id}` → item. `POST` `{"nome","codigo","valores","ativo"}` → 201.
+`PUT /{id}` `{"versao":3,"nome","codigo","valores","ativo"}` → 200; versão diferente → **409 `CONFLITO_DE_VERSAO`** com `"atual": <item atual>`.
+`PATCH /{id}/ativo` `{"ativo":false,"versao":3}` → 200. `DELETE /{id}` → 204 (lógico). `POST /{id}/restaurar` → 200.
+`GET /{id}/eventos?limite=20` → histórico.
+Validação: 422 `VALORES_INVALIDOS` com `"erros":[{"campo":"preco","motivo":"NUMERO_INVALIDO"}]`.
+
+### 3.2 Ações em massa
+
+`POST /acoes` `{"acao":"ATIVAR|DESATIVAR|EXCLUIR","ids":[…]}` (≤ 500) → 200 `{"afetados":n}`.
+`POST /acoes` `{"acao":"…","filtro":{"q","ativo","foto","f":{"cor":"Azul"}}}`: ≤ 500 casando → 200 síncrono; acima → 202 `{"id","status":"PENDENTE","total"}`, job em lotes de 1.000 por keyset em `id`; `GET /acoes/{id}` → progresso.
+
+### 3.3 Colunas — `/colunas`
+
+- `GET` → todas (ativas primeiro, por `ordem`).
+- `POST` `{"rotulo","tipo","opcoes?","obrigatoria","pesquisavel","visivelParaIa","largura?"}` → 201. `chave` gerada do rótulo (normalizar → `[^a-z0-9]+` vira `_` → prefixo `c_` se começar com dígito ou tiver < 3 chars → corta em 60 → sufixo `_2`, `_3` se existir). Imutável. 51ª ativa → 422 `LIMITE_DE_COLUNAS`.
+- `PUT /{id}` com `versao`:
+  - fixa: só `rotulo`, `largura`, `visivelParaIa` (e `pesquisavel` de `codigo`) → senão 422 `COLUNA_FIXA`;
+  - troca de tipo: conta produtos não excluídos com valor incompatível; > 0 → 422 `TIPO_INCOMPATIVEL` com `"produtosQueImpedem": n`. Para TEXTO/TEXTO_LONGO/URL, números e booleanos são convertidos para texto na mesma transação;
+  - LISTA removendo opção em uso → 422 `OPCAO_EM_USO` (com contagem); virar obrigatória com vazios → 422 `OBRIGATORIA_COM_VAZIOS` (com contagem);
+  - `pesquisavel` mudou → `versao_busca + 1`.
+- `PUT /ordem` `{"ids":[…]}`; `POST /{id}/desativar`, `POST /{id}/reativar` (fixa não desativa; reativar respeita o limite).
+- Largura ajustada na tela fica no navegador (localStorage por usuário); `largura` da coluna é o padrão da instância.
+
+### 3.4 Fotos — `/{id}/foto`
+
+1. `POST /envio` `{"tipo":"image/png","bytes":123456}` → 200 `{"imagemId","url","campos":{…policy, assinatura, key, Content-Type…},"tamanhoMaximo":5242880,"tipos":[…],"expiraEm"}`. Tipo fora da lista ou > 5 MB → 422 antes de assinar. Cria `produto_imagem AGUARDANDO` com `objeto = produtos/<produtoId>/<imagemId>/original`. PostPolicy fixa `key`, `Content-Type` igual ao declarado, `content-length-range 1..5242880`, validade 10 min.
+2. O navegador envia `multipart/form-data` (campos + `file`) **direto** ao MinIO.
+3. `POST /{imagemId}/confirmar` → 202. `statObject` (existe? ≤ 5 MB?) → `PROCESSANDO`.
+4. `GET` → `{"imagemId","status","motivo?","miniaturaUrl"(p),"ampliadaUrl"(g),"largura","altura"}` (URLs de 5 min). A tela consulta até `PRONTA`/`RECUSADA`.
+5. `DELETE` → 204; principal vai para `REMOVENDO`, `imagem_principal_id = NULL`.
+
+Job de imagens (a cada 2 s): reivindica até 4 `PROCESSANDO` (lease 2 min, `SKIP LOCKED`) para o `catalogoImagensExecutor`; lê ≤ 5 MB + 1; **Tika** pelo conteúdo (JPEG/PNG/WebP; declarado ≠ detectado também recusa); `ImageReader` só cabeçalho; recusa > 40 Mpx ou lado > 10.000 px; subsampling na decodificação; gera `p`/`m`/`g` sem ampliar e sem EXIF em `produtos/<produtoId>/<imagemId>/{p,m,g}.webp`. Sucesso → `PRONTA`, `principal`, anterior → `REMOVENDO`, atualiza `produto.imagem_principal_id`/`atualizado_em`, evento `FOTO`. Conteúdo inválido → `RECUSADA` com motivo legível e objetos removidos. Erro transitório → `tentativas + 1` (5 → `RECUSADA`). `REMOVENDO` → remove objetos (ignora inexistente) e apaga a linha. `AGUARDANDO` > 1 h → remove objeto e linha.
+
+### 3.5 Exportação — `/exportacoes`
+
+`POST` `{"formato":"XLSX|CSV","filtro":{…}}` → 202 (sempre assíncrona). `GET /{id}` → progresso; `CONCLUIDA` traz `"url"` assinada de 5 min com `Content-Disposition: attachment`. CSV: UTF-8 com BOM, `;`, CRLF, células entre aspas, **proteção contra fórmula** (`= + - @ \t \r` no início ganham `'`). XLSX: `SXSSFWorkbook` (janela 200), só células de texto/número. Colunas: Nome, Código, ativas na ordem da tela, Ativo. Arquivo expira em 24 h.
+
+### 3.6 Problem Details
+
+| Motivo | HTTP |
+|---|---|
+| `CATALOGO_DESLIGADO`, `NAO_ENCONTRADO` | 404 |
+| `ENTRADA_INVALIDA`, `FILTRO_INVALIDO` | 400 |
+| `CONFLITO_DE_VERSAO` (+`atual`), `CODIGO_EM_USO`, `IMPORTACAO_EM_ANDAMENTO` | 409 |
+| `ARQUIVO_GRANDE_DEMAIS` | 413 |
+| `TIPO_DE_ARQUIVO` | 415 |
+| `VALORES_INVALIDOS` (+`erros`), `LIMITE_DE_COLUNAS`, `COLUNA_FIXA`, `TIPO_INCOMPATIVEL` (+`produtosQueImpedem`), `OPCAO_EM_USO`, `OBRIGATORIA_COM_VAZIOS`, `CAMPO_DO_ERP`, `PLANILHA_INVALIDA`, `PLANILHA_NAO_PUBLICA`, `LINK_INVALIDO` | 422 |
+| `STORAGE_INDISPONIVEL`, `GOOGLE_INDISPONIVEL` | 503 + `Retry-After: 5` |
+
+`detail` em português, sem nome de arquivo, conteúdo de célula, URL assinada ou stacktrace.
+
+---
+
+## 4. Contrato interno para a IA — `/internal/v1/produtos`
+
+`X-Synapse-Token` (filtro existente, `ROLE_SERVICO`). Flag desligada → 404 ("loja sem catálogo"). Documentar em `docs/21-entrega-contratos-internos-automacao.md` (seção E258) e no snapshot `internal-v1-snapshot.json`.
+
+### 4.1 `GET /busca?q=<pergunta>&limite=10` — caminho principal, meta < 150 ms
+
+`limite` 1–20; `q` obrigatório, ≤ 300 chars. Candidatos: `ativo AND excluido_em IS NULL AND (busca LIKE '%t1%' OR busca LIKE '%t2%' …)` (BitmapOr no GIN). Relevância = `Σ word_similarity(tᵢ, busca)` + 1,0 se `upper(codigo) = upper(q)` + 0,3 se todos os termos aparecem; ordem por relevância, depois `nome_ordem`. Sem termos úteis → `itens: []`.
+
+```json
+{
+  "colunas": [{"chave":"preco","rotulo":"Preço","tipo":"MOEDA"}],
+  "itens": [{"id":"uuid","nome":"Vidro temperado 8mm","codigo":"VT-8",
+             "valores":{"preco":189.9},"fotoUrl":"https://… (g, 1 h)","relevancia":1.42}],
+  "versaoCatalogo": "W/\"9f2c…\""
+}
+```
+
+Só ativos; só colunas `ativa AND visivel_para_ia` (nome e código sempre); `fotoUrl` só com imagem `PRONTA`, variante `g`, 1 h.
+
+### 4.2 `GET /ativos?desde=<cursor>&limite=500` — sincronização
+
+`limite` 1–1.000. Sem `desde`: retrato dos ativos, paginado por `(atualizado_em, id)`. Com `desde`: tudo que mudou depois do cursor, inclusive desativados e excluídos como `{"id","removido":true}`. Resposta `{"colunas","itens","proximo","fim","versaoCatalogo"}`. `ETag` = hash de `(max(produto.atualizado_em), count(*), max(produto_coluna.atualizado_em))`; `If-None-Match` igual → **304**. Cursor com 1 s de folga (relógios de réplicas): repetição na fronteira é esperada; a cópia faz upsert por `id`.
+
+---
+
+## 5. Importação — `/importacoes`
+
+### 5.1 Etapas
+
+1. **Enviar**: `POST` multipart `arquivo` (`.xlsx`/`.csv`, ≤ 20 MB) → 201 `{id,status:"ENVIADA",fonte,abas?}`; streaming para `importacoes/<id>/arquivo`; Tika confirma (`.xls`/`.xlsm`/macro → 415). `POST /google-sheets` `{"url"}` → baixa o CSV (§5.4).
+2. **Analisar**: `POST /{id}/analise` `{"aba?"}` → `{cabecalho, amostra (20 linhas), sugestao:[{"indice","coluna"}], tiposSugeridos}`. Lê só cabeçalho + 20 linhas. Sugestão: rótulo/chave normalizados iguais; sinônimos (`produto/item/descricao do produto` → nome, `ref/referencia/sku/cod/codigo` → codigo, `valor/preco` → preco, `qtd/quantidade/saldo` → estoque); senão similaridade de trigramas ≥ 0,6 (em Java). Tipo pela amostra: dinheiro (`R$`, 2 casas) → MOEDA; números → NUMERO; sim/não → SIM_NAO; ≤ 8 distintos repetidos → LISTA; `http` → URL; > 500 chars → TEXTO_LONGO; senão TEXTO.
+3. **Prévia**: `POST /{id}/previa` `{"mapeamento","modo"}` → 20 linhas com `erros` por célula; grava mapeamento/modo, status `ANALISADA`. Coluna nova: a tela chama `POST /colunas` antes e mapeia para ela. `nome` obrigatório; `ATUALIZAR_POR_CODIGO` exige `codigo`.
+4. **Processar**: `POST /{id}/processar` → 202; já existe `PROCESSANDO` → **409 `IMPORTACAO_EM_ANDAMENTO`** ("Já existe uma importação em andamento. Aguarde terminar para enviar outra."), garantido pelo índice único parcial.
+5. **Acompanhar**: `GET /{id}` → `{status,total,processadas,criadas,atualizadas,recusadas,erros (≤ 20),iniciadaEm,concluidaEm}`; `GET /ativa` → a `PROCESSANDO` ou 204 (aviso no topo da aba).
+6. **Cancelar**: `POST /{id}/cancelar` → para no fim do lote → `CANCELADA` (o já gravado fica).
+7. **Recusadas**: `GET /{id}/recusadas.csv` → gerado em streaming de `produto_importacao_recusa`, com proteção contra fórmula.
+
+### 5.2 Leitura segura
+
+- **xlsx**: arquivo temporário local; `ZipSecureFile.setMinInflateRatio(0.01)`, `setMaxEntrySize(100 MB)` e soma descompactada ≤ 200 MB (zip bomb → 422 `PLANILHA_INVALIDA`); `XSSFReader` + SAX `XSSFSheetXMLHandler` com `DataFormatter` → **valor em cache**; fórmula nunca avaliada; macro nunca lida. > 50.000 linhas ou > 200 colunas → recusa.
+- **csv**: BOM → UTF-8; senão UTF-8 estrito nos primeiros 64 KB; falhou → **windows-1252** (superconjunto prático do Latin-1, é o que o Excel brasileiro grava). Separador: `;` vs `,` fora de aspas no cabeçalho; empate → `;`.
+- Células: trim; vazia = sem valor; MOEDA/NUMERO aceitam `1.234,56`, `1234.56`, `R$ 12,90`; SIM_NAO aceita sim/não/s/n/true/false/1/0/x.
+
+### 5.3 Processamento (job a cada 2 s)
+
+Reivindica a `PROCESSANDO` com lease vencido (2 min, `SKIP LOCKED`); abre o arquivo em streaming, pula `linha_checkpoint`, **lotes de 500 linhas por transação**: valida com `ValoresDoProduto`; `ADICIONAR` → `INSERT … ON CONFLICT (importacao_id, importacao_linha) DO NOTHING` (código já cadastrado → recusa); `ATUALIZAR_POR_CODIGO` → atualiza por `upper(codigo)`, cria se não existe; código repetido no arquivo → recusa a segunda. Eventos, recusas, contadores e `linha_checkpoint` na **mesma transação** — reprocessar não duplica. Entre lotes: renova lease, relê cancelamento e flag. Fim: `CONCLUIDA`/`CANCELADA`; erro de leitura → `FALHOU` com `erro` legível; queda de réplica → lease vence e outra retoma do checkpoint. Colunas ERP de produto ERP não são sobrescritas. Logs: só `importacaoId`, contadores e motivo técnico — **nunca** célula, nome de arquivo ou URL.
+
+### 5.4 Google Sheets (SSRF)
+
+- Aceita só `https://docs.google.com/spreadsheets/d/<id>/…` (`id` `[A-Za-z0-9_-]{20,}`); `gid` de `#gid=`/`?gid=` (padrão 0). Outro esquema, host, porta, userinfo → 422 `LINK_INVALIDO`.
+- Baixa `https://docs.google.com/spreadsheets/d/<id>/export?format=csv&gid=<gid>`.
+- OkHttp: `Dns` público, `Proxy.NO_PROXY`, `followRedirects(false)`, sem `CookieJar`, sem autenticação, conexão 5 s, leitura 15 s, chamada 30 s, corpo cortado em 20 MB.
+- Redirecionamento à mão, ≤ 3 saltos, só `https:443` para `docs.google.com` ou `*.googleusercontent.com`. Para `accounts.google.com`, 401/403 ou `text/html` → 422 `PLANILHA_NAO_PUBLICA`: "Esta planilha não está pública. No Google Sheets, clique em Compartilhar → Acesso geral → Qualquer pessoa com o link (Leitor) e tente de novo." Outro host → 422 `LINK_INVALIDO`.
+- Testes: servidor falso (MockWebServer) com host/porta injetados **só no teste**; nada de internet.
+
+### 5.5 URL de foto na planilha — fora desta entrega
+
+Próximo passo: coluna mapeada como "Foto (URL)" cria `produto_imagem` aguardando download; job baixa com o mesmo cliente SSRF (sem allowlist de host, só DNS público, 5 MB, Tika) e segue o fluxo de miniaturas.
+
+---
+
+## 6. Pronto para o ERP (desenhado, não implementado)
+
+```java
+public interface FonteDeProdutos {                       // domain
+  String tipo();                                         // "MANUAL", "ERP_<NOME>"
+  PaginaDaFonte listarAlterados(Instant desde, String cursor, int limite);
+  Optional<ProdutoDaFonte> buscar(String codigoExterno);
+}
+record ProdutoDaFonte(String codigoExterno, String nome, String codigo, Map<String,Object> valores,
+                      boolean ativo, List<URI> fotos, Instant alteradoEm) {}
+```
+
+- Implementação desta entrega: `FonteManual` (lê o próprio catálogo; referência e teste do contrato da porta).
+- Conector futuro: adaptador ACL em `infrastructure/erp/<nome>` com circuit breaker; `produto_fonte` guarda `token_ref`, nunca o token.
+- Sincronização: `SincronizarFonteDeProdutosJob` por fonte, com lease; `listarAlterados(ultima_sincronizacao_em − 5 min)` paginado; conciliação por `(fonte_id, codigo_externo)` (índice único já existe): existe → atualiza nome/código e colunas `origem = ERP`; não existe → cria `origem = ERP`; sumiu da fonte → `ativo = false` (nunca exclui). `estoque` vira coluna `origem = ERP`. Fotos do ERP → `produto_imagem origem = ERP` pelo fluxo §5.5. Cada mudança → `produto_evento origem = ERP`. `ultima_sincronizacao_em` só avança no fim da rodada.
+- Já valendo: `produto.origem`, `fonte_id` + `codigo_externo` únicos, `produto_coluna.origem`, "campo do ERP é somente leitura" na API, selo na tela, histórico com origem.
+- Falta: credenciais/agenda por fonte, conectores, tela da fonte, política de conflito edição manual × ERP (proposta: ERP vence nas colunas dele; a tela já impede a edição).
+
+---
+
+## 7. Frontend (aba Produtos)
+
+- Registro: `GRUPOS[0]` depois de `conhecimento`, ícone próprio no `IconeFrontendV2`, `ABAS_SO_V2`, `switch` do `PainelDaAba`, prop `produtos` vinda de `RotaAutomacao` (`flags.includes("automacao_produtos")`). Desligada → a aba não existe e `?aba=produtos` cai no padrão.
+- Contador do menu: `GET /produtos/contagem` (só com a flag).
+- Dados: `useInfiniteQuery` + `proximoCursor`; `@tanstack/react-virtual` (já instalado); cabeçalho fixo; foto + nome `sticky left`.
+- Gravação **por linha**: PUT com `versao` ao sair da célula (debounce 600 ms); indicador `salvando/salvo/erro`; 409 → "Alguém alterou este produto." com **Recarregar** (usa `atual`) e **Manter o meu** (reenvia com a versão de `atual`).
+- Generalização sem quebrar a FAQ: extrair para `lib/planilha/` a navegação pura e o hook `useNavegacaoDaPlanilha` (Tab/Shift+Tab/Esc como hoje; setas e Enter opcionais; `rolarAte(indice)` para a virtualização). A FAQ usa os mesmos e mantém os testes.
+- Editores por tipo: TEXTO, TEXTO_LONGO (painel expandido), NUMERO, MOEDA (máscara R$ via `Intl.NumberFormat('pt-BR')`, sem lib nova), SIM_NAO (switch), LISTA (`Select` do projeto), URL.
+- Painéis (Colunas, Foto, Importar): `Dialog` do Base UI como painel lateral; tela cheia em 390 px. Reordenar colunas: arrastar (HTML5) **e** botões subir/descer. Sem lib nova de dnd.
+- Foto: `POST /envio` → `fetch(url, {method:"POST", body: FormData(campos + file)})` → `confirmar` → `GET /foto` até `PRONTA`.
+- Importar: assistente com passos (Enviar → Mapear → Prévia → Processar), arrastar e soltar, link do Google Sheets validado na hora, mapeamento em duas colunas com sugestão, prévia com erros, progresso com barra, contadores (`aria-live`) e cancelar; aviso no topo enquanto `GET /importacoes/ativa` responder.
+- Estados: esqueleto, vazio ilustrado ("Cadastre os produtos que a IA pode oferecer" + Adicionar produto + Importar planilha), sem resultados, erro com tentar de novo, só leitura.
+- Textos: `textos.json` (backend) **e** `textos-automacao-v2.padrao.ts` (o teste exige igualdade): `menu.produtos`, `paginas.produtos`, `produtos.*`.
+- Capturas: `docs/automacao/capturas/e258/` (1440×900 claro, escuro, 1920×1080, 390×844), contraste ≥ 4,5:1 pelo `contrasteInsuficiente` existente, ao lado das da Base de conhecimento.
+
+---
+
+## 8. Limites (`synapse.catalogo.*` no `application.yml`)
+
+| Limite | Padrão |
+|---|---|
+| colunas ativas | 50 |
+| página da lista | 50 (máx. 100) |
+| busca da IA | 10 (máx. 20) |
+| sync interno | 500 (máx. 1.000) |
+| ação em massa síncrona | 500 |
+| importação | 20 MB, 50.000 linhas, 200 colunas, 200 MB descompactado, lote 500 |
+| foto | 5 MB, JPG/PNG/WebP, 40 Mpx, lado ≤ 10.000 px |
+| URL de leitura (tela / IA / download) | 5 min / 1 h / 5 min |
+| política de envio | 10 min |
+
+Variáveis de ambiente novas: **nenhuma obrigatória** (bucket deriva de `MIDIA_S3_BUCKET`; envio usa `MIDIA_S3_URL_PUBLICA`). O MinIO aceita CORS de qualquer origem por padrão; confirmar no ambiente.
+
+---
+
+## 9. Metas e medição
+
+Massa de 100 mil produtos com 50 colunas **só em teste** (`MassaDeProdutosIT`, `generate_series` + `jsonb_build_object`). O IT registra `EXPLAIN (ANALYZE, BUFFERS)` e tempo de: primeira página por nome; página no meio (cursor); busca na tela (1 e 2 termos); busca da IA com pergunta natural; contagem; sync de 500. Importação de 50 mil linhas medida em IT com `.xlsx` gerado por `SXSSFWorkbook`.
+
+---
+
+## 10. Frentes e posse de arquivos
+
+| Frente | Branch | Dona de |
+|---|---|---|
+| F (sequencial) | `feat/automacao-produtos` | módulo `crm-catalogo` (poms, Dockerfile), V150, domínio (§1), `FlagDoCatalogo`, `FalhaDoCatalogo`, `ProblemasDoCatalogo`, capacidade `automacao.produtos`, porta `ArmazenamentoDoCatalogo` + fake em memória para testes, regra de IP público no shared-kernel, `SchemaMigracoesIT` |
+| A | `feat/automacao-produtos-a` | produtos, colunas, busca, contagem, ações em massa, reindexação, internos, `docs/21`, snapshot interno, `MassaDeProdutosIT` |
+| B | `feat/automacao-produtos-b` | adaptador MinIO do catálogo (PostPolicy, leitura assinada, remoção), rotas e job de fotos, miniaturas |
+| C | `feat/automacao-produtos-c` | importação (xlsx/csv/Google Sheets), job, recusadas, exportação |
+| D | `feat/automacao-produtos-d` | `frontend/` inteiro + bloco de textos no `textos.json` |
+
+Arquivos compartilhados (`application.yml`, `FalhaDoCatalogo.Motivo`, `ProblemasDoCatalogo`): cada frente **acrescenta** no fim do seu bloco, sem reordenar; a integração resolve.
+
+---
+
+## Desvios registrados
+
+(cada frente acrescenta: o que o desenho pedia, o que foi feito, por quê)
