@@ -85,7 +85,6 @@ function BotaoDaCelula({ linhaId, coluna, nomeDoProduto, valor, selo, erro, idDo
       type="button"
       data-celula={identificadorDaCelula({ id: linhaId, coluna: coluna.chave })}
       aria-label={preencher(t.editarCelula, { coluna: coluna.rotulo, nome: nomeDoProduto, texto: semValor ? t.celulaVazia : texto })}
-      aria-invalid={erro !== null || undefined}
       aria-describedby={erro ? idDoErro : undefined}
       onClick={onEditar}
       onKeyDown={onTeclaNaGrade}
@@ -98,6 +97,7 @@ function BotaoDaCelula({ linhaId, coluna, nomeDoProduto, valor, selo, erro, idDo
 
 /** Editor aberto: texto, número, moeda, link e o painel expandido do texto longo. */
 function Editor({ coluna, nomeDoProduto, valor, erro, idDoErro, onAlterar, onSair, onTeclaNaEdicao }: PropsDaCelula & { idDoErro: string }) {
+  useAoFechar(onSair);
   const rotulo = `${coluna.rotulo}, ${nomeDoProduto}`;
   const comum = {
     autoFocus: true,
@@ -128,6 +128,18 @@ function Editor({ coluna, nomeDoProduto, valor, erro, idDoErro, onAlterar, onSai
       onFocus={(evento) => evento.currentTarget.setSelectionRange(evento.currentTarget.value.length, evento.currentTarget.value.length)}
       onChange={(evento) => onAlterar(evento.target.value)} />
   );
+}
+
+/**
+ * O editor some quando a navegação muda de célula, e o navegador não dispara `blur` em elemento removido:
+ * sair da célula é avisado também ao desmontar, para a linha não ficar com alteração sem gravar.
+ */
+function useAoFechar(aoFechar: () => void) {
+  const atual = useRef(aoFechar);
+  useEffect(() => {
+    atual.current = aoFechar;
+  });
+  useEffect(() => () => atual.current(), []);
 }
 
 /** Mantém o que foi digitado (`12,`) enquanto o valor gravado é o número lido; texto inválido vai como está. */

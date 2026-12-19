@@ -68,7 +68,7 @@ export function useEdicaoDeProdutos(colunas: readonly ColunaDoProduto[]) {
   const temporizadores = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const contador = useRef(0);
 
-  function mudar(id: string, transformar: (atual: EdicaoDaLinha | undefined) => EdicaoDaLinha | null) {
+  function mudar(id: string, transformar: (atual: EdicaoDaLinha | undefined) => EdicaoDaLinha | null | undefined) {
     const proximo = { ...espelho.current };
     const resultado = transformar(proximo[id]);
     if (resultado) proximo[id] = resultado;

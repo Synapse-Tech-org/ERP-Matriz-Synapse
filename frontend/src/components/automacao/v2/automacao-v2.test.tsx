@@ -57,6 +57,14 @@ beforeEach(() => {
   estado.papel = "GESTOR";
 });
 
+describe("aba Produtos (E258)", () => {
+  it("sem a flag automacao_produtos, o endereço da aba cai na aba padrão e o menu não a mostra", () => {
+    abrir("produtos", []);
+    expect(screen.queryByRole("button", { name: t.menu.produtos })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: t.produtos.tabela })).not.toBeInTheDocument();
+  });
+});
+
 describe("Mensagens do sistema", () => {
   const mensagens = () => [parametro("automacao.mensagens_sistema", JSON.stringify(MENSAGENS))];
   const abrirMensagem = (chave: keyof typeof t.mensagens.eventos) => {

@@ -20,7 +20,7 @@ export function lerLarguras(gravado: string | null): Larguras {
   if (!gravado) return {};
   try {
     const valor: unknown = JSON.parse(gravado);
-    if (typeof valor !== "object" || valor === null) return {};
+    if (typeof valor !== "object" || valor === null || Array.isArray(valor)) return {};
     return Object.fromEntries(Object.entries(valor)
       .filter((par): par is [string, number] => typeof par[1] === "number" && Number.isFinite(par[1]))
       .map(([chave, largura]) => [chave, limitarLargura(largura)]));

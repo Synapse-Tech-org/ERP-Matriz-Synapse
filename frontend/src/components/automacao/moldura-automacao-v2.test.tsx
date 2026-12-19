@@ -19,9 +19,9 @@ vi.mock("@/lib/config/textos-provider", () => ({
 
 import { MolduraAutomacaoV2 } from "./moldura-automacao-v2";
 
-function montar(administrador: boolean, selecionar = vi.fn()) {
+function montar(administrador: boolean, selecionar = vi.fn(), produtos = false) {
   render(
-    <MolduraAutomacaoV2 aba="geral" administrador={administrador} contagens={{ conhecimento: "15" }} onSelecionar={selecionar} resumo={null}>
+    <MolduraAutomacaoV2 aba="geral" administrador={administrador} produtos={produtos} contagens={{ conhecimento: "15" }} onSelecionar={selecionar} resumo={null}>
       <p>Conteúdo</p>
     </MolduraAutomacaoV2>,
   );
@@ -42,8 +42,15 @@ describe("MolduraAutomacaoV2", () => {
     expect(menu.getAllByRole("button").at(-1)).toHaveTextContent("Avançado");
   });
 
+  it("com o catálogo ligado, Produtos entra depois da Base de conhecimento", () => {
+    const menu = montar(true, vi.fn(), true);
+    const nomes = within(menu.getByRole("group", { name: "Assistente de IA" })).getAllByRole("button")
+      .map((botao) => botao.textContent?.replace(/[^\p{L} -]/gu, "").trim());
+    expect(nomes).toEqual(["Personalidade", "Base de conhecimento", "Produtos", "Distribuição", "Funil e comandos"]);
+  });
+
   it("cada item tem um ícone diferente", () => {
-    const menu = montar(true);
+    const menu = montar(true, vi.fn(), true);
     const icones = menu.getAllByRole("button").map((botao) => botao.querySelector('[data-slot="icone-frontend-v2"]')?.textContent);
     expect(new Set(icones).size).toBe(icones.length);
   });

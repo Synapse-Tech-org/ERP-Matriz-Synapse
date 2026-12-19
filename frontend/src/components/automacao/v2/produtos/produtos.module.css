@@ -500,3 +500,4 @@
   .contadores { grid-template-columns: minmax(0, 1fr); }
   .dica { display: none; }
 }
+.soltar { position: relative; }
