@@ -21,6 +21,8 @@ import { useDensidadeDasListas } from "@/lib/config/preferencia-densidade";
 import estilosV2 from "./configuracoes-v2.module.css";
 import { NotificacoesV2 } from "./notificacoes-v2";
 import { PreferenciasDeAparencia } from "./preferencias-de-aparencia";
+import { CartaoDoTutorial } from "@/components/tutorial/cartao-do-tutorial";
+import { VideoTutorialSchema } from "@/lib/config/schema";
 import { useTextos } from "@/lib/config/textos-provider";
 import { useAtualizarMeuUsuario, useAtualizarMinhaFoto, useMeuUsuario, useRemoverMinhaFoto } from "@/lib/equipe/use-equipe";
 
@@ -32,6 +34,8 @@ function dataDaSenha(valor: string | null, t: ReturnType<typeof useTextos>["conf
 export function PaginaConfiguracoes() {
   const textos = useTextos();
   const t = textos.configuracoes;
+  // Catálogo sem a seção de primeiro acesso ainda ganha o vídeo padrão na Ajuda.
+  const video = textos.trocarSenha.primeiroAcesso?.video ?? VideoTutorialSchema.parse({});
   const papeis: Record<string, string | undefined> = textos.administracao?.acessos?.papeis ?? {};
   const [aba, setAba] = useState("perfil");
   const envio = useEnterEnviaMensagem();
@@ -278,6 +282,7 @@ export function PaginaConfiguracoes() {
             <section id="configuracoes-ajuda" ref={(secao) => { secoes.current.ajuda = secao; }} tabIndex={-1} className="min-h-full space-y-3 outline-none">
               <h2 className="text-lg font-bold tracking-tight">{t.abaAjuda}</h2>
               <div className={estilosV2.ajuda}>
+                {video.url && <CartaoDoTutorial video={video} className={estilosV2.apoio} />}
                 <article className={estilosV2.apoio}>
                   <MessageSquareHeart aria-hidden />
                   <ArrowUpRight aria-hidden />
