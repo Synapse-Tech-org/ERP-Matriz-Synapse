@@ -128,11 +128,29 @@ describe("CSS das paletas aplicado sobre o tema da instância", () => {
     raiz.classList.remove("dark");
   });
 
-  it.each([["claro", false], ["escuro", true]])("padrão da empresa mantém o tema da instância (%s)", (_m, escuro) => {
-    aplicar(temaDisbrel, "empresa", "vermelho", escuro);
+  it.each([["claro", false, "#8e0000"], ["escuro", true, "#d83535"]])(
+    "padrão da empresa mantém o tema da instância e leva a cor dela às telas V2 (%s)",
+    (_m, escuro, enfase) => {
+      aplicar(temaDisbrel, "empresa", "vermelho", escuro);
 
-    expect(valor("--fundo-sidebar")).toBe("#4a0000");
-    expect(valor("--cor-primaria")).toBe("#8e0000");
+      expect(valor("--fundo-sidebar")).toBe("#4a0000");
+      expect(valor("--cor-primaria")).toBe("#8e0000");
+      // Sem isto os CSS modules do V2 caem no azul fixo que usam como reserva.
+      expect(valor("--cor-enfase")).toBe(enfase);
+    },
+  );
+
+  // O destaque "azul" é o de quem não tem corDestaquePadrao: não pode vencer o tema vermelho.
+  it.each([["claro", false], ["escuro", true]])("empresa sem corDestaquePadrao usa a primária dela (%s)", (_m, escuro) => {
+    aplicar({ ...temaDisbrel, corDestaquePadrao: undefined }, "empresa", "azul", escuro);
+
+    expect(valor("--cor-enfase")).toBe("#8e0000");
+    expect(valor("--cor-destaque")).toBe("#8e0000");
+  });
+
+  it("instância sem tema próprio não ganha cor de ênfase: o V2 continua como era", () => {
+    aplicar(temaPadrao, "empresa", "azul");
+
     expect(valor("--cor-enfase")).toBe("");
   });
 

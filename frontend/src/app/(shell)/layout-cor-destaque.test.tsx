@@ -24,7 +24,8 @@ vi.mock("@/components/auth/sinalizador-shell-pronto", () => ({ SinalizadorShellP
 vi.mock("@/components/auth/aviso-conta-teste", () => ({ AvisoContaTeste: () => null }));
 vi.mock("@/lib/config/fetch-config", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/config/fetch-config")>(),
-  buscarTema: async () => tema.atual,
+  // O tema validado sempre tem a primária; os casos daqui só variam o destaque.
+  buscarTema: async () => ({ corPrimaria: "#1F74E0", ...tema.atual }),
   temaParaCssVariaveis: () => ":root{}",
 }));
 
