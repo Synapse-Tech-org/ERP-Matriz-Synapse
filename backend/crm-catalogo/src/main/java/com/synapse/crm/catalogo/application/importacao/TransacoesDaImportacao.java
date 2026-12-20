@@ -21,12 +21,12 @@ import com.synapse.crm.catalogo.application.importacao.ProdutosDaImportacao.Prod
 import com.synapse.crm.catalogo.application.importacao.ProdutosDaImportacao.ProdutoNovo;
 import com.synapse.crm.catalogo.domain.ColunaDoProduto;
 import com.synapse.crm.catalogo.domain.TextoDeBusca;
-import com.synapse.crm.catalogo.domain.planilha.ErroDeCelula;
 import com.synapse.crm.catalogo.domain.planilha.DecisaoDaLinha;
 import com.synapse.crm.catalogo.domain.planilha.DecisaoDaLinha.Atualizar;
 import com.synapse.crm.catalogo.domain.planilha.DecisaoDaLinha.Criar;
 import com.synapse.crm.catalogo.domain.planilha.DecisaoDaLinha.Recusar;
 import com.synapse.crm.catalogo.domain.planilha.DecisaoDaLinha.SemEfeito;
+import com.synapse.crm.catalogo.domain.planilha.ErroDeCelula;
 import com.synapse.crm.catalogo.domain.planilha.LinhaDaPlanilha;
 import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao;
 import com.synapse.crm.catalogo.domain.planilha.PlanejadorDaImportacao;
