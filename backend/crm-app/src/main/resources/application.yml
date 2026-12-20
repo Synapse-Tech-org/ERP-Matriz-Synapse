@@ -591,6 +591,15 @@ synapse:
       ia: 1h
       download: 5m
     politica-de-envio: 10m
+    # Frente A: jobs em lotes curtos (acao em massa e reindexacao da busca), contagem do menu em cache por
+    # replica, e o teto de candidatos da segunda fase da busca da IA (qualquer termo).
+    processamento:
+      lote: 1000
+      lease: 2m
+      contagem-em-cache: 15s
+      candidatos-da-ia: 2000
+      intervalo-acoes-em-massa-ms: 2000
+      intervalo-reindexacao-ms: 2000
 
   alertas:
     webhook-grupo: ${ALERTA_WEBHOOK:}
