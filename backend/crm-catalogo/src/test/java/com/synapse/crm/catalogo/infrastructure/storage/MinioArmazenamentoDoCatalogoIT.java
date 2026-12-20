@@ -43,7 +43,9 @@ import com.synapse.crm.catalogo.application.PoliticaDeEnvio;
 class MinioArmazenamentoDoCatalogoIT {
 
     private static final DockerImageName IMAGEM = DockerImageName
-            .parse("quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z")
+            // A MinIO tirou as imagens publicas do quay.io e do Docker Hub (pull anonimo da 401); a da
+            // Chainguard e publica e roda o mesmo binario (entrypoint /usr/bin/minio).
+            .parse("cgr.dev/chainguard/minio:latest")
             .asCompatibleSubstituteFor("minio/minio");
     private static final long CINCO_MB = 5L * 1024 * 1024;
     private static final String ORIGEM_DO_CRM = "https://crm.cliente.exemplo";

@@ -598,3 +598,7 @@ Contrato OpenAPI (achados do `verify` completo, sem mudar o JSON das rotas):
 
 - `MapeamentoDaImportacao.Destino` virou `DestinoDaColuna`. O springdoc dá aos schemas o nome simples da classe. Assim, o `Destino` do catálogo (`indice`, `coluna`) substituía o `Destino` do atendimento (`id`, `nome`) em `GET /internal/v1/atendimentos/atendentes`, e o `ContratoInternalV1IT` acusava a mudança do contrato interno.
 - As 35 operações do catálogo (33 públicas e 2 internas) ganharam `@Operation` com resumo e descrição, exigidos pelo `OpenApiIT`. Por isso o `crm-catalogo` passa a depender de `swagger-annotations-jakarta`, como `crm-atendimento` e `crm-campanhas`.
+
+CI (PR #417):
+
+- Os ITs com MinIO real usavam `quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z`. O CI recebeu 401 no pull: a MinIO tirou as imagens públicas do quay.io e do Docker Hub, e o pull anônimo é recusado nos dois. Os testes passam a usar `cgr.dev/chainguard/minio:latest`, que é pública e roda o mesmo binário. **Risco fora da E258:** o `dokploy-stack.yml` usa a mesma imagem do quay.io; um nó sem a imagem em cache não consegue subir o MinIO.

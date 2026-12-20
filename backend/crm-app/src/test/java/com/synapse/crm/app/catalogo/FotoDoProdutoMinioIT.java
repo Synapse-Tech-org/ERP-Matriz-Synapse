@@ -56,7 +56,9 @@ import com.synapse.crm.catalogo.application.ArmazenamentoDoCatalogo;
 class FotoDoProdutoMinioIT extends PostgresIT {
 
     private static final MinIOContainer MINIO = new MinIOContainer(DockerImageName
-            .parse("quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z")
+            // A MinIO tirou as imagens publicas do quay.io e do Docker Hub (pull anonimo da 401); a da
+            // Chainguard e publica e roda o mesmo binario (entrypoint /usr/bin/minio).
+            .parse("cgr.dev/chainguard/minio:latest")
             .asCompatibleSubstituteFor("minio/minio"));
     private static final List<String> VARIANTES = List.of("original", "p.webp", "m.webp", "g.webp");
 
