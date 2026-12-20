@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query";
 
 import { ErroDeApi } from "@/lib/api/errors";
+import { codigoDoCatalogo } from "./problemas";
 
 import {
   atualizarColuna, consultarAcao, consultarExportacao, consultarFoto, consultarImportacao,
@@ -125,7 +126,7 @@ export function useFotoDoProduto(produtoId: string | null) {
       try {
         return (await consultarFoto(produtoId!)) ?? null;
       } catch (erro) {
-        if (erro instanceof ErroDeApi && erro.status === 404 && erro.problema?.codigo !== "CATALOGO_DESLIGADO") return null;
+        if (erro instanceof ErroDeApi && erro.status === 404 && codigoDoCatalogo(erro) !== "CATALOGO_DESLIGADO") return null;
         throw erro;
       }
     },
