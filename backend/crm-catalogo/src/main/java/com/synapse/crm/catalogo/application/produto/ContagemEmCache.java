@@ -6,13 +6,16 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.synapse.crm.catalogo.application.ProcessamentoDoCatalogo;
 
 /**
  * Contagem do menu em memoria, por replica (desenho, secao 3.1): o contador e consultado a cada troca de aba e
- * um {@code count(*)} de 100 mil linhas nao precisa rodar a cada vez. Toda escrita desta replica invalida; a
- * das outras aparece em ate {@code contagem-em-cache}.
+ * um {@code count(*)} de 100 mil linhas nao precisa rodar a cada vez. Toda escrita desta replica invalida (tela,
+ * acao em massa sincrona e cada lote do job, cada lote da importacao); a das outras aparece em ate
+ * {@code contagem-em-cache}.
  */
 @Component
 public class ContagemEmCache {
@@ -39,7 +42,19 @@ public class ContagemEmCache {
         return nova;
     }
 
+    /**
+     * Esquece a contagem agora e, dentro de transacao, de novo no fim dela: sem a segunda vez, uma leitura entre a
+     * invalidacao e o commit guardaria o numero antigo por mais {@code contagem-em-cache}.
+     */
     public void invalidar() {
         guardada.set(null);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    guardada.set(null);
+                }
+            });
+        }
     }
 }

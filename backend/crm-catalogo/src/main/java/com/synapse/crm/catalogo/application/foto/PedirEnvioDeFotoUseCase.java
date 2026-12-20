@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.ArmazenamentoDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
@@ -41,7 +42,7 @@ public class PedirEnvioDeFotoUseCase {
             UUID imagemId, URI url, Map<String, String> campos, long tamanhoMaximo, List<String> tipos,
             Instant expiraEm) {}
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.produtos')")
+    @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public EnvioDeFoto executar(UUID produtoId, String tipo, Long bytes) {
         long tamanhoMaximo = limites.foto().tamanhoMaximo().toBytes();
         validar(tipo, bytes, tamanhoMaximo);

@@ -11,16 +11,13 @@ import java.util.stream.IntStream;
 
 import javax.sql.DataSource;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.synapse.crm.catalogo.application.importacao.ProdutosDaImportacao;
-import com.synapse.crm.catalogo.domain.ColunaDoProduto;
 import com.synapse.crm.catalogo.domain.OrigemDoProduto;
 import com.synapse.crm.catalogo.domain.planilha.ProdutoExistente;
 import com.synapse.crm.sharedkernel.persistencia.Pools;
@@ -47,29 +44,12 @@ class ProdutosDaImportacaoJdbc implements ProdutosDaImportacao {
             + " busca = ?, versao_busca = ?, versao = versao + 1, atualizado_em = now(), atualizado_por = ?"
             + " WHERE id = ? AND excluido_em IS NULL";
 
-    private static final String SQL_EVENTO = "INSERT INTO produto_evento (produto_id, tipo, origem, ator_id,"
-            + " importacao_id, alteracoes) VALUES (?, ?, 'IMPORTACAO', ?, ?, CAST(? AS jsonb))";
-
     private final NamedParameterJdbcTemplate jdbc;
     private final JsonDoCatalogo json;
 
-    ProdutosDaImportacaoJdbc(@Qualifier(Pools.GENERAL_DATA_SOURCE) DataSource geral, ObjectMapper mapper) {
-        this.jdbc = new NamedParameterJdbcTemplate(new JdbcTemplate(geral));
-        this.json = new JsonDoCatalogo(mapper);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<ColunaDoProduto> colunas() {
-        return ColunasDoCatalogoJdbc.todas(jdbc, json);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public int versaoDaBusca() {
-        Integer versao = jdbc.queryForObject("SELECT versao_busca FROM catalogo_estado", new MapSqlParameterSource(),
-                Integer.class);
-        return versao == null ? 1 : versao;
+    ProdutosDaImportacaoJdbc(@Qualifier(Pools.GENERAL_DATA_SOURCE) DataSource geral, JsonDoCatalogo json) {
+        this.jdbc = SqlDoCatalogo.jdbc(geral);
+        this.json = json;
     }
 
     @Override
@@ -123,14 +103,4 @@ class ProdutosDaImportacaoJdbc implements ProdutosDaImportacao {
         });
     }
 
-    @Override
-    public void registrarEventos(List<EventoDeImportacao> eventos) {
-        jdbc.getJdbcTemplate().batchUpdate(SQL_EVENTO, eventos, eventos.size(), (ps, e) -> {
-            ps.setObject(1, e.produtoId());
-            ps.setString(2, e.tipo());
-            ps.setObject(3, e.atorId());
-            ps.setObject(4, e.importacaoId());
-            ps.setString(5, e.alteracoes() == null ? null : json.escrever(e.alteracoes()));
-        });
-    }
 }

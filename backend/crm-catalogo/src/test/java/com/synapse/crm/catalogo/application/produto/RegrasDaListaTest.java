@@ -81,6 +81,41 @@ class RegrasDaListaTest {
     }
 
     @Test
+    void filtroComValorNuloECampoRecusadoComoFiltroInvalidoENaoNpe() {
+        Map<String, Object> f = new java.util.HashMap<>();
+        f.put("cor", null);
+
+        assertMotivo(() -> FiltroDeProdutos.deMapa(Map.of("f", f)), Motivo.FILTRO_INVALIDO);
+    }
+
+    @Test
+    void filtroGravadoPelaExportacaoAntigaComBooleanoTipadoAindaLe() {
+        FiltroDeProdutos lido = FiltroDeProdutos.deMapa(Map.of("foto", "com", "f", Map.of("importado", true)));
+
+        assertThat(lido.foto()).isEqualTo(FiltroDeProdutos.Foto.COM);
+        assertThat(lido.campos()).containsEntry("importado", "true");
+    }
+
+    @Test
+    void eventoDaFotoLevaSoIdsEAceitaAnteriorNulo() {
+        UUID nova = UUID.randomUUID();
+        EventoDoProduto evento = EventoDoProduto.daFoto(ID, OrigemDoProduto.MANUAL, null, null, nova);
+
+        assertThat(evento.tipo()).isEqualTo(TipoDeEvento.FOTO);
+        assertThat(evento.alteracoes()).containsEntry("foto", Arrays.asList(null, nova.toString()));
+    }
+
+    @Test
+    void eventoDaImportacaoTemOrigemEImportacao() {
+        UUID importacao = UUID.randomUUID();
+        EventoDoProduto evento = EventoDoProduto.daImportacao(ID, TipoDeEvento.ALTERADO, null, importacao,
+                Map.of("preco", Arrays.asList(1, 2)));
+
+        assertThat(evento.origem()).isEqualTo(OrigemDoProduto.IMPORTACAO);
+        assertThat(evento.importacaoId()).isEqualTo(importacao);
+    }
+
+    @Test
     void alteracoesTrazemSoOQueMudouComAntesEDepois() {
         ProdutoGravado antes = new ProdutoGravado(ID, "Broca", "broca", "BR-1",
                 Map.of("preco", new BigDecimal("10.50"), "estoque", 3), true, OrigemDoProduto.MANUAL, 0, null,

@@ -10,8 +10,10 @@ import java.util.stream.IntStream;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
+import com.synapse.crm.catalogo.application.coluna.ColunaRepositorio;
 import com.synapse.crm.catalogo.application.planilha.ArquivoTemporario;
 import com.synapse.crm.catalogo.application.planilha.LeitorDePlanilhas;
 import com.synapse.crm.catalogo.application.planilha.ParametrosDasPlanilhas;
@@ -32,15 +34,15 @@ public class AnalisarImportacaoUseCase {
     private final ImportacoesRepositorio importacoes;
     private final ArquivoDaImportacao arquivos;
     private final LeitorDePlanilhas leitor;
-    private final ProdutosDaImportacao produtos;
+    private final ColunaRepositorio colunas;
     private final ParametrosDasPlanilhas parametros;
 
     public AnalisarImportacaoUseCase(ImportacoesRepositorio importacoes, ArquivoDaImportacao arquivos,
-            LeitorDePlanilhas leitor, ProdutosDaImportacao produtos, ParametrosDasPlanilhas parametros) {
+            LeitorDePlanilhas leitor, ColunaRepositorio colunas, ParametrosDasPlanilhas parametros) {
         this.importacoes = importacoes;
         this.arquivos = arquivos;
         this.leitor = leitor;
-        this.produtos = produtos;
+        this.colunas = colunas;
         this.parametros = parametros;
     }
 
@@ -52,7 +54,7 @@ public class AnalisarImportacaoUseCase {
     public record Analise(String aba, List<String> cabecalho, List<List<String>> amostra, List<Destino> sugestao,
             List<TipoDeColuna> tiposSugeridos) {}
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.produtos')")
+    @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public Analise executar(UUID id, Optional<String> abaPedida) {
         Importacao importacao = ImportacaoEditavel.exigirEditavel(importacoes, id);
         try (ArquivoTemporario arquivo = arquivos.baixar(importacao)) {
@@ -90,7 +92,7 @@ public class AnalisarImportacaoUseCase {
         List<List<String>> amostra = linhas.stream()
                 .map(l -> IntStream.range(0, cabecalho.size()).mapToObj(l::celula).toList())
                 .toList();
-        List<Optional<String>> sugestao = SugestaoDeMapeamento.sugerir(cabecalho, produtos.colunas());
+        List<Optional<String>> sugestao = SugestaoDeMapeamento.sugerir(cabecalho, this.colunas.todas());
         List<Destino> destinos = IntStream.range(0, cabecalho.size())
                 .mapToObj(i -> new Destino(i, sugestao.get(i).orElse(null)))
                 .toList();

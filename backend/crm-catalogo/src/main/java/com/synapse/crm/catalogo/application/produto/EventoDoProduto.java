@@ -1,6 +1,7 @@
 package com.synapse.crm.catalogo.application.produto;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -34,5 +35,27 @@ public record EventoDoProduto(
     /** Evento novo, de uma acao manual pela tela. */
     public static EventoDoProduto manual(UUID produtoId, TipoDeEvento tipo, UUID atorId, Map<String, Object> alteracoes) {
         return new EventoDoProduto(null, produtoId, tipo, OrigemDoProduto.MANUAL, atorId, null, alteracoes, null);
+    }
+
+    /** Evento novo de uma linha de planilha ({@code CRIADO} ou {@code ALTERADO}); ator = quem importou. */
+    public static EventoDoProduto daImportacao(UUID produtoId, TipoDeEvento tipo, UUID atorId, UUID importacaoId,
+            Map<String, ?> alteracoes) {
+        return new EventoDoProduto(null, produtoId, tipo, OrigemDoProduto.IMPORTACAO, atorId, importacaoId,
+                alteracoes == null ? null : Map.<String, Object>copyOf(alteracoes), null);
+    }
+
+    /**
+     * Troca da foto principal: {@code {"foto":[anterior, nova]}}, so ids — nunca chave do storage.
+     *
+     * @param atorId {@code null} quando foi o job que concluiu a foto
+     */
+    public static EventoDoProduto daFoto(UUID produtoId, OrigemDoProduto origem, UUID atorId, UUID anterior,
+            UUID nova) {
+        return new EventoDoProduto(null, produtoId, TipoDeEvento.FOTO, origem, atorId, null,
+                Map.of("foto", Arrays.asList(texto(anterior), texto(nova))), null);
+    }
+
+    private static String texto(UUID id) {
+        return id == null ? null : id.toString();
     }
 }

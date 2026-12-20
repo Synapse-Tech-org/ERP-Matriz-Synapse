@@ -15,14 +15,21 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.ArmazenamentoDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
 import com.synapse.crm.catalogo.application.FlagDoCatalogo;
+import com.synapse.crm.catalogo.application.coluna.ColunaRepositorio;
 import com.synapse.crm.catalogo.application.planilha.ArquivoTemporario;
 import com.synapse.crm.catalogo.application.planilha.EscritorDePlanilhas;
 import com.synapse.crm.catalogo.application.planilha.EscritorDePlanilhas.Gravador;
 import com.synapse.crm.catalogo.application.planilha.ParametrosDasPlanilhas;
+import com.synapse.crm.catalogo.application.produto.CriterioDeProdutos;
+import com.synapse.crm.catalogo.application.produto.CursorDaLista;
+import com.synapse.crm.catalogo.application.produto.OrdemDaLista;
+import com.synapse.crm.catalogo.application.produto.ProdutoGravado;
+import com.synapse.crm.catalogo.application.produto.ProdutoRepositorio;
 import com.synapse.crm.catalogo.domain.ColunaDoProduto;
 import com.synapse.crm.catalogo.domain.TipoDeColuna;
 
@@ -31,6 +38,9 @@ import com.synapse.crm.catalogo.domain.TipoDeColuna;
  * uma exportacao pendente (lease, {@code SKIP LOCKED}) e gera o arquivo inteiro num arquivo local — paginas de
  * {@code pagina-da-exportacao} produtos por keyset {@code (nome_ordem, id)}, cada uma numa leitura curta — e o
  * envia ao storage. Colunas: Nome, Codigo, as ativas na ordem da tela, Ativo.
+ *
+ * <p>Os produtos saem da mesma consulta da lista ({@link ProdutoRepositorio#listar}, ordem por nome) com o
+ * filtro gravado resolvido contra as colunas atuais: coluna do filtro que deixou de ser filtravel → {@code FALHOU}.
  */
 @Service
 public class ProcessarExportacaoUseCase {
@@ -42,16 +52,21 @@ public class ProcessarExportacaoUseCase {
     private static final int EXPIRADAS_POR_RODADA = 50;
 
     private final ExportacoesRepositorio exportacoes;
+    private final ColunaRepositorio colunas;
+    private final ProdutoRepositorio produtos;
     private final EscritorDePlanilhas escritor;
     private final ArmazenamentoDoCatalogo armazenamento;
     private final FlagDoCatalogo flag;
     private final ParametrosDasPlanilhas parametros;
     private final Clock relogio;
 
-    public ProcessarExportacaoUseCase(ExportacoesRepositorio exportacoes, EscritorDePlanilhas escritor,
+    public ProcessarExportacaoUseCase(ExportacoesRepositorio exportacoes, ColunaRepositorio colunas,
+            ProdutoRepositorio produtos, EscritorDePlanilhas escritor,
             ArmazenamentoDoCatalogo armazenamento, FlagDoCatalogo flag, ParametrosDasPlanilhas parametros,
             Clock relogio) {
         this.exportacoes = exportacoes;
+        this.colunas = colunas;
+        this.produtos = produtos;
         this.escritor = escritor;
         this.armazenamento = armazenamento;
         this.flag = flag;
@@ -60,7 +75,7 @@ public class ProcessarExportacaoUseCase {
     }
 
     /** @return produtos exportados nesta rodada */
-    @PreAuthorize("hasRole('SERVICO')")
+    @PreAuthorize(AcessoAoCatalogo.SERVICO)
     public int executar() {
         if (!flag.ligada()) {
             return 0;
@@ -86,22 +101,24 @@ public class ProcessarExportacaoUseCase {
     }
 
     private int gerar(Exportacao exportacao) {
-        List<ColunaDoProduto> colunas = exportacoes.colunas().stream()
+        List<ColunaDoProduto> todas = this.colunas.todas();
+        CriterioDeProdutos criterio = exportacao.filtro().resolver(todas);
+        List<ColunaDoProduto> colunas = todas.stream()
                 .sorted(Comparator.comparingInt(ColunaDoProduto::ordem))
                 .toList();
         List<ColunaDoProduto> deValores = colunas.stream().filter(ColunaDoProduto::guardaValor).toList();
-        int total = exportacoes.contar(exportacao.filtro());
+        int total = Math.toIntExact(produtos.contarQueCasam(criterio, Integer.MAX_VALUE));
         exportacoes.registrarTotal(exportacao.id(), total);
         int processadas = 0;
         try (ArquivoTemporario arquivo = ArquivoTemporario.criar()) {
             try (OutputStream saida = arquivo.escrever();
                     Gravador gravador = escritor.abrir(exportacao.formato(), saida, cabecalho(colunas, deValores))) {
-                Optional<ProdutoExportado> ultimo = Optional.empty();
-                for (List<ProdutoExportado> pagina = proxima(exportacao, ultimo); !pagina.isEmpty();
-                        pagina = proxima(exportacao, ultimo)) {
+                CursorDaLista apos = null;
+                for (List<ProdutoGravado> pagina = proxima(criterio, apos); !pagina.isEmpty();
+                        pagina = proxima(criterio, apos)) {
                     pagina.forEach(p -> gravador.linha(linha(p, deValores)));
                     processadas += pagina.size();
-                    ultimo = Optional.of(pagina.get(pagina.size() - 1));
+                    apos = CursorDaLista.apos(OrdemDaLista.NOME, pagina.getLast());
                     exportacoes.registrarProgresso(exportacao.id(), processadas,
                             Instant.now(relogio).plus(parametros.lease()));
                 }
@@ -116,8 +133,9 @@ public class ProcessarExportacaoUseCase {
         return processadas;
     }
 
-    private List<ProdutoExportado> proxima(Exportacao exportacao, Optional<ProdutoExportado> ultimo) {
-        return exportacoes.pagina(exportacao.filtro(), ultimo, parametros.paginaDaExportacao());
+    /** @param apos {@code null} na primeira pagina */
+    private List<ProdutoGravado> proxima(CriterioDeProdutos criterio, CursorDaLista apos) {
+        return produtos.listar(criterio, OrdemDaLista.NOME, apos, parametros.paginaDaExportacao());
     }
 
     private static List<String> cabecalho(List<ColunaDoProduto> colunas, List<ColunaDoProduto> deValores) {
@@ -134,7 +152,7 @@ public class ProcessarExportacaoUseCase {
                 .orElse(padrao);
     }
 
-    private static List<Object> linha(ProdutoExportado produto, List<ColunaDoProduto> deValores) {
+    private static List<Object> linha(ProdutoGravado produto,List<ColunaDoProduto> deValores) {
         List<Object> celulas = new ArrayList<>(deValores.size() + 3);
         celulas.add(produto.nome());
         celulas.add(produto.codigo());

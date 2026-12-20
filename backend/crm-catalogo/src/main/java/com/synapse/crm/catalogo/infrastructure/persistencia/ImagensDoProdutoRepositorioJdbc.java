@@ -3,7 +3,6 @@ package com.synapse.crm.catalogo.infrastructure.persistencia;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.synapse.crm.catalogo.application.foto.ImagemDoProduto;
 import com.synapse.crm.catalogo.application.foto.ImagensDoProdutoRepositorio;
+import com.synapse.crm.catalogo.application.produto.EventoDoProduto;
+import com.synapse.crm.catalogo.domain.OrigemDoProduto;
 import com.synapse.crm.catalogo.domain.StatusDaImagem;
 import com.synapse.crm.sharedkernel.persistencia.Pools;
 
@@ -41,11 +42,14 @@ class ImagensDoProdutoRepositorioJdbc implements ImagensDoProdutoRepositorio {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper json;
+    private final EventosDoProdutoJdbc eventos;
     private final RowMapper<ImagemDoProduto> linha = this::linha;
 
-    ImagensDoProdutoRepositorioJdbc(@Qualifier(Pools.GENERAL_DATA_SOURCE) DataSource geral, ObjectMapper json) {
+    ImagensDoProdutoRepositorioJdbc(@Qualifier(Pools.GENERAL_DATA_SOURCE) DataSource geral, ObjectMapper json,
+            EventosDoProdutoJdbc eventos) {
         this.jdbc = new NamedParameterJdbcTemplate(geral);
         this.json = json;
+        this.eventos = eventos;
     }
 
     @Override
@@ -111,7 +115,7 @@ class ImagensDoProdutoRepositorioJdbc implements ImagensDoProdutoRepositorio {
         if (anterior.isPresent()) {
             jdbc.update("UPDATE produto SET imagem_principal_id = NULL, atualizado_em = now() WHERE id = :p",
                     Map.of("p", produtoId));
-            registrarEvento(produtoId, "MANUAL", atorId, anterior.get(), null);
+            registrarEvento(produtoId, OrigemDoProduto.MANUAL, atorId, anterior.get(), null);
         }
         return marcadas;
     }
@@ -166,7 +170,7 @@ class ImagensDoProdutoRepositorioJdbc implements ImagensDoProdutoRepositorio {
         jdbc.update("UPDATE produto SET imagem_principal_id = :id, atualizado_em = now() WHERE id = :p", parametros);
         String origem = jdbc.queryForObject("SELECT origem FROM produto_imagem WHERE id = :id", parametros,
                 String.class);
-        registrarEvento(produtoId.get(), origem, null, anterior.orElse(null), imagemId);
+        registrarEvento(produtoId.get(), OrigemDoProduto.valueOf(origem), null, anterior.orElse(null), imagemId);
         return Conclusao.PRINCIPAL;
     }
 
@@ -229,17 +233,9 @@ class ImagensDoProdutoRepositorioJdbc implements ImagensDoProdutoRepositorio {
                 Boolean.class));
     }
 
-    /** {@code alteracoes = {"foto": [anterior, nova]}}: so ids, nunca chave do storage. */
-    private void registrarEvento(UUID produtoId, String origem, UUID atorId, UUID anterior, UUID nova) {
-        String alteracoes = escrever(Map.of("foto", Arrays.asList(texto(anterior), texto(nova))));
-        jdbc.update("INSERT INTO produto_evento (produto_id, tipo, origem, ator_id, alteracoes)"
-                + " VALUES (:p, 'FOTO', :origem, :ator, CAST(:alteracoes AS jsonb))",
-                new MapSqlParameterSource("p", produtoId).addValue("origem", origem).addValue("ator", atorId)
-                        .addValue("alteracoes", alteracoes));
-    }
-
-    private static String texto(UUID id) {
-        return id == null ? null : id.toString();
+    /** Pelo mesmo caminho dos demais eventos do produto ({@link EventosDoProdutoJdbc}). */
+    private void registrarEvento(UUID produtoId, OrigemDoProduto origem, UUID atorId, UUID anterior, UUID nova) {
+        eventos.registrar(List.of(EventoDoProduto.daFoto(produtoId, origem, atorId, anterior, nova)));
     }
 
     private String escrever(Object valor) {

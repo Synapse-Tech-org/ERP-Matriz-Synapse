@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
 import com.synapse.crm.catalogo.application.planilha.EscritorDePlanilhas;
@@ -33,12 +34,12 @@ public class BaixarRecusasUseCase {
     }
 
     /** Confere existencia e permissao antes de escrever qualquer byte. */
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.produtos')")
+    @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public Importacao exigir(UUID id) {
         return importacoes.buscar(id).orElseThrow(() -> new FalhaDoCatalogo(Motivo.NAO_ENCONTRADO));
     }
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.produtos')")
+    @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public void executar(Importacao importacao, OutputStream destino) {
         List<String> cabecalho = new ArrayList<>(List.of("Linha", "Motivo"));
         cabecalho.addAll(importacao.cabecalho());

@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.ArmazenamentoDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
@@ -47,7 +48,7 @@ public class EnviarPlanilhaUseCase {
      * @param tamanhoDeclarado tamanho que o multipart informou; acima do limite recusa sem ler
      * @param nomeOriginal nome do arquivo no computador do usuario: so a extensao conta; nunca vai para log
      */
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.produtos')")
+    @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public ImportacaoCriada executar(InputStream conteudo, long tamanhoDeclarado, String nomeOriginal) {
         long maximo = limites.importacao().tamanhoMaximo().toBytes();
         if (tamanhoDeclarado > maximo) {

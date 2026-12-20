@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.ArmazenamentoDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FlagDoCatalogo;
@@ -46,7 +47,7 @@ public class LimparImagensDoCatalogoUseCase {
     }
 
     /** @return linhas apagadas nesta rodada */
-    @PreAuthorize("hasRole('SERVICO')")
+    @PreAuthorize(AcessoAoCatalogo.SERVICO)
     public int executar() {
         if (!flag.ligada()) {
             return 0;

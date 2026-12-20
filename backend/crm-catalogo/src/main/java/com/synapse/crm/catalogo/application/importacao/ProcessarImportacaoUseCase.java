@@ -13,11 +13,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.ArmazenamentoDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
 import com.synapse.crm.catalogo.application.FlagDoCatalogo;
 import com.synapse.crm.catalogo.application.LimitesDoCatalogo;
+import com.synapse.crm.catalogo.application.coluna.ColunaRepositorio;
 import com.synapse.crm.catalogo.application.importacao.ImportacoesRepositorio.Contadores;
 import com.synapse.crm.catalogo.application.importacao.TransacoesDaImportacao.Lote;
 import com.synapse.crm.catalogo.application.importacao.TransacoesDaImportacao.Rodada;
@@ -50,7 +52,7 @@ public class ProcessarImportacaoUseCase {
 
     private final TransacoesDaImportacao transacoes;
     private final ImportacoesRepositorio importacoes;
-    private final ProdutosDaImportacao produtos;
+    private final ColunaRepositorio colunas;
     private final ArquivoDaImportacao arquivos;
     private final ArmazenamentoDoCatalogo armazenamento;
     private final FlagDoCatalogo flag;
@@ -59,11 +61,11 @@ public class ProcessarImportacaoUseCase {
     private final Clock relogio;
 
     public ProcessarImportacaoUseCase(TransacoesDaImportacao transacoes, ImportacoesRepositorio importacoes,
-            ProdutosDaImportacao produtos, ArquivoDaImportacao arquivos, ArmazenamentoDoCatalogo armazenamento,
+            ColunaRepositorio colunas, ArquivoDaImportacao arquivos, ArmazenamentoDoCatalogo armazenamento,
             FlagDoCatalogo flag, LimitesDoCatalogo limites, ParametrosDasPlanilhas parametros, Clock relogio) {
         this.transacoes = transacoes;
         this.importacoes = importacoes;
-        this.produtos = produtos;
+        this.colunas = colunas;
         this.arquivos = arquivos;
         this.armazenamento = armazenamento;
         this.flag = flag;
@@ -73,7 +75,7 @@ public class ProcessarImportacaoUseCase {
     }
 
     /** @return linhas gravadas nesta rodada (0 = nada a fazer) */
-    @PreAuthorize("hasRole('SERVICO')")
+    @PreAuthorize(AcessoAoCatalogo.SERVICO)
     public int executar() {
         if (!flag.ligada()) {
             return 0;
@@ -105,7 +107,7 @@ public class ProcessarImportacaoUseCase {
             encerrar(importacao, StatusDaImportacao.CANCELADA, null);
             return 0;
         }
-        List<ColunaDoProduto> colunas = produtos.colunas();
+        List<ColunaDoProduto> colunas = this.colunas.todas();
         MapeamentoDaImportacao mapeamento;
         try {
             mapeamento = MapeamentoDaImportacao.validar(importacao.mapeamento(), importacao.cabecalho().size(),

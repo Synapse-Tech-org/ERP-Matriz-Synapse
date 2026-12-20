@@ -22,7 +22,7 @@ public class ConsultarPermissoesDoCatalogoUseCase {
         this.capacidades = capacidades;
     }
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.ver')")
+    @PreAuthorize(AcessoAoCatalogo.LER)
     public PermissoesDoCatalogo executar() {
         return new PermissoesDoCatalogo(capacidades.permite(CAPACIDADE_EDITAR));
     }

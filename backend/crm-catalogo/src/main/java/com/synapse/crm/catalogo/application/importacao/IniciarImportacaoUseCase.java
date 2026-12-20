@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
 import com.synapse.crm.catalogo.domain.StatusDaImportacao;
@@ -28,7 +29,7 @@ public class IniciarImportacaoUseCase {
         this.relogio = relogio;
     }
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.produtos')")
+    @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public StatusDaImportacao executar(UUID id) {
         Importacao importacao = ImportacaoEditavel.exigirEditavel(importacoes, id);
         if (importacao.status() != StatusDaImportacao.ANALISADA

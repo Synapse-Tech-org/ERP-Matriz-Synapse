@@ -5,13 +5,17 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.synapse.crm.catalogo.domain.ColunaDoProduto;
+import com.synapse.crm.catalogo.application.produto.FiltroDeProdutos;
 import com.synapse.crm.catalogo.domain.planilha.FormatoDePlanilha;
 
-/** Porta de {@code produto_exportacao} e da leitura de produtos que a exportacao faz. Pool geral. */
+/**
+ * Porta de {@code produto_exportacao}. Pool geral. Produtos e colunas exportados vem das portas da lista
+ * ({@code ProdutoRepositorio}, {@code ColunaRepositorio}): o filtro e o mesmo da tela e da acao em massa.
+ */
 public interface ExportacoesRepositorio {
 
-    void criar(UUID id, FormatoDePlanilha formato, FiltroDaExportacao filtro, UUID criadoPor);
+    /** Grava o filtro como foi pedido ({@link FiltroDeProdutos#comoMapa()}). */
+    void criar(UUID id, FormatoDePlanilha formato, FiltroDeProdutos filtro, UUID criadoPor);
 
     Optional<Exportacao> buscar(UUID id);
 
@@ -34,17 +38,4 @@ public interface ExportacoesRepositorio {
 
     /** Esquece o arquivo ({@code objeto = NULL}) depois de remove-lo do storage. */
     void esquecerArquivo(UUID id);
-
-    // ---- produtos ------------------------------------------------------------------------------
-
-    List<ColunaDoProduto> colunas();
-
-    int contar(FiltroDaExportacao filtro);
-
-    /**
-     * Pagina por {@code (nome_ordem, id)}, so nao excluidos.
-     *
-     * @param apos ultimo da pagina anterior, ou vazio para comecar
-     */
-    List<ProdutoExportado> pagina(FiltroDaExportacao filtro, Optional<ProdutoExportado> apos, int limite);
 }

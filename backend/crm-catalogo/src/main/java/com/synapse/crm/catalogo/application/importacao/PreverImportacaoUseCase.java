@@ -10,8 +10,10 @@ import java.util.stream.IntStream;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
+import com.synapse.crm.catalogo.application.coluna.ColunaRepositorio;
 import com.synapse.crm.catalogo.application.planilha.ArquivoTemporario;
 import com.synapse.crm.catalogo.application.planilha.ParametrosDasPlanilhas;
 import com.synapse.crm.catalogo.domain.ColunaDoProduto;
@@ -36,20 +38,22 @@ public class PreverImportacaoUseCase {
     private final ImportacoesRepositorio importacoes;
     private final ArquivoDaImportacao arquivos;
     private final ProdutosDaImportacao produtos;
+    private final ColunaRepositorio colunas;
     private final ParametrosDasPlanilhas parametros;
 
     public PreverImportacaoUseCase(ImportacoesRepositorio importacoes, ArquivoDaImportacao arquivos,
-            ProdutosDaImportacao produtos, ParametrosDasPlanilhas parametros) {
+            ProdutosDaImportacao produtos, ColunaRepositorio colunas, ParametrosDasPlanilhas parametros) {
         this.importacoes = importacoes;
         this.arquivos = arquivos;
         this.produtos = produtos;
+        this.colunas = colunas;
         this.parametros = parametros;
     }
 
     /** @param celulas a linha como veio, com a largura do cabecalho */
     public record LinhaDaPrevia(int linha, List<String> celulas, List<ErroDeCelula> erros) {}
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.produtos')")
+    @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public List<LinhaDaPrevia> executar(UUID id, List<Destino> pedido, ModoDeImportacao modo) {
         if (modo == null) {
             throw new FalhaDoCatalogo(Motivo.ENTRADA_INVALIDA, "Escolha o modo da importação.", Map.of());
@@ -58,7 +62,7 @@ public class PreverImportacaoUseCase {
         if (!importacao.analisada()) {
             throw new FalhaDoCatalogo(Motivo.ENTRADA_INVALIDA, "Analise a planilha antes da prévia.", Map.of());
         }
-        List<ColunaDoProduto> colunas = produtos.colunas();
+        List<ColunaDoProduto> colunas = this.colunas.todas();
         MapeamentoDaImportacao mapeamento = validar(pedido, importacao, colunas, modo);
         List<LinhaDaPlanilha> linhas = new ArrayList<>();
         try (ArquivoTemporario arquivo = arquivos.baixar(importacao)) {

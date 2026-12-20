@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.FlagDoCatalogo;
 import com.synapse.crm.sharedkernel.identidade.ContextoDeServico;
 
@@ -46,7 +47,7 @@ public class ProcessarImagensDoCatalogoUseCase {
     }
 
     /** @return quantas imagens foram entregues ao executor */
-    @PreAuthorize("hasRole('SERVICO')")
+    @PreAuthorize(AcessoAoCatalogo.SERVICO)
     public int executar() {
         if (!flag.ligada()) {
             return 0;

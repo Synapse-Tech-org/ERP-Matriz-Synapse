@@ -16,7 +16,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Repository;
 
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
@@ -48,10 +47,13 @@ class ProdutoRepositorioJdbc implements ProdutoRepositorio {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final JsonDoCatalogo json;
+    private final EventosDoProdutoJdbc eventos;
 
-    ProdutoRepositorioJdbc(@Qualifier(Pools.GENERAL_DATA_SOURCE) DataSource geral, JsonDoCatalogo json) {
+    ProdutoRepositorioJdbc(@Qualifier(Pools.GENERAL_DATA_SOURCE) DataSource geral, JsonDoCatalogo json,
+            EventosDoProdutoJdbc eventos) {
         this.jdbc = SqlDoCatalogo.jdbc(geral);
         this.json = json;
+        this.eventos = eventos;
     }
 
     @Override
@@ -130,20 +132,7 @@ class ProdutoRepositorioJdbc implements ProdutoRepositorio {
 
     @Override
     public void registrar(List<EventoDoProduto> eventos) {
-        if (eventos.isEmpty()) {
-            return;
-        }
-        SqlParameterSource[] lote = eventos.stream().map(e -> new MapSqlParameterSource()
-                        .addValue("produto", e.produtoId())
-                        .addValue("tipo", e.tipo().name())
-                        .addValue("origem", e.origem().name())
-                        .addValue("ator", e.atorId())
-                        .addValue("importacao", e.importacaoId())
-                        .addValue("alteracoes", e.alteracoes() == null ? null : json.escrever(e.alteracoes())))
-                .toArray(SqlParameterSource[]::new);
-        jdbc.batchUpdate("""
-                INSERT INTO produto_evento (produto_id, tipo, origem, ator_id, importacao_id, alteracoes)
-                VALUES (:produto, :tipo, :origem, :ator, :importacao, CAST(:alteracoes AS jsonb))""", lote);
+        this.eventos.registrar(eventos);
     }
 
     @Override

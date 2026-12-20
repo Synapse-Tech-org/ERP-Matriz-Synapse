@@ -3,6 +3,7 @@ package com.synapse.crm.catalogo.application.importacao;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.LimitesDoCatalogo;
 import com.synapse.crm.catalogo.application.planilha.ArquivoTemporario;
 
@@ -24,7 +25,7 @@ public class ImportarDoGoogleSheetsUseCase {
         this.limites = limites;
     }
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.produtos')")
+    @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public ImportacaoCriada executar(String url) {
         LinkDoGoogleSheets link = LinkDoGoogleSheets.ler(url);
         try (ArquivoTemporario arquivo = ArquivoTemporario.criar()) {

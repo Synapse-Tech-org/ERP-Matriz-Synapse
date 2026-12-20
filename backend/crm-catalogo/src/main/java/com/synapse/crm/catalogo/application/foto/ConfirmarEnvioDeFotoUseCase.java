@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.ArmazenamentoDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
@@ -36,7 +37,7 @@ public class ConfirmarEnvioDeFotoUseCase {
 
     public record EnvioConfirmado(UUID imagemId, StatusDaImagem status) {}
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.produtos')")
+    @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public EnvioConfirmado executar(UUID produtoId, UUID imagemId) {
         ImagemDoProduto imagem =
                 imagens.buscar(produtoId, imagemId).orElseThrow(() -> new FalhaDoCatalogo(Motivo.NAO_ENCONTRADO));

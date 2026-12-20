@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
 import com.synapse.crm.catalogo.application.planilha.ParametrosDasPlanilhas;
@@ -39,12 +40,12 @@ public class ConsultarImportacaoUseCase {
 
     public record RecusaResumida(int linha, String motivo) {}
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.ver')")
+    @PreAuthorize(AcessoAoCatalogo.LER)
     public Progresso executar(UUID id) {
         return progresso(importacoes.buscar(id).orElseThrow(() -> new FalhaDoCatalogo(Motivo.NAO_ENCONTRADO)));
     }
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.ver')")
+    @PreAuthorize(AcessoAoCatalogo.LER)
     public Optional<Progresso> ativa() {
         return importacoes.ativa().map(this::progresso);
     }

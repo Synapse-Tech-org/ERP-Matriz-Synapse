@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import com.synapse.crm.catalogo.application.AcessoAoCatalogo;
 import com.synapse.crm.catalogo.application.ArmazenamentoDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
@@ -42,7 +43,7 @@ public class ConsultarFotoDoProdutoUseCase {
             UUID imagemId, StatusDaImagem status, String motivo, URI miniaturaUrl, URI ampliadaUrl, Integer largura,
             Integer altura) {}
 
-    @PreAuthorize("hasAnyRole('GESTOR', 'SUBGESTOR', 'ADMINISTRADOR') and @capacidades.permite('automacao.ver')")
+    @PreAuthorize(AcessoAoCatalogo.LER)
     public FotoDoProduto executar(UUID produtoId) {
         ImagemDoProduto ultima =
                 imagens.ultimaTentativa(produtoId).orElseThrow(() -> new FalhaDoCatalogo(Motivo.NAO_ENCONTRADO));

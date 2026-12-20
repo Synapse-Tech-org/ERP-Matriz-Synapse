@@ -52,7 +52,15 @@ public record FiltroDeProdutos(String q, Boolean ativo, Foto foto, Map<String, S
 
     public FiltroDeProdutos {
         q = q == null || q.isBlank() ? null : q.strip();
-        campos = campos == null ? Map.of() : Map.copyOf(campos);
+        campos = campos == null ? Map.of() : semValorAusente(campos);
+    }
+
+    /** {@code "f":{"cor":null}} e erro de quem pediu (400), nao NPE (500) no {@code Map.copyOf}. */
+    private static Map<String, String> semValorAusente(Map<String, String> campos) {
+        if (campos.entrySet().stream().anyMatch(e -> e.getKey() == null || e.getValue() == null)) {
+            throw new FalhaDoCatalogo(Motivo.FILTRO_INVALIDO);
+        }
+        return Map.copyOf(campos);
     }
 
     /** Termos e valores tipados, prontos para o SQL. */
@@ -125,6 +133,6 @@ public record FiltroDeProdutos(String q, Boolean ativo, Foto foto, Map<String, S
         }
         Map<String, String> campos = new LinkedHashMap<>();
         mapa.forEach((chave, v) -> campos.put(String.valueOf(chave), v == null ? null : String.valueOf(v)));
-        return campos;
+        return campos; // valor nulo → FILTRO_INVALIDO no construtor
     }
 }
