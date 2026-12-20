@@ -53,6 +53,13 @@
     <!-- Planilhas: poi (OLE, crm-atendimento) e poi-ooxml (xlsx do catalogo, E258) sempre na mesma versao. -->
     <poi.version>6.0.0</poi.version>
     <commons-csv.version>1.14.1</commons-csv.version>
+    <!-- Leitura de WebP em Java puro (crm-app e fotos do catalogo). -->
+    <twelvemonkeys.version>3.12.0</twelvemonkeys.version>
+    <!-- Gravacao das miniaturas do catalogo em WebP (E258): libwebp nativa empacotada no jar. O leitor
+         nativo e desregistrado no boot (GravadorDeMiniaturas): WebP de entrada continua no TwelveMonkeys.
+         Declara kotlin-stdlib 2.x; o BOM do Spring Boot alinha a 1.9.x, testado no Windows e no
+         eclipse-temurin:21-jre. -->
+    <webp-imageio.version>0.11.0</webp-imageio.version>
 
     <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
     <maven-surefire-plugin.version>3.5.2</maven-surefire-plugin.version>
@@ -127,6 +134,16 @@
         <groupId>org.apache.commons</groupId>
         <artifactId>commons-csv</artifactId>
         <version>${commons-csv.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.twelvemonkeys.imageio</groupId>
+        <artifactId>imageio-webp</artifactId>
+        <version>${twelvemonkeys.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.usefulness</groupId>
+        <artifactId>webp-imageio</artifactId>
+        <version>${webp-imageio.version}</version>
       </dependency>
 
       <!-- Modulos internos: versao gerenciada em um lugar so. -->

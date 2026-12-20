@@ -26,7 +26,6 @@
     <dependency>
       <groupId>com.twelvemonkeys.imageio</groupId>
       <artifactId>imageio-webp</artifactId>
-      <version>3.12.0</version>
     </dependency>
     <!-- Composicao: a aplicacao conhece todos os modulos; nenhum modulo a conhece. -->
     <dependency>
@@ -123,6 +122,12 @@
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- FotoDoProdutoMinioIT: fluxo das fotos do catalogo contra um MinIO real. -->
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>minio</artifactId>
       <scope>test</scope>
     </dependency>
     <!-- Espera por condicao em vez de corrida com jobs assincronos (PublicadorDaOutbox

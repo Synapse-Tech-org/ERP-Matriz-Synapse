@@ -171,6 +171,16 @@ resilience4j:
         wait-duration-in-open-state: ${AUTOMACAO_WEBHOOK_CB_ESPERA:30s}
         permitted-number-of-calls-in-half-open-state: 2
         automatic-transition-from-open-to-half-open-enabled: true
+      # Storage do catalogo de produtos (E258): fotos, planilhas e exportacoes. Aberto → 503
+      # STORAGE_INDISPONIVEL com Retry-After; objeto inexistente nao conta como falha.
+      catalogo-storage:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
 
 # ---------------------------------------------------------------------------
 # Bloco da instancia — docs/07-base-pai-multitenancy.md, secao 4.
@@ -591,6 +601,35 @@ synapse:
       ia: 1h
       download: 5m
     politica-de-envio: 10m
+    # Frente B (fotos). Storage privado: mesmas variaveis MIDIA_S3_* do storage de midia, nenhuma nova.
+    # O navegador envia a foto direto para url-publica/<bucket> (PostPolicy) e le pelas URLs assinadas.
+    storage:
+      endpoint: ${MIDIA_S3_ENDPOINT:http://localhost:9000}
+      url-publica: ${MIDIA_S3_URL_PUBLICA:}
+      bucket: ${MIDIA_S3_BUCKET:synapse-crm-midia}-catalogo
+      access-key: ${MIDIA_S3_ACCESS_KEY:minioadmin}
+      secret-key: ${MIDIA_S3_SECRET_KEY:minioadmin}
+      # Explicita: assinar (URL de leitura e politica de envio) sem ida a rede para descobrir a regiao.
+      regiao: us-east-1
+      timeout-conexao: 5s
+      timeout-leitura: 30s
+    # Job das fotos (ParametrosDasImagens + AgendadorDeImagensDoCatalogo).
+    imagens:
+      intervalo-ms: 2000
+      limpeza-intervalo-ms: 60000
+      lote: 4
+      lease: 2m
+      tentativas: 5
+      espera-do-storage: 10s
+      aguardando-maximo: 1h
+      recusada-mantida: 1h
+      excluidos-ha: 30d
+      limpeza-lote: 50
+      # Maior lado em px, sem ampliar. A lista le miniaturas->>'p'; a IA e a tela ampliada usam 'g'.
+      variantes: { p: 96, m: 480, g: 1080 }
+      qualidade: 0.85
+      trabalhadores: 2
+      fila: 16
 
   alertas:
     webhook-grupo: ${ALERTA_WEBHOOK:}
