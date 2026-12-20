@@ -12,6 +12,7 @@ import com.synapse.crm.catalogo.application.ArmazenamentoDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
 import com.synapse.crm.catalogo.application.LimitesDoCatalogo;
+import com.synapse.crm.catalogo.application.ProtecoesDoCatalogo;
 import com.synapse.crm.catalogo.application.planilha.ArquivoTemporario;
 import com.synapse.crm.catalogo.application.planilha.LeitorDePlanilhas;
 import com.synapse.crm.catalogo.domain.StatusDaImportacao;
@@ -33,10 +34,13 @@ public class EnviarPlanilhaUseCase {
     private final LeitorDePlanilhas leitor;
     private final ImportacoesRepositorio importacoes;
     private final LimitesDoCatalogo limites;
+    private final ProtecoesDoCatalogo protecoes;
     private final UsuarioContext usuario;
 
     public EnviarPlanilhaUseCase(ArmazenamentoDoCatalogo armazenamento, LeitorDePlanilhas leitor,
-            ImportacoesRepositorio importacoes, LimitesDoCatalogo limites, UsuarioContext usuario) {
+            ImportacoesRepositorio importacoes, LimitesDoCatalogo limites, ProtecoesDoCatalogo protecoes,
+            UsuarioContext usuario) {
+        this.protecoes = protecoes;
         this.armazenamento = armazenamento;
         this.leitor = leitor;
         this.importacoes = importacoes;
@@ -54,6 +58,7 @@ public class EnviarPlanilhaUseCase {
         if (tamanhoDeclarado > maximo) {
             throw new FalhaDoCatalogo(Motivo.ARQUIVO_GRANDE_DEMAIS);
         }
+        exigirVaga();
         try (ArquivoTemporario arquivo = ArquivoTemporario.copiar(conteudo, maximo)) {
             if (arquivo.tamanho() == 0) {
                 throw new FalhaDoCatalogo(Motivo.PLANILHA_INVALIDA, "O arquivo está vazio.", java.util.Map.of());
@@ -61,6 +66,16 @@ public class EnviarPlanilhaUseCase {
             FormatoDePlanilha formato = leitor.identificar(arquivo.caminho(), nomeOriginal == null ? "" : nomeOriginal);
             FonteDaImportacao fonte = formato == FormatoDePlanilha.XLSX ? FonteDaImportacao.XLSX : FonteDaImportacao.CSV;
             return guardar(arquivo, fonte, formato, nomeCurto(nomeOriginal));
+        }
+    }
+
+    /**
+     * Teto de importacoes {@code ENVIADA}/{@code ANALISADA} por pessoa (409), conferido antes de ler ou baixar: cada
+     * uma guarda um arquivo de ate 20 MB no storage ate ser processada, cancelada ou expirar.
+     */
+    void exigirVaga() {
+        if (importacoes.abertasDe(usuario.atual().id()) >= protecoes.importacoesAbertasPorUsuario()) {
+            throw new FalhaDoCatalogo(Motivo.IMPORTACOES_ABERTAS);
         }
     }
 

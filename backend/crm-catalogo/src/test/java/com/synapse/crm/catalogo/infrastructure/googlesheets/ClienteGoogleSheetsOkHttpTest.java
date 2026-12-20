@@ -102,6 +102,28 @@ class ClienteGoogleSheetsOkHttpTest {
     }
 
     @Test
+    void redirecionamentoParaGoogleusercontentForaDoPadraoDoExportERecusado() {
+        servidor.enqueue(new MockResponse().setResponseCode(307)
+                .setHeader("Location", "https://sites.googleusercontent.com/export?x=1"));
+
+        assertFalha(LOCAL, Motivo.LINK_INVALIDO);
+        assertThat(servidor.getRequestCount()).isEqualTo(1);
+    }
+
+    @Test
+    void soDocsGoogleEDocTracoGoogleusercontentSaoPermitidos() {
+        assertThat(ClienteGoogleSheetsOkHttp.permitido(okhttp3.HttpUrl.get("https://docs.google.com/x"))).isTrue();
+        assertThat(ClienteGoogleSheetsOkHttp.permitido(
+                okhttp3.HttpUrl.get("https://doc-0s-1a.googleusercontent.com/export"))).isTrue();
+        assertThat(ClienteGoogleSheetsOkHttp.permitido(
+                okhttp3.HttpUrl.get("https://lh3.googleusercontent.com/a"))).isFalse();
+        assertThat(ClienteGoogleSheetsOkHttp.permitido(
+                okhttp3.HttpUrl.get("https://doc-1.x.googleusercontent.com/a"))).isFalse();
+        assertThat(ClienteGoogleSheetsOkHttp.permitido(
+                okhttp3.HttpUrl.get("https://doc-1.googleusercontent.com.atacante.io/a"))).isFalse();
+    }
+
+    @Test
     void redirecionamentoParaAccountsGoogleEPlanilhaNaoPublica() {
         servidor.enqueue(new MockResponse().setResponseCode(302)
                 .setHeader("Location", "https://accounts.google.com/ServiceLogin?continue=x"));

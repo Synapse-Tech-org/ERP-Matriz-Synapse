@@ -16,6 +16,9 @@ public interface ImagensDoProdutoRepositorio {
     /** Produto existe e nao foi excluido. */
     boolean produtoDisponivel(UUID produtoId);
 
+    /** Envios pedidos e ainda nao confirmados ({@code AGUARDANDO}) do produto. */
+    int aguardando(UUID produtoId);
+
     void criarAguardando(UUID imagemId, UUID produtoId, String objeto, String tipo, long bytes);
 
     Optional<ImagemDoProduto> buscar(UUID produtoId, UUID imagemId);

@@ -15,6 +15,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -53,6 +54,16 @@ class ProblemasDoCatalogo {
         return resposta.body(problema);
     }
 
+    /**
+     * JSON malformado ou de tipo errado num corpo do catalogo: 400 {@code ENTRADA_INVALIDA} sem repetir nada do corpo.
+     * Sem este handler o {@code DefaultHandlerExceptionResolver} loga a mensagem do Jackson em WARN, e ela traz trechos
+     * do que foi enviado (ex.: {@code from String "..."}).
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ProblemDetail> corpoIlegivel(HttpMessageNotReadableException ignorada) {
+        return tratar(new FalhaDoCatalogo(Motivo.ENTRADA_INVALIDA));
+    }
+
     record Descricao(HttpStatus status, String titulo, String detalhe) {}
 
     /** Exaustivo e sem {@code default} de proposito: motivo novo nao compila ate ganhar status e texto. */
@@ -71,6 +82,13 @@ class ProblemasDoCatalogo {
             case CODIGO_EM_USO -> new Descricao(CONFLICT, "Código em uso", "Já existe outro produto com este código.");
             case IMPORTACAO_EM_ANDAMENTO -> new Descricao(CONFLICT, "Importação em andamento",
                     "Já existe uma importação em andamento. Aguarde terminar para enviar outra.");
+            case EXPORTACAO_EM_ANDAMENTO -> new Descricao(CONFLICT, "Exportação em andamento",
+                    "Você já tem uma exportação sendo gerada. Aguarde terminar para pedir outra.");
+            case ENVIOS_DE_FOTO_PENDENTES -> new Descricao(CONFLICT, "Envios de foto pendentes",
+                    "Este produto já tem envios de foto aguardando. Conclua um deles ou tente de novo mais tarde.");
+            case IMPORTACOES_ABERTAS -> new Descricao(CONFLICT, "Importações em aberto",
+                    "Você já tem importações enviadas e não processadas. Processe ou cancele uma delas antes de "
+                            + "enviar outra.");
             case ARQUIVO_GRANDE_DEMAIS -> new Descricao(PAYLOAD_TOO_LARGE, "Arquivo grande demais",
                     "O arquivo passa do tamanho máximo permitido.");
             case TIPO_DE_ARQUIVO -> new Descricao(UNSUPPORTED_MEDIA_TYPE, "Tipo de arquivo não aceito",
@@ -95,6 +113,8 @@ class ProblemasDoCatalogo {
                     "O armazenamento de arquivos está indisponível. Tente de novo em instantes.");
             case GOOGLE_INDISPONIVEL -> new Descricao(SERVICE_UNAVAILABLE, "Google Sheets indisponível",
                     "Não foi possível falar com o Google Sheets agora. Tente de novo em instantes.");
+            case LEITURA_DE_PLANILHA_OCUPADA -> new Descricao(SERVICE_UNAVAILABLE, "Leitura de planilhas ocupada",
+                    "Outras planilhas estão sendo lidas agora. Tente de novo em instantes.");
         };
     }
 

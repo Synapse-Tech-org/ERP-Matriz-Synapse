@@ -36,9 +36,12 @@ public class AnalisarImportacaoUseCase {
     private final LeitorDePlanilhas leitor;
     private final ColunaRepositorio colunas;
     private final ParametrosDasPlanilhas parametros;
+    private final LeiturasDePlanilhaNaRequisicao leituras;
 
     public AnalisarImportacaoUseCase(ImportacoesRepositorio importacoes, ArquivoDaImportacao arquivos,
-            LeitorDePlanilhas leitor, ColunaRepositorio colunas, ParametrosDasPlanilhas parametros) {
+            LeitorDePlanilhas leitor, ColunaRepositorio colunas, ParametrosDasPlanilhas parametros,
+            LeiturasDePlanilhaNaRequisicao leituras) {
+        this.leituras = leituras;
         this.importacoes = importacoes;
         this.arquivos = arquivos;
         this.leitor = leitor;
@@ -57,6 +60,11 @@ public class AnalisarImportacaoUseCase {
     @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public Analise executar(UUID id, Optional<String> abaPedida) {
         Importacao importacao = ImportacaoEditavel.exigirEditavel(importacoes, id);
+        return leituras.ler(importacao.fonte().formato(), () -> analisar(importacao, abaPedida));
+    }
+
+    private Analise analisar(Importacao importacao, Optional<String> abaPedida) {
+        UUID id = importacao.id();
         try (ArquivoTemporario arquivo = arquivos.baixar(importacao)) {
             String aba = escolherAba(arquivo, importacao, abaPedida);
             List<String> titulos = new ArrayList<>();

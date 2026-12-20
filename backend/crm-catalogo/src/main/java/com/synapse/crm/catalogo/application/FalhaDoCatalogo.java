@@ -35,6 +35,12 @@ public class FalhaDoCatalogo extends RuntimeException {
         CONFLITO_DE_VERSAO,
         CODIGO_EM_USO,
         IMPORTACAO_EM_ANDAMENTO,
+        /** A pessoa ja tem uma exportacao pendente ou em processamento (revisao de seguranca). */
+        EXPORTACAO_EM_ANDAMENTO,
+        /** O produto ja tem o maximo de envios de foto pedidos e nao confirmados. */
+        ENVIOS_DE_FOTO_PENDENTES,
+        /** A pessoa ja tem o maximo de importacoes enviadas ou analisadas sem processar. */
+        IMPORTACOES_ABERTAS,
         // 413
         ARQUIVO_GRANDE_DEMAIS,
         // 415
@@ -54,7 +60,9 @@ public class FalhaDoCatalogo extends RuntimeException {
         LINK_INVALIDO,
         // 503
         STORAGE_INDISPONIVEL,
-        GOOGLE_INDISPONIVEL
+        GOOGLE_INDISPONIVEL,
+        /** Leituras de planilha simultaneas no limite desta replica (memoria do {@code .xlsx}). */
+        LEITURA_DE_PLANILHA_OCUPADA
     }
 
     private final Motivo motivo;

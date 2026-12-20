@@ -19,6 +19,9 @@ public interface ExportacoesRepositorio {
 
     Optional<Exportacao> buscar(UUID id);
 
+    /** {@code PENDENTE} ou {@code PROCESSANDO} pedidas por {@code criadoPor}. */
+    int emAndamentoDe(UUID criadoPor);
+
     /** {@code PENDENTE} ou {@code PROCESSANDO} com lease vencido, a mais antiga ({@code SKIP LOCKED}). */
     Optional<Exportacao> reivindicar(Instant agora, Instant leaseAte);
 

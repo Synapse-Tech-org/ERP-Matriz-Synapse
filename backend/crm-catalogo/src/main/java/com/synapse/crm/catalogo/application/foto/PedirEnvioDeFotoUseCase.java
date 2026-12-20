@@ -15,6 +15,7 @@ import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
 import com.synapse.crm.catalogo.application.LimitesDoCatalogo;
 import com.synapse.crm.catalogo.application.PoliticaDeEnvio;
+import com.synapse.crm.catalogo.application.ProtecoesDoCatalogo;
 
 /**
  * Passo 1 da foto (desenho, secao 3.4): confere tipo e tamanho declarados, assina a politica de POST direto ao
@@ -22,7 +23,9 @@ import com.synapse.crm.catalogo.application.PoliticaDeEnvio;
  * tamanho maximo — o storage recusa o que fugir dela, e o job confere o conteudo de novo depois.
  *
  * <p>Assina antes de gravar: a transacao nao segura conexao durante a chamada ao storage, e uma politica que nao
- * chegou a ser usada nao deixa lixo (a linha {@code AGUARDANDO} sem envio expira na limpeza).
+ * chegou a ser usada nao deixa lixo (a linha {@code AGUARDANDO} sem envio expira na limpeza). Cada produto tem no
+ * maximo {@code fotos-aguardando-por-produto} envios pendentes (409): sem teto, um laco de pedidos encheria a tabela
+ * e o storage de objetos orfaos ate a limpeza.
  */
 @Service
 public class PedirEnvioDeFotoUseCase {
@@ -30,12 +33,14 @@ public class PedirEnvioDeFotoUseCase {
     private final ImagensDoProdutoRepositorio imagens;
     private final ArmazenamentoDoCatalogo armazenamento;
     private final LimitesDoCatalogo limites;
+    private final ProtecoesDoCatalogo protecoes;
 
-    public PedirEnvioDeFotoUseCase(
-            ImagensDoProdutoRepositorio imagens, ArmazenamentoDoCatalogo armazenamento, LimitesDoCatalogo limites) {
+    public PedirEnvioDeFotoUseCase(ImagensDoProdutoRepositorio imagens, ArmazenamentoDoCatalogo armazenamento,
+            LimitesDoCatalogo limites, ProtecoesDoCatalogo protecoes) {
         this.imagens = imagens;
         this.armazenamento = armazenamento;
         this.limites = limites;
+        this.protecoes = protecoes;
     }
 
     public record EnvioDeFoto(
@@ -48,6 +53,9 @@ public class PedirEnvioDeFotoUseCase {
         validar(tipo, bytes, tamanhoMaximo);
         if (!imagens.produtoDisponivel(produtoId)) {
             throw new FalhaDoCatalogo(Motivo.NAO_ENCONTRADO);
+        }
+        if (imagens.aguardando(produtoId) >= protecoes.fotosAguardandoPorProduto()) {
+            throw new FalhaDoCatalogo(Motivo.ENVIOS_DE_FOTO_PENDENTES);
         }
         UUID imagemId = UUID.randomUUID();
         String objeto = ChavesDaImagem.original(produtoId, imagemId);

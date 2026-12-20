@@ -20,6 +20,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.util.unit.DataSize;
 
 import com.synapse.crm.catalogo.application.LimitesDoCatalogo;
+import com.synapse.crm.catalogo.application.ProtecoesDoCatalogo;
 
 /** O {@code application.yml} entrega exatamente os limites da secao 8 do desenho E258. */
 class LimitesDoCatalogoTest {
@@ -48,10 +49,21 @@ class LimitesDoCatalogoTest {
         assertThat(limites.foto().lado()).isEqualTo(10_000);
         assertThat(limites.urlDeLeitura()).isEqualTo(new LimitesDoCatalogo.UrlDeLeitura(
                 Duration.ofMinutes(5), Duration.ofHours(1), Duration.ofMinutes(5)));
-        assertThat(limites.politicaDeEnvio()).isEqualTo(Duration.ofMinutes(10));
+        assertThat(limites.politicaDeEnvio()).isEqualTo(Duration.ofMinutes(5));
         assertThat(limites.lista().aceita(100)).isTrue();
         assertThat(limites.lista().aceita(101)).isFalse();
         assertThat(limites.lista().aceita(0)).isFalse();
+
+        ProtecoesDoCatalogo protecoes = binder.bind("synapse.catalogo.protecoes", ProtecoesDoCatalogo.class).get();
+        assertThat(protecoes).isEqualTo(new ProtecoesDoCatalogo(1, 5, 5, Duration.ofHours(24), Duration.ofDays(30), 2,
+                600_000L));
+    }
+
+    @Test
+    @DisplayName("protecao com teto zero derruba o bind: teto desligado seria protecao que nao protege")
+    void protecaoComTetoZero() {
+        assertThatThrownBy(() -> new ProtecoesDoCatalogo(0, 5, 5, Duration.ofHours(24), Duration.ofDays(30), 2, 1L))
+                .hasMessageContaining("exportacoes-em-andamento-por-usuario");
     }
 
     @Test

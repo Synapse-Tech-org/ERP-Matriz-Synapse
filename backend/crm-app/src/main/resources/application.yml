@@ -605,7 +605,8 @@ synapse:
       tela: 5m
       ia: 1h
       download: 5m
-    politica-de-envio: 10m
+    # Revisao de seguranca (E258): 5 min bastam para o navegador enviar ate 5 MB direto ao storage.
+    politica-de-envio: 5m
     # Frente B (fotos). Storage privado: mesmas variaveis MIDIA_S3_* do storage de midia, nenhuma nova.
     # O navegador envia a foto direto para url-publica/<bucket> (PostPolicy) e le pelas URLs assinadas.
     storage:
@@ -661,6 +662,17 @@ synapse:
       candidatos-da-ia: 2000
       intervalo-acoes-em-massa-ms: 2000
       intervalo-reindexacao-ms: 2000
+
+    # Revisao de seguranca (E258): tetos contra abuso (409) e retencao (ProtecoesDoCatalogo + limpeza das importacoes).
+    protecoes:
+      exportacoes-em-andamento-por-usuario: 1
+      fotos-aguardando-por-produto: 5
+      importacoes-abertas-por-usuario: 5
+      importacao-aberta-expira-em: 24h
+      recusas-mantidas: 30d
+      # Analise e previa de .xlsx leem o pacote na thread HTTP; mais que isto ao mesmo tempo responde 503.
+      leituras-de-planilha-simultaneas: 2
+      limpeza-intervalo-ms: 600000
 
   alertas:
     webhook-grupo: ${ALERTA_WEBHOOK:}

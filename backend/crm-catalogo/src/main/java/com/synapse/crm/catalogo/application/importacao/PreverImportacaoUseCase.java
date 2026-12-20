@@ -40,9 +40,12 @@ public class PreverImportacaoUseCase {
     private final ProdutosDaImportacao produtos;
     private final ColunaRepositorio colunas;
     private final ParametrosDasPlanilhas parametros;
+    private final LeiturasDePlanilhaNaRequisicao leituras;
 
     public PreverImportacaoUseCase(ImportacoesRepositorio importacoes, ArquivoDaImportacao arquivos,
-            ProdutosDaImportacao produtos, ColunaRepositorio colunas, ParametrosDasPlanilhas parametros) {
+            ProdutosDaImportacao produtos, ColunaRepositorio colunas, ParametrosDasPlanilhas parametros,
+            LeiturasDePlanilhaNaRequisicao leituras) {
+        this.leituras = leituras;
         this.importacoes = importacoes;
         this.arquivos = arquivos;
         this.produtos = produtos;
@@ -64,6 +67,12 @@ public class PreverImportacaoUseCase {
         }
         List<ColunaDoProduto> colunas = this.colunas.todas();
         MapeamentoDaImportacao mapeamento = validar(pedido, importacao, colunas, modo);
+        List<LinhaDaPlanilha> linhas = leituras.ler(importacao.fonte().formato(), () -> amostra(importacao));
+        importacoes.registrarMapeamento(id, mapeamento.destinos(), modo);
+        return prever(importacao, mapeamento, colunas, modo, linhas);
+    }
+
+    private List<LinhaDaPlanilha> amostra(Importacao importacao) {
         List<LinhaDaPlanilha> linhas = new ArrayList<>();
         try (ArquivoTemporario arquivo = arquivos.baixar(importacao)) {
             arquivos.percorrer(arquivo, importacao, cabecalho -> {}, linha -> {
@@ -71,8 +80,7 @@ public class PreverImportacaoUseCase {
                 return linhas.size() < parametros.amostra();
             });
         }
-        importacoes.registrarMapeamento(id, mapeamento.destinos(), modo);
-        return prever(importacao, mapeamento, colunas, modo, linhas);
+        return linhas;
     }
 
     private List<LinhaDaPrevia> prever(Importacao importacao, MapeamentoDaImportacao mapeamento,

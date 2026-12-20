@@ -28,6 +28,7 @@ public class ImportarDoGoogleSheetsUseCase {
     @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public ImportacaoCriada executar(String url) {
         LinkDoGoogleSheets link = LinkDoGoogleSheets.ler(url);
+        envio.exigirVaga();
         try (ArquivoTemporario arquivo = ArquivoTemporario.criar()) {
             baixador.baixar(link, arquivo.caminho(), limites.importacao().tamanhoMaximo().toBytes());
             return envio.guardarCsvDoGoogle(arquivo);

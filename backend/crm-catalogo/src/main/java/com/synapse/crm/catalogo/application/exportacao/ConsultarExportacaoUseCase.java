@@ -15,10 +15,12 @@ import com.synapse.crm.catalogo.application.FalhaDoCatalogo;
 import com.synapse.crm.catalogo.application.FalhaDoCatalogo.Motivo;
 import com.synapse.crm.catalogo.application.LimitesDoCatalogo;
 import com.synapse.crm.catalogo.application.planilha.ParametrosDasPlanilhas;
+import com.synapse.crm.sharedkernel.identidade.UsuarioContext;
 
 /**
  * {@code GET /exportacoes/{id}}: progresso; concluida e ainda valida traz a URL assinada (5 min,
- * {@code Content-Disposition: attachment}). Depois de {@code validade-da-exportacao} a URL some.
+ * {@code Content-Disposition: attachment}). Depois de {@code validade-da-exportacao} a URL some. So quem pediu a
+ * exportacao a enxerga: o arquivo e o catalogo inteiro, e o id de outra pessoa responde 404 (nao revela que existe).
  */
 @Service
 public class ConsultarExportacaoUseCase {
@@ -27,10 +29,12 @@ public class ConsultarExportacaoUseCase {
     private final ArmazenamentoDoCatalogo armazenamento;
     private final LimitesDoCatalogo limites;
     private final ParametrosDasPlanilhas parametros;
+    private final UsuarioContext usuario;
     private final Clock relogio;
 
     public ConsultarExportacaoUseCase(ExportacoesRepositorio exportacoes, ArmazenamentoDoCatalogo armazenamento,
-            LimitesDoCatalogo limites, ParametrosDasPlanilhas parametros, Clock relogio) {
+            LimitesDoCatalogo limites, ParametrosDasPlanilhas parametros, UsuarioContext usuario, Clock relogio) {
+        this.usuario = usuario;
         this.exportacoes = exportacoes;
         this.armazenamento = armazenamento;
         this.limites = limites;
@@ -44,7 +48,9 @@ public class ConsultarExportacaoUseCase {
 
     @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     public Situacao executar(UUID id) {
-        Exportacao e = exportacoes.buscar(id).orElseThrow(() -> new FalhaDoCatalogo(Motivo.NAO_ENCONTRADO));
+        Exportacao e = exportacoes.buscar(id)
+                .filter(exportacao -> exportacao.criadoPor().equals(usuario.atual().id()))
+                .orElseThrow(() -> new FalhaDoCatalogo(Motivo.NAO_ENCONTRADO));
         Optional<URI> url = valida(e)
                 ? Optional.of(armazenamento.urlDeLeitura(e.objeto(), limites.urlDeLeitura().download(),
                         Optional.of("produtos." + e.formato().extensao())))

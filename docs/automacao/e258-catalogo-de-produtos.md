@@ -548,3 +548,48 @@ Formatos que o desenho não fixa e que a tela assume (as frentes A, B e C confir
 - **Contagem em cache por réplica** (15 s, `contagem-em-cache`), invalidada na hora pelas escritas da própria réplica; em outra réplica o número pode ficar até 15 s defasado.
 - **Auditoria**: `@Auditable` em criar/atualizar/reordenar/desativar/reativar coluna (`COLUNA_DE_PRODUTO`, allowlist no `SerializadorAuditavel`), excluir produto e ação em massa (`capturarDados = false`). Criar/editar produto não vai para o `audit_log`: o histórico próprio é `produto_evento` (antes/depois por campo).
 - **Sem `@Schema`/`@Operation` no módulo**: `crm-catalogo` não depende de `swagger-annotations`; o snapshot do `/internal/v1` sai dos records tipados. O springdoc nomeia o schema pelo nome simples da classe, então os records de resposta têm nomes únicos no projeto (`ResultadoDaBuscaDeProdutos`, `ProdutoParaIa`, `PaginaDeProdutosSincronizados`, `ProdutoSincronizado`, `ColunaParaIa`, `ResultadoDaAcaoEmMassa`…): um `Item`/`Resultado` aninhado colidia com schemas já existentes e corrompia o contrato.
+
+### Integração (unificações e revisão de segurança)
+
+Unificações pendentes das frentes, sem mudar contrato HTTP:
+
+- **Exportação usa o filtro e a consulta da lista.** `FiltroDaExportacao`, `ProdutoExportado` e `ColunasDoCatalogoJdbc` saíram.
+  - O `POST /exportacoes` monta um `FiltroDeProdutos` e confere com `resolver(colunas)` (400 antes de enfileirar).
+  - O filtro é gravado com `comoMapa()`.
+  - O job lê com `deMapa`, resolve de novo contra as colunas da hora e pagina por `ProdutoRepositorio.listar(…, NOME, …)`. O total sai de `contarQueCasam`.
+  - Se uma coluna do filtro deixar de ser filtrável entre o pedido e o job, a exportação termina em `FALHOU`, como a ação em massa.
+  - Filtros gravados no formato antigo (booleano tipado em `f`, chaves nulas) continuam legíveis.
+- **`produto_evento` tem um único `INSERT`** (`EventosDoProdutoJdbc`), usado pela tela, pela ação em massa, pela importação e pela foto.
+  - Importação: `EventoDoProduto.daImportacao`, gravado por `ProdutoRepositorio.registrar` na mesma transação do lote.
+  - Foto: `EventoDoProduto.daFoto`, com `{"foto":[anterior, nova]}`.
+  - `ProdutosDaImportacao` perdeu `colunas()`, `versaoDaBusca()` e `registrarEventos()`. As colunas vêm do `ColunaRepositorio`; a versão da busca, do `EstadoDaBusca`. Agora `catalogo_estado` tem uma leitura só.
+- **`ContagemEmCache.invalidar()`** limpa na hora e de novo no fim da transação (`TransactionSynchronization`). Sem a segunda limpeza, uma leitura entre a invalidação e o commit guardava o número antigo por 15 s.
+  - A importação invalida a cada lote.
+  - A ação em massa já invalidava a cada lote, pela `AplicacaoDaAcao`, tanto na via síncrona quanto no job.
+- **`FiltroDeProdutos` com valor nulo em `f`** (`{"f":{"cor":null}}`) responde 400 `FILTRO_INVALIDO`. Antes era NPE (500) no `Map.copyOf`, tanto na ação em massa quanto na exportação.
+- **`@PreAuthorize`**: os textos repetidos das frentes B e C viraram as constantes de `AcessoAoCatalogo`. A expressão é a mesma.
+
+Revisão de segurança:
+
+- **Tetos (409)**, em `synapse.catalogo.protecoes` (`ProtecoesDoCatalogo`):
+  - **Exportação:** 1 `PENDENTE`/`PROCESSANDO` por pessoa → `EXPORTACAO_EM_ANDAMENTO`.
+  - **Foto:** 5 `AGUARDANDO` por produto → `ENVIOS_DE_FOTO_PENDENTES`.
+  - **Importação:** 5 `ENVIADA`/`ANALISADA` por pessoa → `IMPORTACOES_ABERTAS`. É conferido antes de ler o upload ou baixar do Google.
+  - Os tetos são contagens sem trava: duas requisições simultâneas podem passar do teto por uma. É aceitável para conter abuso, e o teto não é regra de negócio.
+- **Retenção:**
+  - **Cancelamento:** cancelar antes de processar remove `importacoes/<id>/arquivo` na hora. Com o storage fora, responde 503, e repetir o cancelamento remove de novo.
+  - **Limpeza:** o job `limparImportacoes` roda a cada 10 min, com a primeira rodada só depois de um intervalo.
+    - Expira as `ENVIADA`/`ANALISADA` criadas há mais de 24 h: marca `CANCELADA` com `erro = "Importação expirada"` e depois remove o objeto.
+    - Marca antes de remover para não apagar o arquivo de uma importação que começou a processar no mesmo instante. Se a remoção falhar depois de marcar, o objeto fica órfão (só log).
+  - **Recusas:** as de importações `CONCLUIDA`/`CANCELADA`/`FALHOU` encerradas há mais de 30 dias são apagadas. `FALHOU` entrou junto com as duas pedidas por também ser estado final.
+- **Memória do `.xlsx`:** análise e prévia de `.xlsx` na thread HTTP passam por um semáforo (`leituras-de-planilha-simultaneas: 2`, sem espera).
+  - Ocupado → 503 `LEITURA_DE_PLANILHA_OCUPADA` com `Retry-After: 5`.
+  - CSV e o job não passam pelo semáforo. O job já processa uma importação por vez.
+  - O teto de descompactado (200 MB) não mudou.
+- **Política de envio da foto:** validade de 5 min (§3.4 e §8 diziam 10 min).
+- **Google Sheets:** o redirecionamento só segue para `docs.google.com` e `doc-<…>.googleusercontent.com` (um rótulo só). Outro host em `*.googleusercontent.com` → 422 `LINK_INVALIDO`.
+- **`GET /exportacoes/{id}`:** só para quem pediu. O id de outra pessoa responde 404 (`NAO_ENCONTRADO`), sem revelar que existe.
+- **JSON malformado** em qualquer corpo do catálogo → 400 `ENTRADA_INVALIDA` pelo `ProblemasDoCatalogo`, sem repetir trecho do corpo.
+  - Antes caía no `DefaultHandlerExceptionResolver`, que loga em WARN a mensagem do Jackson.
+  - Essa mensagem traz valores do corpo (ex.: `from String "..."`).
+- **Não mudou:** o padrão `minioadmin` de `MIDIA_S3_ACCESS_KEY`/`SECRET_KEY` (mesmo padrão do storage de mídia). Produção define as variáveis.

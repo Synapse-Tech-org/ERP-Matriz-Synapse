@@ -96,6 +96,8 @@ class FotoDoProdutoIT extends PostgresIT {
         JsonNode envio = pedirEnvio(produto, "image/png", png(1600, 1200).length);
         assertThat(envio.path("tamanhoMaximo").asLong()).isEqualTo(5L * 1024 * 1024);
         assertThat(envio.path("tipos")).hasSize(3);
+        assertThat(java.time.Instant.parse(envio.path("expiraEm").asText())).as("politica de envio vale 5 min")
+                .isBefore(java.time.Instant.now().plus(Duration.ofMinutes(5)).plusSeconds(30));
         assertThat(envio.path("campos").path("Content-Type").asText()).isEqualTo("image/png");
         String chave = envio.path("campos").path("key").asText();
         UUID imagem = UUID.fromString(envio.path("imagemId").asText());
@@ -187,6 +189,23 @@ class FotoDoProdutoIT extends PostgresIT {
         assertThat(semArquivo.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(json(semArquivo).path("codigo").asText()).isEqualTo("CATALOGO_ENTRADA_INVALIDA");
         assertThat(get(produto, gestor).getStatusCode()).as("AGUARDANDO nao aparece").isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("teto de envios pendentes: o 6o envio nao confirmado do mesmo produto e 409; outro produto nao e afetado")
+    void tetoDeEnviosPendentes() throws Exception {
+        UUID produto = produto();
+        for (int i = 0; i < 5; i++) {
+            pedirEnvio(produto, "image/png", 10);
+        }
+
+        ResponseEntity<String> sexto = postEnvio(produto, "image/png", 10);
+
+        assertThat(sexto.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(json(sexto).path("codigo").asText()).isEqualTo("CATALOGO_ENVIOS_DE_FOTO_PENDENTES");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM produto_imagem WHERE produto_id = ?", Integer.class,
+                produto)).isEqualTo(5);
+        assertThat(postEnvio(produto(), "image/png", 10).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test

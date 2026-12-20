@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -38,7 +39,7 @@ import com.synapse.crm.catalogo.application.planilha.ParametrosDasPlanilhas;
  *   <li>a primeira URL e sempre o export montado por {@link LinkDoGoogleSheets}, nunca o texto colado;</li>
  *   <li>DNS so publico ({@link DnsPublico}), {@code Proxy.NO_PROXY}, sem cookie;</li>
  *   <li>sem redirecionamento automatico: cada salto e conferido a mao e so vai para {@code https} porta 443 em
- *       {@code docs.google.com} ou {@code *.googleusercontent.com}, no maximo {@code saltos} vezes;</li>
+ *       {@code docs.google.com} ou {@code doc-*.googleusercontent.com} (o host do export), no maximo {@code saltos} vezes;</li>
  *   <li>tempo de conexao, de leitura e da chamada inteira; corpo cortado em {@code maximo} bytes.</li>
  * </ul>
  * Redirecionamento para {@code accounts.google.com}, 401/403 ou pagina HTML = planilha nao publica. Rede, 5xx e
@@ -51,7 +52,8 @@ class ClienteGoogleSheetsOkHttp implements BaixadorDoGoogleSheets {
     static final String CIRCUITO = "catalogo-google-sheets";
     private static final Logger LOG = LoggerFactory.getLogger(ClienteGoogleSheetsOkHttp.class);
     private static final String CONTAS = "accounts.google.com";
-    private static final String CONTEUDO_DO_GOOGLE = ".googleusercontent.com";
+    /** Host para onde o export responde 307: {@code doc-<letras-digitos-hifen>.googleusercontent.com}, um rotulo so. */
+    private static final Pattern CONTEUDO_DO_GOOGLE = Pattern.compile("doc-[a-z0-9-]+\\.googleusercontent\\.com");
     private static final int BLOCO = 64 * 1024;
 
     private final OkHttpClient http;
@@ -205,11 +207,11 @@ class ClienteGoogleSheetsOkHttp implements BaixadorDoGoogleSheets {
         }
     }
 
-    /** https, porta 443, {@code docs.google.com} ou {@code *.googleusercontent.com}. */
+    /** https, porta 443, {@code docs.google.com} ou {@code doc-*.googleusercontent.com}. */
     static boolean permitido(HttpUrl url) {
         String host = url.host().toLowerCase(Locale.ROOT);
         boolean hostAceito = LinkDoGoogleSheets.HOST.equals(host)
-                || (host.endsWith(CONTEUDO_DO_GOOGLE) && host.length() > CONTEUDO_DO_GOOGLE.length());
+                || CONTEUDO_DO_GOOGLE.matcher(host).matches();
         return url.isHttps() && url.port() == 443 && url.username().isEmpty() && url.password().isEmpty()
                 && hostAceito;
     }

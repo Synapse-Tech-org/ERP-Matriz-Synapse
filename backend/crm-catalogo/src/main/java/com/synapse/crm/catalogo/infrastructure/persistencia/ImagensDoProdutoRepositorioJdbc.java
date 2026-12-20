@@ -61,6 +61,14 @@ class ImagensDoProdutoRepositorioJdbc implements ImagensDoProdutoRepositorio {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public int aguardando(UUID produtoId) {
+        Integer total = jdbc.queryForObject("SELECT count(*) FROM produto_imagem WHERE produto_id = :p"
+                + " AND status = 'AGUARDANDO'", Map.of("p", produtoId), Integer.class);
+        return total == null ? 0 : total;
+    }
+
+    @Override
     public void criarAguardando(UUID imagemId, UUID produtoId, String objeto, String tipo, long bytes) {
         jdbc.update("INSERT INTO produto_imagem (id, produto_id, objeto, status, bytes, tipo)"
                 + " VALUES (:id, :p, :objeto, 'AGUARDANDO', :bytes, :tipo)",

@@ -17,6 +17,9 @@ public interface ImportacoesRepositorio {
 
     Optional<Importacao> buscar(UUID id);
 
+    /** {@code ENVIADA} ou {@code ANALISADA} de {@code criadoPor}. */
+    int abertasDe(UUID criadoPor);
+
     /** A {@code PROCESSANDO}, se houver (no maximo uma, pelo indice unico parcial). */
     Optional<Importacao> ativa();
 
@@ -66,6 +69,21 @@ public interface ImportacoesRepositorio {
 
     /** Recusas por linha, a partir de {@code aposLinha} (exclusivo), em ordem. */
     List<Recusa> recusas(UUID id, int aposLinha, int limite);
+
+    // ---- retencao (revisao de seguranca) ---------------------------------------------------------
+
+    /** {@code ENVIADA}/{@code ANALISADA} criadas antes de {@code limite}, as mais antigas primeiro. */
+    List<Importacao> abertasCriadasAntesDe(Instant limite, int maximo);
+
+    /**
+     * {@code ENVIADA}/{@code ANALISADA} → {@code CANCELADA} com {@code erro}.
+     *
+     * @return {@code false} se ja tinha saido desses status (ex.: comecou a processar)
+     */
+    boolean expirar(UUID id, String erro, Instant agora);
+
+    /** Apaga as recusas de importacoes encerradas ({@code CONCLUIDA}, {@code CANCELADA}, {@code FALHOU}) antes de {@code limite}. */
+    int apagarRecusasEncerradasAntesDe(Instant limite);
 
     /** Soma de linhas processadas, criadas, atualizadas e recusadas num lote. */
     record Contadores(int processadas, int criadas, int atualizadas, int recusadas) {}

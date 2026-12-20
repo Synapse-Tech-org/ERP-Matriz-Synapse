@@ -59,6 +59,15 @@ class ExportacoesRepositorioJdbc implements ExportacoesRepositorio {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public int emAndamentoDe(UUID criadoPor) {
+        Integer total = jdbc.queryForObject("SELECT count(*) FROM produto_exportacao WHERE criado_por = :criadoPor"
+                + " AND status IN ('PENDENTE', 'PROCESSANDO')", new MapSqlParameterSource("criadoPor", criadoPor),
+                Integer.class);
+        return total == null ? 0 : total;
+    }
+
+    @Override
     public Optional<Exportacao> reivindicar(Instant agora, Instant leaseAte) {
         return jdbc.query(SQL_REIVINDICAR, new MapSqlParameterSource("agora", Timestamp.from(agora))
                 .addValue("ate", Timestamp.from(leaseAte)), this::exportacao).stream().findFirst();

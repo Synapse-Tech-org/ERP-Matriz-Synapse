@@ -83,6 +83,15 @@ class ImportacoesRepositorioJdbc implements ImportacoesRepositorio {
 
     @Override
     @Transactional(readOnly = true)
+    public int abertasDe(UUID criadoPor) {
+        Integer total = jdbc.queryForObject("SELECT count(*) FROM produto_importacao WHERE criado_por = :criadoPor"
+                + " AND status IN ('ENVIADA', 'ANALISADA')", new MapSqlParameterSource("criadoPor", criadoPor),
+                Integer.class);
+        return total == null ? 0 : total;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Importacao> ativa() {
         return jdbc.query("SELECT " + COLUNAS + " FROM produto_importacao WHERE status = 'PROCESSANDO'",
                 new MapSqlParameterSource(), this::importacao).stream().findFirst();
@@ -158,6 +167,29 @@ class ImportacoesRepositorioJdbc implements ImportacoesRepositorio {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT cancelamento_solicitado FROM produto_importacao WHERE id = :id",
                 new MapSqlParameterSource("id", id), Boolean.class));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Importacao> abertasCriadasAntesDe(Instant limite, int maximo) {
+        return jdbc.query("SELECT " + COLUNAS + " FROM produto_importacao WHERE status IN ('ENVIADA', 'ANALISADA')"
+                + " AND criado_em < :limite ORDER BY criado_em, id LIMIT :maximo",
+                new MapSqlParameterSource("limite", Timestamp.from(limite)).addValue("maximo", maximo),
+                this::importacao);
+    }
+
+    @Override
+    public boolean expirar(UUID id, String erro, Instant agora) {
+        return jdbc.update("UPDATE produto_importacao SET status = 'CANCELADA', erro = :erro, concluida_em = :agora,"
+                + " atualizado_em = :agora WHERE id = :id AND status IN ('ENVIADA', 'ANALISADA')",
+                new MapSqlParameterSource("id", id).addValue("erro", erro).addValue("agora", Timestamp.from(agora))) == 1;
+    }
+
+    @Override
+    public int apagarRecusasEncerradasAntesDe(Instant limite) {
+        return jdbc.update("DELETE FROM produto_importacao_recusa WHERE importacao_id IN (SELECT id FROM"
+                + " produto_importacao WHERE status IN ('CONCLUIDA', 'CANCELADA', 'FALHOU')"
+                + " AND concluida_em < :limite)", new MapSqlParameterSource("limite", Timestamp.from(limite)));
     }
 
     @Override
