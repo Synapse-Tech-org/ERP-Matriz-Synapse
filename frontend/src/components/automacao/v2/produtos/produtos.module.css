@@ -196,6 +196,8 @@
 .miniatura svg { width: 17px; height: 17px; }
 
 .celula { position: relative; display: flex; align-items: stretch; }
+/* A célula do nome é presa à esquerda: `sticky` precisa vencer o `relative` acima. */
+.celula.fixa { position: sticky; }
 .celula > button,
 .celula > span {
   display: flex;
@@ -355,7 +357,7 @@
 .erro { text-align: left; }
 
 /* Painéis laterais (Colunas, Foto, Importar). */
-.painel {
+.painel[data-slot="dialog-content"] {
   top: 0;
   right: 0;
   left: auto;
@@ -370,7 +372,7 @@
   transform: none;
   translate: none;
 }
-.painel[data-largo="true"] { width: min(880px, 100vw); }
+.painel[data-slot="dialog-content"][data-largo="true"] { width: min(880px, 100vw); }
 .painelTopo { display: flex; flex: none; align-items: flex-start; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--border); }
 .painelTopo > div { min-width: 0; flex: 1; }
 .painelTopo h2 { font-size: 16px; font-weight: 600; }
@@ -383,6 +385,7 @@
 .fechar svg { width: 18px; height: 18px; }
 
 .soltar {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -461,7 +464,8 @@
 }
 .passos li[aria-current="step"] { background: var(--primary); color: var(--primary-foreground); }
 .passos li[aria-current="step"]::before { color: var(--foreground); }
-.passos li[data-feito="true"] { background: var(--accent); color: var(--accent-foreground); }
+.passos li[data-feito="true"] { color: var(--foreground); }
+.passos li[data-feito="true"]::before { background: var(--primary); color: var(--primary-foreground); }
 .mapa { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; }
 .mapaLinha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
 .mapaLinha:last-child { border-bottom: 0; }
@@ -493,11 +497,10 @@
   .contagem { width: 100%; }
   .acoes { width: 100%; }
   .acoes > .botaoPrincipal { flex: 1; justify-content: center; }
-  .painel,
-  .painel[data-largo="true"] { width: 100vw; }
+  .painel[data-slot="dialog-content"],
+  .painel[data-slot="dialog-content"][data-largo="true"] { width: 100vw; }
   .mapaLinha { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .mapaLinha[data-cabecalho="true"] { display: none; }
   .contadores { grid-template-columns: minmax(0, 1fr); }
   .dica { display: none; }
 }
-.soltar { position: relative; }
