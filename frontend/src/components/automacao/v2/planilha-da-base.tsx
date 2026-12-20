@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 
 import { preencher } from "@/components/gestao/apoio";
 import { IconeFrontendV2 } from "@/components/shell/icone-frontend-v2";
@@ -10,6 +10,7 @@ import { emBranco, type ItemFaq } from "@/lib/automacao/conteudo-faq";
 import { estaIntocada, filtrarLinhas, type ColunaDaBase, type LinhaDaBase } from "@/lib/automacao/planilha-faq";
 import type { ParametroAutomacao } from "@/lib/automacao/types";
 import { useTextos } from "@/lib/config/textos-provider";
+import { useNavegacaoDaPlanilha } from "@/lib/planilha/use-navegacao-da-planilha";
 
 import { BarraDeSalvar } from "./barra-de-salvar";
 import { Vazio } from "./cartao";
@@ -20,44 +21,18 @@ import { useRascunhoDaBase } from "./use-rascunho-da-base";
 
 const COLUNAS: readonly ColunaDaBase[] = ["pergunta", "resposta"];
 
-interface Celula { id: string; coluna: ColunaDaBase }
-
 export function PlanilhaDaBase({ parametro, itens, podeEditar }: { parametro: ParametroAutomacao; itens: ItemFaq[]; podeEditar: boolean }) {
   const t = useTextos().automacao.v2.faq;
   const base = useRascunhoDaBase(parametro, itens);
   const [busca, setBusca] = useState("");
-  const [celula, setCelula] = useState<Celula | null>(null);
   const [aExcluir, setAExcluir] = useState<LinhaDaBase | null>(null);
-  const folha = useRef<HTMLDivElement>(null);
-  /** Célula que recebe o foco quando a edição fecha pelo teclado. */
-  const focoAoFechar = useRef<Celula | null>(null);
+  const { celula, editar: setCelula, folha, teclado } = useNavegacaoDaPlanilha<ColunaDaBase>();
   const visiveis = filtrarLinhas(base.linhas, busca, celula?.id);
-
-  useEffect(() => {
-    const alvo = focoAoFechar.current;
-    if (celula || !alvo) return;
-    focoAoFechar.current = null;
-    folha.current?.querySelector<HTMLElement>(`[data-celula="${alvo.id}:${alvo.coluna}"]`)?.focus();
-  }, [celula]);
+  const teclas = teclado({ ids: visiveis.map(({ linha }) => linha.id), colunas: COLUNAS });
 
   function novaLinha() {
     setBusca("");
     setCelula({ id: base.adicionar(), coluna: "pergunta" });
-  }
-
-  function aoTeclar(evento: KeyboardEvent, atual: Celula) {
-    if (evento.key === "Escape") {
-      evento.preventDefault();
-      focoAoFechar.current = atual;
-      setCelula(null);
-    }
-    if (evento.key !== "Tab") return;
-    const celulas = visiveis.flatMap(({ linha }) => COLUNAS.map((coluna) => ({ id: linha.id, coluna })));
-    const posicao = celulas.findIndex(({ id, coluna }) => id === atual.id && coluna === atual.coluna);
-    const proxima = celulas[posicao + (evento.shiftKey ? -1 : 1)];
-    if (proxima) evento.preventDefault();
-    // Nas pontas a tecla segue o caminho normal e sai da planilha.
-    setCelula(proxima ?? null);
   }
 
   function pedirExclusao(linha: LinhaDaBase) {
@@ -122,7 +97,7 @@ export function PlanilhaDaBase({ parametro, itens, podeEditar }: { parametro: Pa
                   podeEditar={podeEditar}
                   ocupada={base.salvando}
                   onEditar={(coluna) => setCelula({ id: linha.id, coluna })}
-                  onTecla={(evento, coluna) => aoTeclar(evento, { id: linha.id, coluna })}
+                  onTecla={(evento, coluna) => teclas.naEdicao(evento, { id: linha.id, coluna })}
                   onAlterar={(mudanca) => base.alterar(linha.id, mudanca)}
                   onExcluir={() => pedirExclusao(linha)}
                 />

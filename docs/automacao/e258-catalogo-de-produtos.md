@@ -434,3 +434,20 @@ Arquivos compartilhados (`application.yml`, `FalhaDoCatalogo.Motivo`, `Problemas
   - O `codigo` só entra na busca se a coluna `codigo` for pesquisável.
   - SIM_NAO fica fora da busca.
 - **GRANT explícito** para `synapse_app` nas 10 tabelas e na sequência `produto_evento_id_seq`, no fim da V150, como na V138/V139.
+
+### Frente D (frontend)
+
+Nenhuma mudança de contrato. Duas escolhas da tela que diferem do texto do desenho, sem efeito na API:
+
+- **Envio da foto por `XMLHttpRequest`, não `fetch`** (§7): só o XHR informa o progresso do upload; continua sendo `POST multipart` direto à URL da política, com os `campos` e `file` por último, sem o token do CRM.
+- **Interruptor "Ativo" grava por `PUT /{id}`, não `PATCH /{id}/ativo`** (§3.1): a linha pode ter rascunho pendente na mesma versão; mandar os dois juntos num `PUT` evita que o `PATCH` suba a versão e o rascunho caia em 409 contra a própria pessoa. O `PATCH` continua disponível para outros clientes.
+
+Formatos que o desenho não fixa e que a tela assume (as frentes A, B e C confirmam ou avisam):
+
+- `GET /colunas`: itens com `id, chave, rotulo, tipo, opcoes, ordem, obrigatoria, pesquisavel, visivelParaIa, largura, ativa, fixa, origem, versao`.
+- `GET /{id}/foto` sem foto: **404** (`NAO_ENCONTRADO`) ou corpo `null`; os dois viram "Sem foto". `CATALOGO_DESLIGADO` continua erro.
+- `GET /acoes/{id}` e `GET /exportacoes/{id}`: `{id, status: PENDENTE|PROCESSANDO|CONCLUIDA|FALHOU, total, processadas}` (+ `url` e `erro` na exportação).
+- `POST /importacoes/{id}/analise`: `tiposSugeridos` como lista alinhada ao `cabecalho` ou objeto `{"<indice>": tipo}`; a tela aceita os dois.
+- `POST /importacoes/{id}/previa`: `{"linhas":[{"linha": n, "celulas": [...], "erros": [{"indice"? | "coluna"?, "motivo"}]}]}`; `indice` é a coluna da planilha, `coluna` a chave do catálogo; erro sem nenhum dos dois vale para a linha.
+- `GET /importacoes/{id}`: `erros` como `[{"linha", "motivo"}]`; `erro` legível quando `FALHOU`.
+- `motivo` dos `erros` de `VALORES_INVALIDOS`: a tela traduz `OBRIGATORIO`, `NUMERO_INVALIDO`, `URL_INVALIDA`, `OPCAO_INVALIDA`; outro código mostra o texto genérico.

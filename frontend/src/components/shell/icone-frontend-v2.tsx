@@ -18,6 +18,8 @@ const glifos = {
   "user-add-fill": "\uf25d",
   "hourglass-fill": "\uf338",
   "shopping-bag-3-fill": "\uf115",
+  // E258 aba Produtos: par "line" do glifo acima (Remix numera fill/line em sequência).
+  "shopping-bag-3-line": "\uf116",
   "percent-fill": "\uefe5",
   "star-fill": "\uf186",
   "robot-2-fill": "\uf3d8",
