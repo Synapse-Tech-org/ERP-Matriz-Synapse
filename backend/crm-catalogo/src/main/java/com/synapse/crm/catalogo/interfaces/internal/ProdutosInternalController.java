@@ -1,5 +1,6 @@
 package com.synapse.crm.catalogo.interfaces.internal;
 
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,12 +29,14 @@ class ProdutosInternalController {
         this.sincronizar = sincronizar;
     }
 
+    @Operation(summary = "Busca produtos para a IA", description = "Busca textual nos produtos ativos, devolvendo só as colunas marcadas para a IA. 404 quando a loja não tem catálogo.")
     @GetMapping("/busca")
     BuscarProdutosParaIaUseCase.ResultadoDaBuscaDeProdutos buscar(
             @RequestParam(required = false) String q, @RequestParam(required = false) Integer limite) {
         return buscar.executar(q, limite);
     }
 
+    @Operation(summary = "Sincroniza os produtos ativos", description = "Página de produtos ativos alterados desde o cursor, com ETag; 304 quando nada mudou.")
     @GetMapping("/ativos")
     ResponseEntity<SincronizarProdutosUseCase.PaginaDeProdutosSincronizados> ativos(
             @RequestParam(required = false) String desde,

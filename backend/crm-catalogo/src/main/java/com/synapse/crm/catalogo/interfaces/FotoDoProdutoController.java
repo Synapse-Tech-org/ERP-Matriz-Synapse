@@ -2,6 +2,7 @@ package com.synapse.crm.catalogo.interfaces;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,11 +50,13 @@ class FotoDoProdutoController {
     /** @param bytes tamanho do arquivo que o navegador vai enviar */
     record PedidoDeEnvio(String tipo, Long bytes) {}
 
+    @Operation(summary = "Pede a autorização para enviar a foto", description = "Devolve a política de envio direto ao storage (URL, campos e validade curta) para a imagem informada (tipo e tamanho).")
     @PostMapping("/envio")
     EnvioDeFoto pedirEnvio(@PathVariable UUID produtoId, @RequestBody PedidoDeEnvio pedido) {
         return pedirEnvio.executar(produtoId, pedido.tipo(), pedido.bytes());
     }
 
+    @Operation(summary = "Confirma o envio da foto", description = "Depois do envio ao storage, confere o arquivo e coloca a imagem na fila de processamento (miniaturas).")
     @PostMapping("/{imagemId}/confirmar")
     @ResponseStatus(HttpStatus.ACCEPTED)
     EnvioConfirmado confirmar(@PathVariable UUID produtoId, @PathVariable UUID imagemId) {
@@ -61,11 +64,13 @@ class FotoDoProdutoController {
     }
 
     /** 404 {@code NAO_ENCONTRADO} quando o produto nao tem foto: a tela mostra "Sem foto". */
+    @Operation(summary = "Consulta a foto do produto", description = "Foto atual do produto com as URLs das versões geradas. 404 quando o produto não tem foto pronta.")
     @GetMapping
     FotoDoProduto consultar(@PathVariable UUID produtoId) {
         return consultar.executar(produtoId);
     }
 
+    @Operation(summary = "Remove a foto do produto", description = "Tira a foto atual do produto; os arquivos são apagados pela limpeza.")
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void remover(@PathVariable UUID produtoId) {

@@ -593,3 +593,8 @@ Revisão de segurança:
   - Antes caía no `DefaultHandlerExceptionResolver`, que loga em WARN a mensagem do Jackson.
   - Essa mensagem traz valores do corpo (ex.: `from String "..."`).
 - **Não mudou:** o padrão `minioadmin` de `MIDIA_S3_ACCESS_KEY`/`SECRET_KEY` (mesmo padrão do storage de mídia). Produção define as variáveis.
+
+Contrato OpenAPI (achados do `verify` completo, sem mudar o JSON das rotas):
+
+- `MapeamentoDaImportacao.Destino` virou `DestinoDaColuna`. O springdoc dá aos schemas o nome simples da classe. Assim, o `Destino` do catálogo (`indice`, `coluna`) substituía o `Destino` do atendimento (`id`, `nome`) em `GET /internal/v1/atendimentos/atendentes`, e o `ContratoInternalV1IT` acusava a mudança do contrato interno.
+- As 35 operações do catálogo (33 públicas e 2 internas) ganharam `@Operation` com resumo e descrição, exigidos pelo `OpenApiIT`. Por isso o `crm-catalogo` passa a depender de `swagger-annotations-jakarta`, como `crm-atendimento` e `crm-campanhas`.

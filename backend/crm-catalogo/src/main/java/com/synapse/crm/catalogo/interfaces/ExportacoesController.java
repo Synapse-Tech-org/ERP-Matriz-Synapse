@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,6 +45,7 @@ class ExportacoesController {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record SituacaoResposta(UUID id, String status, Integer total, int processadas, URI url, String erro) {}
 
+    @Operation(summary = "Pede uma exportação do catálogo", description = "Enfileira a geração de um CSV ou XLSX com os produtos que casam com o filtro da lista. Responde 202; há no máximo uma exportação em andamento por pessoa.")
     @PostMapping
     ResponseEntity<SituacaoResposta> solicitar(@RequestBody PedidoDeExportacao pedido) {
         FormatoDePlanilha formato = formato(pedido == null ? null : pedido.formato());
@@ -55,6 +57,7 @@ class ExportacoesController {
                 .body(new SituacaoResposta(id, Exportacao.PENDENTE, null, 0, null, null));
     }
 
+    @Operation(summary = "Situação de uma exportação", description = "Progresso da exportação e, quando concluída, o link temporário de download. Só quem pediu a exportação a enxerga.")
     @GetMapping("/{id}")
     SituacaoResposta situacao(@PathVariable UUID id) {
         Situacao s = consultar.executar(id);

@@ -2,6 +2,7 @@ package com.synapse.crm.catalogo.interfaces;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +33,7 @@ class AcoesEmMassaController {
         this.consultar = consultar;
     }
 
+    @Operation(summary = "Executa uma ação em massa no catálogo", description = "Ativa, desativa, exclui ou altera uma coluna dos produtos selecionados (por ids ou pelo filtro da lista). Até o limite síncrono responde 200 com o resultado; acima dele enfileira e responde 202 com o id para acompanhar.")
     @PostMapping
     ResponseEntity<ResultadoDaAcaoEmMassa> executar(@RequestBody ExecutarAcaoEmMassaUseCase.PedidoDeAcaoEmMassa pedido) {
         ResultadoDaAcaoEmMassa resultado = executar.executar(pedido);
@@ -42,6 +44,7 @@ class AcoesEmMassaController {
         return ResponseEntity.status(status).body(resultado);
     }
 
+    @Operation(summary = "Progresso de uma ação em massa enfileirada", description = "Situação, total e quantos produtos já foram processados de uma ação em massa assíncrona.")
     @GetMapping("/{id}")
     ProgressoDaAcaoEmMassa consultar(@PathVariable UUID id) {
         return consultar.executar(id);

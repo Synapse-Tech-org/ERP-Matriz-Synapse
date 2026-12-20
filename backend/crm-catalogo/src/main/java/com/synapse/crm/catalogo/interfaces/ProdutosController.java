@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
@@ -74,6 +75,7 @@ class ProdutosController {
 
     record AtivoDoProduto(Boolean ativo, Integer versao) {}
 
+    @Operation(summary = "Lista os produtos do catálogo", description = "Página por cursor, com busca, filtro por ativo, foto e colunas filtráveis (parâmetros f.chave) e ordenação.")
     @GetMapping
     PaginaDeProdutos listar(
             @RequestParam(required = false) String cursor,
@@ -87,27 +89,32 @@ class ProdutosController {
         return listar.executar(filtro, OrdemDaLista.de(ordem), cursor, limite);
     }
 
+    @Operation(summary = "Contagem de produtos para o menu", description = "Total de produtos e de ativos; o número pode ter até alguns segundos de atraso.")
     @GetMapping("/contagem")
     ContagemDeProdutos contagem() {
         return contar.executar();
     }
 
+    @Operation(summary = "Consulta um produto", description = "Produto com os valores de todas as colunas e a versão para edição concorrente.")
     @GetMapping("/{id}")
     ProdutoVisto consultar(@PathVariable UUID id) {
         return consultar.executar(id);
     }
 
+    @Operation(summary = "Cria um produto", description = "Novo produto com os valores das colunas ativas. Responde 201.")
     @PostMapping
     ResponseEntity<ProdutoVisto> criar(@RequestBody EntradaDoProduto entrada) {
         ProdutoVisto criado = criar.executar(entrada);
         return ResponseEntity.created(URI.create("/api/v1/automacao/produtos/" + criado.id())).body(criado);
     }
 
+    @Operation(summary = "Edita um produto", description = "Substitui os valores do produto. Exige a versão lida; versão desatualizada responde 409.")
     @PutMapping("/{id}")
     ProdutoVisto atualizar(@PathVariable UUID id, @RequestBody EntradaDoProduto entrada) {
         return atualizar.executar(id, entrada);
     }
 
+    @Operation(summary = "Ativa ou desativa um produto", description = "Altera só a marcação de ativo, conferindo a versão.")
     @PatchMapping("/{id}/ativo")
     ProdutoVisto alterarAtivo(@PathVariable UUID id, @RequestBody AtivoDoProduto corpo) {
         if (corpo.ativo() == null) {
@@ -116,17 +123,20 @@ class ProdutosController {
         return alterarAtivo.executar(id, corpo.ativo(), corpo.versao());
     }
 
+    @Operation(summary = "Exclui um produto", description = "Exclusão lógica: o produto sai da lista e da IA e pode ser restaurado.")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void excluir(@PathVariable UUID id) {
         excluir.executar(id);
     }
 
+    @Operation(summary = "Restaura um produto excluído", description = "Desfaz a exclusão lógica do produto.")
     @PostMapping("/{id}/restaurar")
     ProdutoVisto restaurar(@PathVariable UUID id) {
         return restaurar.executar(id);
     }
 
+    @Operation(summary = "Histórico do produto", description = "Últimos eventos do produto (criação, edições, importação, foto), do mais recente para o mais antigo.")
     @GetMapping("/{id}/eventos")
     List<EventoDoProduto> eventos(@PathVariable UUID id, @RequestParam(required = false) Integer limite) {
         return eventos.executar(id, limite);

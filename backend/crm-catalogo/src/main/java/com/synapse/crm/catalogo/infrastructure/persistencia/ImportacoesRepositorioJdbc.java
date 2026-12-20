@@ -29,7 +29,7 @@ import com.synapse.crm.catalogo.application.importacao.ImportacoesRepositorio;
 import com.synapse.crm.catalogo.domain.ModoDeImportacao;
 import com.synapse.crm.catalogo.domain.StatusDaImportacao;
 import com.synapse.crm.catalogo.domain.planilha.FonteDaImportacao;
-import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.Destino;
+import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.DestinoDaColuna;
 import com.synapse.crm.sharedkernel.persistencia.Pools;
 
 /**
@@ -40,7 +40,7 @@ import com.synapse.crm.sharedkernel.persistencia.Pools;
 @Transactional
 class ImportacoesRepositorioJdbc implements ImportacoesRepositorio {
 
-    private static final TypeReference<List<Destino>> DESTINOS = new TypeReference<>() {};
+    private static final TypeReference<List<DestinoDaColuna>> DESTINOS = new TypeReference<>() {};
     private static final String COLUNAS = "id, status, fonte, objeto, aba, cabecalho::text AS cabecalho,"
             + " mapeamento::text AS mapeamento, modo, total, processadas, criadas, atualizadas, recusadas,"
             + " linha_checkpoint, cancelamento_solicitado, erro, criado_por, criado_em, iniciada_em, concluida_em";
@@ -107,7 +107,7 @@ class ImportacoesRepositorioJdbc implements ImportacoesRepositorio {
     }
 
     @Override
-    public void registrarMapeamento(UUID id, List<Destino> mapeamento, ModoDeImportacao modo) {
+    public void registrarMapeamento(UUID id, List<DestinoDaColuna> mapeamento, ModoDeImportacao modo) {
         jdbc.update("UPDATE produto_importacao SET mapeamento = CAST(:mapeamento AS jsonb), modo = :modo,"
                 + " status = 'ANALISADA', atualizado_em = now() WHERE id = :id AND status IN ('ENVIADA', 'ANALISADA')",
                 new MapSqlParameterSource("id", id).addValue("mapeamento", json.escrever(mapeamento))

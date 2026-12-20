@@ -23,7 +23,7 @@ import com.synapse.crm.catalogo.domain.ModoDeImportacao;
 public final class MapeamentoDaImportacao {
 
     /** Um par do mapeamento. {@code coluna} nula = coluna da planilha ignorada. */
-    public record Destino(int indice, String coluna) {}
+    public record DestinoDaColuna(int indice, String coluna) {}
 
     /** Por que o mapeamento foi recusado — vai para a API como {@code erros[].motivo}. */
     public enum Problema {
@@ -68,14 +68,14 @@ public final class MapeamentoDaImportacao {
      * @param colunas todas as colunas do catalogo; so as ativas sao destino valido
      * @throws MapeamentoInvalidoException no primeiro problema encontrado
      */
-    public static MapeamentoDaImportacao validar(List<Destino> pedido, int largura,
+    public static MapeamentoDaImportacao validar(List<DestinoDaColuna> pedido, int largura,
             Collection<ColunaDoProduto> colunas, ModoDeImportacao modo) {
         Objects.requireNonNull(modo, "modo");
         Map<String, ColunaDoProduto> ativas = colunas.stream().filter(ColunaDoProduto::ativa)
                 .collect(Collectors.toMap(ColunaDoProduto::chave, Function.identity()));
         Map<Integer, String> porIndice = new LinkedHashMap<>();
         Set<String> usadas = new HashSet<>();
-        for (Destino destino : pedido == null ? List.<Destino>of() : pedido) {
+        for (DestinoDaColuna destino : pedido == null ? List.<DestinoDaColuna>of() : pedido) {
             exigir(destino.indice() >= 0 && destino.indice() < largura, Problema.INDICE_FORA_DA_PLANILHA,
                     destino.coluna());
             exigir(!porIndice.containsKey(destino.indice()), Problema.INDICE_REPETIDO, destino.coluna());
@@ -93,8 +93,8 @@ public final class MapeamentoDaImportacao {
     }
 
     /** Pares com destino, na ordem do pedido. */
-    public List<Destino> destinos() {
-        return colunaPorIndice.entrySet().stream().map(e -> new Destino(e.getKey(), e.getValue())).toList();
+    public List<DestinoDaColuna> destinos() {
+        return colunaPorIndice.entrySet().stream().map(e -> new DestinoDaColuna(e.getKey(), e.getValue())).toList();
     }
 
     public Optional<Integer> indiceDe(String coluna) {

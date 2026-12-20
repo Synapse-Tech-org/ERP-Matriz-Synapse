@@ -20,7 +20,7 @@ import com.synapse.crm.catalogo.application.planilha.ParametrosDasPlanilhas;
 import com.synapse.crm.catalogo.domain.TipoDeColuna;
 import com.synapse.crm.catalogo.domain.planilha.FormatoDePlanilha;
 import com.synapse.crm.catalogo.domain.planilha.LinhaDaPlanilha;
-import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.Destino;
+import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.DestinoDaColuna;
 import com.synapse.crm.catalogo.domain.planilha.SugestaoDeMapeamento;
 import com.synapse.crm.catalogo.domain.planilha.SugestaoDeTipo;
 
@@ -54,7 +54,7 @@ public class AnalisarImportacaoUseCase {
      * @param amostra ate {@code amostra} linhas de dados, cada uma com a largura do cabecalho
      * @param tiposSugeridos um por coluna do cabecalho, na mesma ordem
      */
-    public record Analise(String aba, List<String> cabecalho, List<List<String>> amostra, List<Destino> sugestao,
+    public record Analise(String aba, List<String> cabecalho, List<List<String>> amostra, List<DestinoDaColuna> sugestao,
             List<TipoDeColuna> tiposSugeridos) {}
 
     @PreAuthorize(AcessoAoCatalogo.ESCREVER)
@@ -101,8 +101,8 @@ public class AnalisarImportacaoUseCase {
                 .map(l -> IntStream.range(0, cabecalho.size()).mapToObj(l::celula).toList())
                 .toList();
         List<Optional<String>> sugestao = SugestaoDeMapeamento.sugerir(cabecalho, this.colunas.todas());
-        List<Destino> destinos = IntStream.range(0, cabecalho.size())
-                .mapToObj(i -> new Destino(i, sugestao.get(i).orElse(null)))
+        List<DestinoDaColuna> destinos = IntStream.range(0, cabecalho.size())
+                .mapToObj(i -> new DestinoDaColuna(i, sugestao.get(i).orElse(null)))
                 .toList();
         List<TipoDeColuna> tipos = IntStream.range(0, cabecalho.size())
                 .mapToObj(i -> SugestaoDeTipo.sugerir(amostra.stream().map(l -> l.get(i)).toList()))

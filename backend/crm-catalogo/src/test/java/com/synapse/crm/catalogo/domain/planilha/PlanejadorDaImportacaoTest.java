@@ -22,7 +22,7 @@ import com.synapse.crm.catalogo.domain.planilha.DecisaoDaLinha.Atualizar;
 import com.synapse.crm.catalogo.domain.planilha.DecisaoDaLinha.Criar;
 import com.synapse.crm.catalogo.domain.planilha.DecisaoDaLinha.Recusar;
 import com.synapse.crm.catalogo.domain.planilha.DecisaoDaLinha.SemEfeito;
-import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.Destino;
+import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.DestinoDaColuna;
 import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.MapeamentoInvalidoException;
 import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.Problema;
 
@@ -30,8 +30,8 @@ class PlanejadorDaImportacaoTest {
 
     private static final UUID IMPORTACAO = UUID.randomUUID();
     private final List<ColunaDoProduto> colunas = ColunasDaPlanilha.padrao();
-    private final List<Destino> destinos = List.of(new Destino(0, "nome"), new Destino(1, "codigo"),
-            new Destino(2, "preco"));
+    private final List<DestinoDaColuna> destinos = List.of(new DestinoDaColuna(0, "nome"), new DestinoDaColuna(1, "codigo"),
+            new DestinoDaColuna(2, "preco"));
 
     @Test
     void adicionarCriaERecusaCodigoEmUsoECodigoRepetido() {
@@ -127,19 +127,19 @@ class PlanejadorDaImportacaoTest {
 
     @Test
     void mapeamentoExigeNomeECodigoNoModoAtualizar() {
-        assertThatThrownBy(() -> MapeamentoDaImportacao.validar(List.of(new Destino(1, "codigo")), 3, colunas,
+        assertThatThrownBy(() -> MapeamentoDaImportacao.validar(List.of(new DestinoDaColuna(1, "codigo")), 3, colunas,
                 ModoDeImportacao.ADICIONAR))
                 .isInstanceOfSatisfying(MapeamentoInvalidoException.class,
                         e -> assertThat(e.problema()).isEqualTo(Problema.NOME_NAO_MAPEADO));
-        assertThatThrownBy(() -> MapeamentoDaImportacao.validar(List.of(new Destino(0, "nome")), 3, colunas,
+        assertThatThrownBy(() -> MapeamentoDaImportacao.validar(List.of(new DestinoDaColuna(0, "nome")), 3, colunas,
                 ModoDeImportacao.ATUALIZAR_POR_CODIGO))
                 .isInstanceOfSatisfying(MapeamentoInvalidoException.class,
                         e -> assertThat(e.problema()).isEqualTo(Problema.CODIGO_NAO_MAPEADO));
-        assertThatThrownBy(() -> MapeamentoDaImportacao.validar(List.of(new Destino(0, "nome"), new Destino(7, "preco")),
+        assertThatThrownBy(() -> MapeamentoDaImportacao.validar(List.of(new DestinoDaColuna(0, "nome"), new DestinoDaColuna(7, "preco")),
                 3, colunas, ModoDeImportacao.ADICIONAR))
                 .isInstanceOfSatisfying(MapeamentoInvalidoException.class,
                         e -> assertThat(e.problema()).isEqualTo(Problema.INDICE_FORA_DA_PLANILHA));
-        assertThatThrownBy(() -> MapeamentoDaImportacao.validar(List.of(new Destino(0, "nome"), new Destino(1, "xpto")),
+        assertThatThrownBy(() -> MapeamentoDaImportacao.validar(List.of(new DestinoDaColuna(0, "nome"), new DestinoDaColuna(1, "xpto")),
                 3, colunas, ModoDeImportacao.ADICIONAR))
                 .isInstanceOfSatisfying(MapeamentoInvalidoException.class,
                         e -> assertThat(e.problema()).isEqualTo(Problema.COLUNA_INEXISTENTE));

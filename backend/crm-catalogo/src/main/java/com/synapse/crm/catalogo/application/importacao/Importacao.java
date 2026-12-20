@@ -8,7 +8,7 @@ import java.util.UUID;
 import com.synapse.crm.catalogo.domain.ModoDeImportacao;
 import com.synapse.crm.catalogo.domain.StatusDaImportacao;
 import com.synapse.crm.catalogo.domain.planilha.FonteDaImportacao;
-import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.Destino;
+import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.DestinoDaColuna;
 
 /**
  * Uma linha de {@code produto_importacao}. {@code nome_arquivo} fica fora de proposito: so o banco o guarda,
@@ -25,7 +25,7 @@ public record Importacao(
         String objeto,
         String aba,
         List<String> cabecalho,
-        List<Destino> mapeamento,
+        List<DestinoDaColuna> mapeamento,
         ModoDeImportacao modo,
         Integer total,
         int processadas,

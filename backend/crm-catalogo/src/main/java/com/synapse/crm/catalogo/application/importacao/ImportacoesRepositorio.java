@@ -8,7 +8,7 @@ import java.util.UUID;
 import com.synapse.crm.catalogo.domain.ModoDeImportacao;
 import com.synapse.crm.catalogo.domain.StatusDaImportacao;
 import com.synapse.crm.catalogo.domain.planilha.FonteDaImportacao;
-import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.Destino;
+import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.DestinoDaColuna;
 
 /** Porta de {@code produto_importacao} e {@code produto_importacao_recusa}. Pool geral, sem RLS (dado da instancia). */
 public interface ImportacoesRepositorio {
@@ -27,7 +27,7 @@ public interface ImportacoesRepositorio {
     void registrarAnalise(UUID id, String aba, List<String> cabecalho);
 
     /** Guarda mapeamento e modo; status {@code ANALISADA}. */
-    void registrarMapeamento(UUID id, List<Destino> mapeamento, ModoDeImportacao modo);
+    void registrarMapeamento(UUID id, List<DestinoDaColuna> mapeamento, ModoDeImportacao modo);
 
     /**
      * {@code ANALISADA} → {@code PROCESSANDO}.

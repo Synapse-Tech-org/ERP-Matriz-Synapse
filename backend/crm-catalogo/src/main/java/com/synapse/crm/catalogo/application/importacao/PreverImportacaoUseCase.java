@@ -22,7 +22,7 @@ import com.synapse.crm.catalogo.domain.planilha.DecisaoDaLinha;
 import com.synapse.crm.catalogo.domain.planilha.ErroDeCelula;
 import com.synapse.crm.catalogo.domain.planilha.LinhaDaPlanilha;
 import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao;
-import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.Destino;
+import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.DestinoDaColuna;
 import com.synapse.crm.catalogo.domain.planilha.MapeamentoDaImportacao.MapeamentoInvalidoException;
 import com.synapse.crm.catalogo.domain.planilha.PlanejadorDaImportacao;
 import com.synapse.crm.catalogo.domain.planilha.ProdutoDaLinha;
@@ -57,7 +57,7 @@ public class PreverImportacaoUseCase {
     public record LinhaDaPrevia(int linha, List<String> celulas, List<ErroDeCelula> erros) {}
 
     @PreAuthorize(AcessoAoCatalogo.ESCREVER)
-    public List<LinhaDaPrevia> executar(UUID id, List<Destino> pedido, ModoDeImportacao modo) {
+    public List<LinhaDaPrevia> executar(UUID id, List<DestinoDaColuna> pedido, ModoDeImportacao modo) {
         if (modo == null) {
             throw new FalhaDoCatalogo(Motivo.ENTRADA_INVALIDA, "Escolha o modo da importação.", Map.of());
         }
@@ -103,7 +103,7 @@ public class PreverImportacaoUseCase {
                 .toList();
     }
 
-    private static MapeamentoDaImportacao validar(List<Destino> pedido, Importacao importacao,
+    private static MapeamentoDaImportacao validar(List<DestinoDaColuna> pedido, Importacao importacao,
             List<ColunaDoProduto> colunas, ModoDeImportacao modo) {
         try {
             return MapeamentoDaImportacao.validar(pedido, importacao.cabecalho().size(), colunas, modo);
