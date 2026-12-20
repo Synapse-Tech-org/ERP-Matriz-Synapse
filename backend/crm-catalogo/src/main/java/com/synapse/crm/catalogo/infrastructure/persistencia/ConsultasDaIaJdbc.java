@@ -66,17 +66,14 @@ class ConsultasDaIaJdbc implements ConsultasDaIa {
             candidatos.append(" LIMIT :teto");
             parametros.addValue("teto", teto);
         }
-        String sql = "WITH c AS (" + candidatos + """
-                )
-                SELECT c.id, c.nome, c.codigo, c.valores::text AS valores, i.miniaturas->>'g' AS miniatura,
-                       (""" + String.join(" + ", similaridades) + """
-                       )
-                       + CASE WHEN c.codigo IS NOT NULL AND upper(c.codigo) = upper(:pergunta) THEN :bonusCodigo ELSE 0 END
-                       + CASE WHEN """ + todos + """
-                        THEN :bonusTodos ELSE 0 END AS relevancia
-                  FROM c LEFT JOIN produto_imagem i ON i.id = c.imagem_principal_id AND i.status = 'PRONTA'
-                 ORDER BY relevancia DESC, c.nome_ordem, c.id
-                 LIMIT :limite""";
+        String relevancia = "(" + String.join(" + ", similaridades) + ")"
+                + " + CASE WHEN c.codigo IS NOT NULL AND upper(c.codigo) = upper(:pergunta) THEN :bonusCodigo ELSE 0 END"
+                + " + CASE WHEN " + todos + " THEN :bonusTodos ELSE 0 END";
+        String sql = "WITH c AS (" + candidatos + ")"
+                + " SELECT c.id, c.nome, c.codigo, c.valores::text AS valores, i.miniaturas->>'g' AS miniatura, "
+                + relevancia + " AS relevancia"
+                + " FROM c LEFT JOIN produto_imagem i ON i.id = c.imagem_principal_id AND i.status = 'PRONTA'"
+                + " ORDER BY relevancia DESC, c.nome_ordem, c.id LIMIT :limite";
         return jdbc.query(sql, parametros, (rs, n) -> new Candidato(uuid(rs, "id"), rs.getString("nome"),
                 rs.getString("codigo"), json.mapa(rs.getString("valores")), rs.getString("miniatura"),
                 rs.getDouble("relevancia")));
@@ -85,13 +82,11 @@ class ConsultasDaIaJdbc implements ConsultasDaIa {
     @Override
     public List<Alterado> alterados(Instant desde, UUID apos, boolean soAtivos, int limite) {
         String filtro = soAtivos ? " AND p.ativo AND p.excluido_em IS NULL" : "";
-        return jdbc.query("""
-                SELECT p.id, p.nome, p.codigo, p.valores::text AS valores, p.ativo, p.excluido_em IS NOT NULL AS excluido,
-                       i.miniaturas->>'g' AS miniatura, p.atualizado_em
-                  FROM produto p""" + SqlDoCatalogo.JUNTAR_IMAGEM + """
-                 WHERE (p.atualizado_em, p.id) > (:desde, :apos)""" + filtro + """
-                 ORDER BY p.atualizado_em, p.id
-                 LIMIT :limite""",
+        return jdbc.query("SELECT p.id, p.nome, p.codigo, p.valores::text AS valores, p.ativo,"
+                        + " p.excluido_em IS NOT NULL AS excluido, i.miniaturas->>'g' AS miniatura, p.atualizado_em"
+                        + " FROM produto p" + SqlDoCatalogo.JUNTAR_IMAGEM
+                        + " WHERE (p.atualizado_em, p.id) > (:desde, :apos)" + filtro
+                        + " ORDER BY p.atualizado_em, p.id LIMIT :limite",
                 new MapSqlParameterSource("desde", instante(desde)).addValue("apos", apos).addValue("limite", limite),
                 (rs, n) -> new Alterado(uuid(rs, "id"), rs.getString("nome"), rs.getString("codigo"),
                         json.mapa(rs.getString("valores")), rs.getBoolean("ativo"), rs.getBoolean("excluido"),

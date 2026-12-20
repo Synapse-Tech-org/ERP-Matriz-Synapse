@@ -21,11 +21,11 @@ public record ProdutoVisto(
         boolean ativo,
         OrigemDoProduto origem,
         int versao,
-        Foto foto,
+        FotoDoProduto foto,
         Instant atualizadoEm) {
 
     /** @param miniaturaUrl {@code null} se o storage nao assinou agora */
-    public record Foto(URI miniaturaUrl, String status) {
+    public record FotoDoProduto(URI miniaturaUrl, String status) {
 
         public static final String PRONTA = "PRONTA";
     }

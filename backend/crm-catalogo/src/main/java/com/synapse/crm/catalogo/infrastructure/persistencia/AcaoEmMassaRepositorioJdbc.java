@@ -80,7 +80,7 @@ class AcaoEmMassaRepositorioJdbc implements AcaoEmMassaRepositorio {
                               WHERE status IN ('PENDENTE', 'PROCESSANDO') AND (lease_ate IS NULL OR lease_ate < now())
                               ORDER BY criado_em LIMIT 1
                                 FOR UPDATE SKIP LOCKED)
-                RETURNING """ + COLUNAS,
+                """ + " RETURNING " + COLUNAS,
                 new MapSqlParameterSource("segundos", lease.toSeconds()), this::acao).stream().findFirst();
     }
 

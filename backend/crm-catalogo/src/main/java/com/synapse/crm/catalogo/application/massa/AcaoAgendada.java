@@ -22,12 +22,12 @@ public record AcaoAgendada(
         Instant criadoEm,
         Instant concluidaEm) {
 
-    public ProgressoDaAcao progresso() {
-        return new ProgressoDaAcao(id, acao, status, total, processadas, criadoEm, concluidaEm);
+    public ProgressoDaAcaoEmMassa progresso() {
+        return new ProgressoDaAcaoEmMassa(id, acao, status, total, processadas, criadoEm, concluidaEm);
     }
 
     /** {@code GET /acoes/{id}}. @param status PENDENTE, PROCESSANDO, CONCLUIDA ou FALHOU */
-    public record ProgressoDaAcao(
+    public record ProgressoDaAcaoEmMassa(
             UUID id, AcaoEmMassa acao, String status, long total, int processadas, Instant criadoEm,
             Instant concluidaEm) {}
 }

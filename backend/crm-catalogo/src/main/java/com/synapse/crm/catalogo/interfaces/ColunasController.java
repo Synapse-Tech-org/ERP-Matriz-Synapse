@@ -44,7 +44,7 @@ class ColunasController {
         this.reativar = reativar;
     }
 
-    record NovaOrdem(List<UUID> ids) {}
+    record NovaOrdemDasColunas(List<UUID> ids) {}
 
     @GetMapping
     List<ColunaDoProduto> listar() {
@@ -58,7 +58,7 @@ class ColunasController {
     }
 
     @PutMapping("/ordem")
-    List<ColunaDoProduto> reordenar(@RequestBody NovaOrdem ordem) {
+    List<ColunaDoProduto> reordenar(@RequestBody NovaOrdemDasColunas ordem) {
         return reordenar.executar(ordem.ids());
     }
 

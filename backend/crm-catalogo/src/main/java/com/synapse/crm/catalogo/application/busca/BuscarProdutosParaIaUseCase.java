@@ -47,15 +47,15 @@ public class BuscarProdutosParaIaUseCase {
         this.processamento = processamento;
     }
 
-    public record Resultado(List<ColunasParaIa.Coluna> colunas, List<Item> itens, String versaoCatalogo) {}
+    public record ResultadoDaBuscaDeProdutos(List<ColunasParaIa.ColunaParaIa> colunas, List<ProdutoParaIa> itens, String versaoCatalogo) {}
 
     /** @param fotoUrl variante {@code g}, 1 h; {@code null} sem foto pronta */
-    public record Item(UUID id, String nome, String codigo, Map<String, Object> valores, URI fotoUrl,
+    public record ProdutoParaIa(UUID id, String nome, String codigo, Map<String, Object> valores, URI fotoUrl,
             double relevancia) {}
 
     @PreAuthorize(AcessoAoCatalogo.SERVICO)
     @Transactional(readOnly = true)
-    public Resultado executar(String pergunta, Integer limite) {
+    public ResultadoDaBuscaDeProdutos executar(String pergunta, Integer limite) {
         int tamanho = tamanho(limite);
         if (pergunta == null || pergunta.isBlank() || pergunta.length() > MAXIMO_PERGUNTA) {
             throw new FalhaDoCatalogo(Motivo.ENTRADA_INVALIDA);
@@ -64,7 +64,7 @@ public class BuscarProdutosParaIaUseCase {
         String versao = VersaoDoCatalogo.de(consultas.estado());
         List<String> termos = TextoDeBusca.termos(pergunta);
         if (termos.isEmpty()) {
-            return new Resultado(visiveis.colunas(), List.of(), versao);
+            return new ResultadoDaBuscaDeProdutos(visiveis.colunas(), List.of(), versao);
         }
         String q = pergunta.strip();
         List<ConsultasDaIa.Candidato> achados = new ArrayList<>(
@@ -74,10 +74,10 @@ public class BuscarProdutosParaIaUseCase {
             achados.addAll(consultas.buscar(termos, q, false, jaAchados, processamento.candidatosDaIa(),
                     tamanho - achados.size()));
         }
-        List<Item> itens = achados.stream().map(c -> new Item(c.id(), c.nome(), c.codigo(),
+        List<ProdutoParaIa> itens = achados.stream().map(c -> new ProdutoParaIa(c.id(), c.nome(), c.codigo(),
                 visiveis.filtrar(c.valores()), urls.paraIa(c.miniatura()).orElse(null), arredondar(c.relevancia())))
                 .toList();
-        return new Resultado(visiveis.colunas(), itens, versao);
+        return new ResultadoDaBuscaDeProdutos(visiveis.colunas(), itens, versao);
     }
 
     private int tamanho(Integer limite) {

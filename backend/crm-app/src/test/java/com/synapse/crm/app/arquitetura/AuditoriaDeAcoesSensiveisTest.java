@@ -122,7 +122,7 @@ class AuditoriaDeAcoesSensiveisTest {
             AcaoSensivel.viaAuditable(ReativarColunaUseCase.class, "executar", UUID.class),
             AcaoSensivel.viaAuditable(ExcluirProdutoUseCase.class, "executar", UUID.class),
             AcaoSensivel.viaAuditable(
-                    ExecutarAcaoEmMassaUseCase.class, "executar", ExecutarAcaoEmMassaUseCase.Pedido.class));
+                    ExecutarAcaoEmMassaUseCase.class, "executar", ExecutarAcaoEmMassaUseCase.PedidoDeAcaoEmMassa.class));
 
     @Test
     @DisplayName("toda acao sensivel marcada como AUDITABLE tem @Auditable no metodo")

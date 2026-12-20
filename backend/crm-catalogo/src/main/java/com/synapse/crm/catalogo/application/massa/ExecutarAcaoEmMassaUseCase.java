@@ -46,20 +46,20 @@ public class ExecutarAcaoEmMassaUseCase {
     }
 
     /** @param ids xor {@code filtro} */
-    public record Pedido(AcaoEmMassa acao, List<UUID> ids, Map<String, Object> filtro) {}
+    public record PedidoDeAcaoEmMassa(AcaoEmMassa acao, List<UUID> ids, Map<String, Object> filtro) {}
 
     /** 200 com {@code afetados} ou 202 com o job. */
-    public sealed interface Resultado {
+    public sealed interface ResultadoDaAcaoEmMassa {
 
-        record Sincrono(int afetados) implements Resultado {}
+        record AcaoEmMassaAplicada(int afetados) implements ResultadoDaAcaoEmMassa {}
 
-        record Agendado(UUID id, String status, long total) implements Resultado {}
+        record AcaoEmMassaAgendada(UUID id, String status, long total) implements ResultadoDaAcaoEmMassa {}
     }
 
     @PreAuthorize(AcessoAoCatalogo.ESCREVER)
     @Transactional
     @Auditable(acao = "ACAO_EM_MASSA_PRODUTOS", entidadeTipo = "ACAO_EM_MASSA_PRODUTOS", capturarDados = false)
-    public Resultado executar(Pedido pedido) {
+    public ResultadoDaAcaoEmMassa executar(PedidoDeAcaoEmMassa pedido) {
         if (pedido.acao() == null || (pedido.ids() == null) == (pedido.filtro() == null)) {
             throw new FalhaDoCatalogo(Motivo.ENTRADA_INVALIDA);
         }
@@ -69,16 +69,16 @@ public class ExecutarAcaoEmMassaUseCase {
             if (pedido.ids().size() > limite || pedido.ids().contains(null)) {
                 throw new FalhaDoCatalogo(Motivo.ENTRADA_INVALIDA);
             }
-            return new Resultado.Sincrono(aplicacao.aplicar(pedido.acao(), new LinkedHashSet<>(pedido.ids()), ator));
+            return new ResultadoDaAcaoEmMassa.AcaoEmMassaAplicada(aplicacao.aplicar(pedido.acao(), new LinkedHashSet<>(pedido.ids()), ator));
         }
         FiltroDeProdutos filtro = FiltroDeProdutos.deMapa(pedido.filtro());
         CriterioDeProdutos criterio = filtro.resolver(colunas.todas());
         if (produtos.contarQueCasam(criterio, limite + 1L) <= limite) {
             List<UUID> ids = produtos.idsQueCasam(criterio, null, limite);
-            return new Resultado.Sincrono(aplicacao.aplicar(pedido.acao(), ids, ator));
+            return new ResultadoDaAcaoEmMassa.AcaoEmMassaAplicada(aplicacao.aplicar(pedido.acao(), ids, ator));
         }
         long total = produtos.contarQueCasam(criterio, Long.MAX_VALUE);
         UUID id = acoes.agendar(pedido.acao(), filtro, total, ator);
-        return new Resultado.Agendado(id, "PENDENTE", total);
+        return new ResultadoDaAcaoEmMassa.AcaoEmMassaAgendada(id, "PENDENTE", total);
     }
 }

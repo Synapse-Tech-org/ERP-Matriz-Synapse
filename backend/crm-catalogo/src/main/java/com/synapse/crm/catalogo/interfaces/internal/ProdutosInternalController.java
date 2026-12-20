@@ -29,13 +29,13 @@ class ProdutosInternalController {
     }
 
     @GetMapping("/busca")
-    BuscarProdutosParaIaUseCase.Resultado buscar(
+    BuscarProdutosParaIaUseCase.ResultadoDaBuscaDeProdutos buscar(
             @RequestParam(required = false) String q, @RequestParam(required = false) Integer limite) {
         return buscar.executar(q, limite);
     }
 
     @GetMapping("/ativos")
-    ResponseEntity<SincronizarProdutosUseCase.Pagina> ativos(
+    ResponseEntity<SincronizarProdutosUseCase.PaginaDeProdutosSincronizados> ativos(
             @RequestParam(required = false) String desde,
             @RequestParam(required = false) Integer limite,
             @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String seNaoCorresponder) {

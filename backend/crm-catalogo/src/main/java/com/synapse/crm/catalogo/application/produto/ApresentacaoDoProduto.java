@@ -33,8 +33,8 @@ public class ApresentacaoDoProduto {
                 valores.put(chave, valor);
             }
         });
-        ProdutoVisto.Foto foto = produto.miniatura() == null ? null
-                : new ProdutoVisto.Foto(urls.paraTela(produto.miniatura()).orElse(null), ProdutoVisto.Foto.PRONTA);
+        ProdutoVisto.FotoDoProduto foto = produto.miniatura() == null ? null
+                : new ProdutoVisto.FotoDoProduto(urls.paraTela(produto.miniatura()).orElse(null), ProdutoVisto.FotoDoProduto.PRONTA);
         return new ProdutoVisto(produto.id(), produto.nome(), produto.codigo(), valores, produto.ativo(),
                 produto.origem(), produto.versao(), foto, produto.atualizadoEm());
     }
