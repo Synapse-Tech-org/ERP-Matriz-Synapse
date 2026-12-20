@@ -53,6 +53,9 @@
     <!-- Planilhas: poi (OLE, crm-atendimento) e poi-ooxml (xlsx do catalogo, E258) sempre na mesma versao. -->
     <poi.version>6.0.0</poi.version>
     <commons-csv.version>1.14.1</commons-csv.version>
+    <!-- poi 6 e commons-csv 1.14 usam APIs do commons-io 2.16+; sem isto o tika-core 2.9.2 traz o 2.15.1 e a
+         leitura quebra em tempo de execucao (NoSuchMethodError em BoundedInputStream.builder). -->
+    <commons-io.version>2.22.0</commons-io.version>
 
     <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
     <maven-surefire-plugin.version>3.5.2</maven-surefire-plugin.version>
@@ -112,6 +115,11 @@
         <groupId>com.squareup.okhttp3</groupId>
         <artifactId>okhttp</artifactId>
         <version>${okhttp.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>commons-io</groupId>
+        <artifactId>commons-io</artifactId>
+        <version>${commons-io.version}</version>
       </dependency>
       <dependency>
         <groupId>org.apache.poi</groupId>
