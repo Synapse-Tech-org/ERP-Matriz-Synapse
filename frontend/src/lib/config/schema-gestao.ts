@@ -129,6 +129,7 @@ const CAPACIDADES_PADRAO: Record<string, string> = {
   "automacao.ver": "Ver configurações da automação",
   "automacao.editar_parametros": "Alterar parâmetros da automação",
   "automacao.regras": "Gerenciar regras de follow-up e fidelização",
+  "automacao.produtos": "Editar o catálogo de produtos",
   "campanhas.ver": "Ver campanhas e indicadores",
   "campanhas.ver_destinatarios": "Ver destinatários, telefones e exportações",
   "campanhas.registrar_opt_out": "Registrar bloqueio de campanhas de um contato",

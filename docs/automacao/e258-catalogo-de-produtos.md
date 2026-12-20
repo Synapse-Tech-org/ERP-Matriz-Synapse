@@ -421,3 +421,16 @@ Arquivos compartilhados (`application.yml`, `FalhaDoCatalogo.Motivo`, `Problemas
 ## Desvios registrados
 
 (cada frente acrescenta: o que o desenho pedia, o que foi feito, por quê)
+
+### Frente F (fundação)
+
+- **Adaptador MinIO não entrou na F.** Nenhum caso de uso da fundação injeta `ArmazenamentoDoCatalogo`, então o contexto sobe sem bean. A frente B cria o adaptador inteiro (incluindo a PostPolicy) e as propriedades `synapse.catalogo.storage.*`. Os ITs usam `ArmazenamentoDoCatalogoEmMemoria` (`crm-app/src/test`, `@Import(ArmazenamentoDoCatalogoEmMemoria.Config.class)`).
+- **`codigo` uniforme.** Todo problema leva `codigo = "CATALOGO_" + motivo`, então a flag desligada responde `CATALOGO_CATALOGO_DESLIGADO`. É feio, mas não exige exceção no mapeamento e o frontend casa pelo `type`.
+- **Flag desligada vira 404 num interceptor** (`CatalogoDesligadoNasRotas`), antes do `@PreAuthorize`, só para handlers do pacote `com.synapse.crm.catalogo`. Assim o ATENDENTE também recebe 404, e não 403, o que não revela a aba. Os casos de uso não repetem `exigir()`; os jobs e o fluxo interno, que não passam pelo MVC, chamam `FlagDoCatalogo.exigir()`.
+- **`automacao.produtos` não tem seed por papel.** Nenhuma capacidade da automação tem; o padrão vem do teto (GESTOR/SUBGESTOR/ADMINISTRADOR, nível EDITAR). Hoje ela é aplicada de forma programática (`GET /api/v1/automacao/produtos/permissoes`). As escritas da frente A a declaram no próprio `@PreAuthorize`.
+- **Decisões da F sobre valores:**
+  - MOEDA arredonda HALF_UP para 2 casas.
+  - Na leitura de planilha, `1.234` vale mil duzentos e trinta e quatro (agrupamento pt-BR), enquanto `12.5` e `0.125` continuam decimais.
+  - O `codigo` só entra na busca se a coluna `codigo` for pesquisável.
+  - SIM_NAO fica fora da busca.
+- **GRANT explícito** para `synapse_app` nas 10 tabelas e na sequência `produto_evento_id_seq`, no fim da V150, como na V138/V139.

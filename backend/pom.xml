@@ -28,6 +28,7 @@
     <module>crm-campanhas</module>
     <module>crm-equipe</module>
     <module>crm-relatorios</module>
+    <module>crm-catalogo</module>
     <module>crm-app</module>
   </modules>
 
@@ -49,6 +50,9 @@
     <!-- Mesma versao ja trazida pelo MinIO; DNS fixado no transporte de midia Z-API. -->
     <okhttp.version>4.12.0</okhttp.version>
     <tika.version>2.9.2</tika.version>
+    <!-- Planilhas: poi (OLE, crm-atendimento) e poi-ooxml (xlsx do catalogo, E258) sempre na mesma versao. -->
+    <poi.version>6.0.0</poi.version>
+    <commons-csv.version>1.14.1</commons-csv.version>
 
     <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
     <maven-surefire-plugin.version>3.5.2</maven-surefire-plugin.version>
@@ -109,6 +113,21 @@
         <artifactId>okhttp</artifactId>
         <version>${okhttp.version}</version>
       </dependency>
+      <dependency>
+        <groupId>org.apache.poi</groupId>
+        <artifactId>poi</artifactId>
+        <version>${poi.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.poi</groupId>
+        <artifactId>poi-ooxml</artifactId>
+        <version>${poi.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-csv</artifactId>
+        <version>${commons-csv.version}</version>
+      </dependency>
 
       <!-- Modulos internos: versao gerenciada em um lugar so. -->
       <dependency>
@@ -144,6 +163,11 @@
       <dependency>
         <groupId>com.synapse.crm</groupId>
         <artifactId>crm-relatorios</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.synapse.crm</groupId>
+        <artifactId>crm-catalogo</artifactId>
         <version>${project.version}</version>
       </dependency>
     </dependencies>

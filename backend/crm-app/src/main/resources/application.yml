@@ -563,6 +563,35 @@ synapse:
       lado-maximo-px: ${CHAT_FOTO_GRUPO_LADO_MAXIMO_PX:8000}
       pixels-maximos: ${CHAT_FOTO_GRUPO_PIXELS_MAXIMOS:24000000}
 
+  # -------------------------------------------------------------------------
+  # Catalogo de produtos da automacao (E258; docs/automacao/e258-catalogo-de-produtos.md, secao 8).
+  # Ligado pela feature flag automacao_produtos. Lido por LimitesDoCatalogo, sem padrao em codigo: chave
+  # faltando aqui derruba o boot. Cada frente acrescenta o seu bloco no fim, sem reordenar.
+  # -------------------------------------------------------------------------
+  catalogo:
+    colunas-ativas: 50
+    lista: { padrao: 50, maximo: 100 }
+    busca-ia: { padrao: 10, maximo: 20 }
+    sincronizacao: { padrao: 500, maximo: 1000 }
+    acao-em-massa-sincrona: 500
+    importacao:
+      tamanho-maximo: 20MB
+      linhas: 50000
+      colunas: 200
+      descompactado: 200MB
+      lote: 500
+    foto:
+      tamanho-maximo: 5MB
+      tipos: [image/jpeg, image/png, image/webp]
+      # 40 Mpx decodificados e lado de ate 10.000 px: bytes nao limitam pixels.
+      pixels: 40000000
+      lado: 10000
+    url-de-leitura:
+      tela: 5m
+      ia: 1h
+      download: 5m
+    politica-de-envio: 10m
+
   alertas:
     webhook-grupo: ${ALERTA_WEBHOOK:}
 

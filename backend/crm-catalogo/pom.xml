@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.synapse.crm</groupId>
+    <artifactId>synapse-crm-base</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>crm-catalogo</artifactId>
+  <name>Synapse CRM :: Catalogo</name>
+  <description>Catalogo de produtos consultado pela automacao (E258).</description>
+
+  <!--
+    Depende so do shared kernel, de proposito (docs/automacao/e258-catalogo-de-produtos.md, secao 1):
+    o ERP vai escrever aqui, e herdar crm-atendimento/crm-core/crm-equipe acoplaria o catalogo ao chat.
+    Flag pela porta ConsultaDeFuncionalidades; permissao pelo bean SpEL @capacidades. O pacote domain
+    continua Java puro — verificado pelo ArquiteturaTest (crm-app).
+  -->
+  <dependencies>
+    <dependency>
+      <groupId>com.synapse.crm</groupId>
+      <artifactId>crm-shared-kernel</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <!-- JDBC explicito no pool geral (keyset, JSONB, upsert em lote, SKIP LOCKED), sem JPA. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.github.resilience4j</groupId>
+      <artifactId>resilience4j-circuitbreaker</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.github.resilience4j</groupId>
+      <artifactId>resilience4j-bulkhead</artifactId>
+    </dependency>
+
+    <!-- Fotos e arquivos de importacao/exportacao: bucket privado ${MIDIA_S3_BUCKET}-catalogo. -->
+    <dependency>
+      <groupId>io.minio</groupId>
+      <artifactId>minio</artifactId>
+    </dependency>
+    <!-- Google Sheets: Dns que recusa endereco nao publico, redirecionamento seguido a mao. -->
+    <dependency>
+      <groupId>com.squareup.okhttp3</groupId>
+      <artifactId>okhttp</artifactId>
+    </dependency>
+    <!-- Tipo real pelo conteudo (fotos e planilhas). -->
+    <dependency>
+      <groupId>org.apache.tika</groupId>
+      <artifactId>tika-core</artifactId>
+    </dependency>
+    <!-- xlsx: leitura SAX e escrita SXSSF. Mesma versao do poi de crm-atendimento (pom raiz). -->
+    <dependency>
+      <groupId>org.apache.poi</groupId>
+      <artifactId>poi-ooxml</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-csv</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

@@ -111,6 +111,7 @@ Disponível em <http://localhost:3000>. Nesta etapa é apenas o scaffold — ain
   /crm-campanhas            campanhas e métricas
   /crm-equipe               usuários, papéis, presença, horários
   /crm-relatorios           read models
+  /crm-catalogo             catálogo de produtos da automação
   /crm-app                  aplicação executável (único com @SpringBootApplication)
 /frontend                   Next.js (App Router, TypeScript, Tailwind, shadcn/ui)
 /docker                     compose da infra local

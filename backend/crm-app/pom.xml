@@ -55,6 +55,10 @@
     </dependency>
     <dependency>
       <groupId>com.synapse.crm</groupId>
+      <artifactId>crm-catalogo</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.synapse.crm</groupId>
       <artifactId>crm-relatorios</artifactId>
     </dependency>
 
