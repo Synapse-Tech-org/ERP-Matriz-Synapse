@@ -11,9 +11,9 @@ Lotes de 500 linhas por transação, `rodada-maxima` de 20 s e lease de 2 min, c
 | Medida | Valor |
 |---|---|
 | Envio + análise + prévia (HTTP) | 0,27 s |
-| Job (contagem do total + 100 lotes) | **59,8 s** |
-| Rodadas do agendador | 3 (duas pausaram por tempo, com 18.000 e 12.000 linhas; a terceira concluiu) |
-| Vazão | ~835 linhas/s |
+| Job (contagem do total + 100 lotes) | **59,8 s** (1ª execução); 102,6 s (2ª, com outras frentes usando o Docker) |
+| Rodadas do agendador | 3 na 1ª (duas pausaram por tempo, com 18.000 e 12.000 linhas; a terceira concluiu); 5 na 2ª |
+| Vazão | ~835 linhas/s na 1ª; ~487 linhas/s na 2ª |
 | Produtos e eventos `CRIADO` gravados | 50.000 e 50.000 |
 
 Ambiente: notebook de desenvolvimento com Windows 10, Postgres 15 do Testcontainers no Docker Desktop e

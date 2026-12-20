@@ -501,4 +501,4 @@ Arquivos compartilhados (`application.yml`, `FalhaDoCatalogo.Motivo`, `Problemas
 - **Dependência nova só de teste:** `com.squareup.okhttp3:mockwebserver` 4.12.0 (mesma versão do okhttp), no crm-catalogo, para testar a proteção SSRF sem internet.
 - **Próximos passos:**
   - URL de foto na planilha (fora do escopo; o desenho deixa para depois).
-  - `reWriteBatchedInserts=true` no pool geral, se a vazão da importação importar (ver `e258-medicoes-importacao.md`: 50 mil linhas em ~60 s).
+  - `reWriteBatchedInserts=true` no pool geral, se a vazão da importação importar (ver `e258-medicoes-importacao.md`: 50 mil linhas em 60–103 s).
