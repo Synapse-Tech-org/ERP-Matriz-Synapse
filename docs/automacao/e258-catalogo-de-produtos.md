@@ -465,3 +465,71 @@ Formatos que o desenho não fixa e que a tela assume (as frentes A, B e C confir
 - **Checagens de imagem copiadas, não compartilhadas**: canvas do WebP (VP8X) e limites de cabeçalho vieram de `FormatoDeArquivoBanco` para `crm-catalogo/infrastructure/imagem`, sem dependência de `crm-core`. A orientação EXIF é aplicada antes de descartar os metadados (a saída nunca leva EXIF).
 - **CORS do MinIO**: o MinIO responde ao preflight com `Access-Control-Allow-Origin` aberto por padrão (provado no IT), e a política assinada limita chave, tipo, tamanho e validade; nada mudou no dokploy.
 - **Fora do escopo, encontrado no caminho**: `MinioArmazenamentoDeMidia.garantirBucket` e `BucketDeAvatares.garantirBucket` marcam o bucket como pronto antes de criar; se a primeira tentativa falhar, só voltam a tentar depois de reiniciar. O adaptador do catálogo marca só depois do sucesso.
+
+### Frente C (importação e exportação)
+
+- **Formatos combinados com a frente D (substituem o §5.1 item 3 e completam os itens 2 e 5, e o §3.5):**
+  - `POST /importacoes/{id}/analise` → `{aba, cabecalho, amostra, sugestao:[{indice,coluna}], tiposSugeridos}`. `tiposSugeridos` é uma lista alinhada ao `cabecalho`. Cabeçalho em branco vira `"Coluna N"`.
+  - `POST /importacoes/{id}/previa` → `{"linhas":[{"linha", "celulas":[valores originais, na largura do cabeçalho], "erros":[{"indice"?, "coluna"?, "motivo"}]}]}`.
+    - O erro de uma célula mapeada traz os dois campos: `indice` (coluna da planilha) e `coluna` (chave do catálogo).
+    - Erro sem nenhum dos dois vale para a linha inteira.
+    - `motivo` vem em português, sem rótulo (ex.: `"número inválido"`, `"repetido no arquivo"`).
+  - `GET /importacoes/{id}` → `{id, status, fonte, total, processadas, criadas, atualizadas, recusadas, erros:[{linha,motivo}] (≤ 20), erro, cancelamentoSolicitado, iniciadaEm, concluidaEm}`.
+    - `motivo` = `"Rótulo: motivo; …"`.
+    - `erro` vem legível quando `FALHOU`.
+    - `total` fica `null` até a primeira rodada do job contar as linhas.
+  - `POST /importacoes/{id}/processar` → 202 `{id, status:"PROCESSANDO"}`.
+  - `POST /importacoes/{id}/cancelar` → 202 com o mesmo corpo do `GET`. Se ainda não processava, já volta `CANCELADA`; se processava, volta `cancelamentoSolicitado: true` e para no fim do lote.
+  - `GET /exportacoes/{id}` → `{id, status: PENDENTE|PROCESSANDO|CONCLUIDA|FALHOU, total, processadas, url?, erro?}`. Campos nulos são omitidos.
+  - `POST /exportacoes` → 202 `{id, status:"PENDENTE", processadas:0}` + `Location`.
+- **Erro de mapeamento na prévia** → 400 `ENTRADA_INVALIDA` com `erros:[{campo, motivo}]`, sendo `motivo` um destes: `NOME_NAO_MAPEADO`, `CODIGO_NAO_MAPEADO`, `INDICE_FORA_DA_PLANILHA`, `INDICE_REPETIDO`, `COLUNA_INEXISTENTE`, `COLUNA_REPETIDA`.
+- **Leitura:**
+  - **Número da linha:** `linha` é o número da linha física na planilha (o cabeçalho é a 1 quando está no topo).
+  - **Cabeçalho:** é a primeira linha não vazia.
+  - **Linhas vazias:** são ignoradas e não contam no total.
+  - **Formatação de número no `.xlsx`:** usa o `DataFormatter` em pt-BR, para `1234,5` não virar `1,234.5`.
+- **Coluna nova no IT.** O IT grava a coluna nova direto em `produto_coluna`, simulando o `POST /colunas` da frente A, que não existe neste ramo.
+- **Atualização por código:**
+  - Célula vazia não apaga o valor gravado.
+  - Linha sem mudança não conta como atualizada e não gera evento.
+  - Produto do ERP mantém o nome e as colunas de origem ERP.
+  - A recusa `CODIGO_EM_USO` vale só para `ADICIONAR`.
+- **Idempotência em três camadas, na mesma transação:**
+  - Checkpoint condicional (`WHERE linha_checkpoint = esperado`).
+  - `ON CONFLICT (importacao_id, importacao_linha) DO NOTHING`.
+  - Linha já criada pela mesma importação vira "sem efeito".
+  - Os códigos das linhas puladas até o checkpoint são relidos, para detectar código repetido entre rodadas.
+- **Contagem ao reprocessar.** Reprocessar do zero não regrava a recusa (`ON CONFLICT` na PK), então o contador `recusadas` dessa segunda passada fica 0.
+- **Rodada com tempo máximo** (`synapse.catalogo.planilhas.rodada-maxima`, 20 s):
+  - Depois do lote que passa do tempo, a rodada solta o lease (`lease_ate = now()`) e a seguinte retoma do checkpoint. Assim o thread do agendador não fica preso por minutos.
+  - Falha inesperada adia o lease por `espera-apos-falha` (30 s).
+  - Planilha ilegível ou coluna mapeada desativada depois da prévia → `FALHOU` com texto legível.
+- **Arquivo enviado e arquivo exportado:**
+  - O arquivo enviado é removido do storage quando a importação termina (`CONCLUIDA`, `CANCELADA` ou `FALHOU`). Depois disso, o `recusadas.csv` sai só do banco.
+  - Na exportação, depois de 24 h o job remove o objeto e zera `objeto`. O status continua `CONCLUIDA` e o `GET` deixa de trazer `url`.
+- **`recusadas.csv`:**
+  - Sai em streaming direto na resposta, no thread da requisição, paginado de 1.000 em 1.000.
+  - Formato: BOM, `;`, proteção contra fórmula.
+  - Colunas: `Linha`, `Motivo` e depois as colunas originais da planilha.
+- **Zip bomb:**
+  - Antes do POI abrir o pacote, uma inspeção própria descompacta cada entrada contando bytes. Ela recusa: soma > `descompactado`, entrada > 100 MB, taxa < 1:100 (depois de 100 KB), mais de 1.000 entradas, `vbaProject` (→ 415) e pacote sem `spreadsheetml.sheet.main` (→ 415).
+  - Os `ZipSecureFile.set*` do POI são estáticos (globais da JVM). São definidos com os mesmos valores do desenho.
+- **CSV no Excel brasileiro:**
+  - Número com vírgula decimal e sem agrupamento.
+  - MOEDA com 2 casas.
+  - SIM_NAO e Ativo como `Sim`/`Não`.
+  - A proteção contra fórmula se aplica só a texto.
+- **Filtro da exportação:**
+  - Implementado isolado (`ExportacoesRepositorioJdbc`): `q`, `ativo`, `foto` (`com`/`sem`) e `f` (só colunas ativas LISTA/SIM_NAO, senão 400 `FILTRO_INVALIDO`).
+  - Na integração, unificar com o `FiltroDeProdutos` da frente A.
+  - As colunas do catálogo também são lidas por um leitor JDBC próprio (`ColunasDoCatalogoJdbc`). Na integração, trocar pelo repositório de colunas da frente A.
+- **Google Sheets:**
+  - **Status HTTP:** 401/403, página HTML ou redirecionamento para `accounts.google.com` → `PLANILHA_NAO_PUBLICA`; 400/404 → `LINK_INVALIDO`.
+  - **Circuit breaker:** só rede, 5xx e 429 contam (recusa do usuário volta como valor, fora do circuito).
+  - **Construtor de teste:** o cliente tem um construtor package-private que recebe `Dns` e uma troca de destino, só para o MockWebServer. A política de host é sempre conferida na URL lógica.
+- **Logs:** o agendador loga só o tipo do erro, sem pilha, porque a mensagem de um erro do Postgres pode trazer o valor de uma célula.
+- **`commons-io` 2.22.0 fixado no pom raiz (`dependencyManagement`).** O `tika-core` 2.9.2, declarado antes, trazia o 2.15.1. Com ele, o poi 6 e o commons-csv 1.14 quebravam em tempo de execução (`NoSuchMethodError` em `BoundedInputStream.builder`/`CSVParser.Builder.getReader`). Isso afeta também o `poi` do crm-atendimento, que passa a resolver a versão certa.
+- **Dependência nova só de teste:** `com.squareup.okhttp3:mockwebserver` 4.12.0 (mesma versão do okhttp), no crm-catalogo, para testar a proteção SSRF sem internet.
+- **Próximos passos:**
+  - URL de foto na planilha (fora do escopo; o desenho deixa para depois).
+  - `reWriteBatchedInserts=true` no pool geral, se a vazão da importação importar (ver `e258-medicoes-importacao.md`: 50 mil linhas em 60–103 s).
