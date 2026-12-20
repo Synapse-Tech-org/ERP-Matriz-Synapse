@@ -65,7 +65,7 @@ class ImportacaoDePlanilhaIT extends ApoioPlanilhasIT {
         assertThat(linhas.get(0).path("erros")).isEmpty();
         assertThat(linhas.get(1).path("erros").get(0).path("indice").asInt()).isEqualTo(2);
         assertThat(linhas.get(1).path("erros").get(0).path("coluna").asText()).isEqualTo("preco");
-        assertThat(linhas.get(2).path("erros").get(0).path("motivo").asText()).isNotBlank();
+        assertThat(linhas.get(2).path("erros").get(0).path("motivo").asText()).isEqualTo("repetido no arquivo");
         assertThat(linhas.get(3).path("erros").get(0).path("coluna").asText()).isEqualTo("nome");
 
         processar(id);

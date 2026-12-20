@@ -42,10 +42,15 @@ final class MotivosLegiveis {
     String descrever(List<ErroDeCelula> erros) {
         String texto = erros.stream()
                 .map(e -> rotulos.getOrDefault(e.coluna(), e.coluna()) + ": "
-                        + TEXTOS.getOrDefault(e.motivo(), e.motivo().toLowerCase(java.util.Locale.ROOT)))
+                        + texto(e.motivo()))
                 .distinct()
                 .collect(Collectors.joining("; "));
         return texto.length() <= MAXIMO ? texto : texto.substring(0, MAXIMO - 1) + "…";
+    }
+
+    /** O motivo sozinho, sem rotulo: a previa ja aponta a celula. */
+    static String texto(String codigo) {
+        return TEXTOS.getOrDefault(codigo, codigo.toLowerCase(java.util.Locale.ROOT));
     }
 
     static Function<List<ErroDeCelula>, String> com(Collection<ColunaDoProduto> colunas) {

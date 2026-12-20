@@ -81,7 +81,13 @@ public class PreverImportacaoUseCase {
         return IntStream.range(0, linhas.size())
                 .mapToObj(i -> new LinhaDaPrevia(linhas.get(i).numero(),
                         IntStream.range(0, largura).mapToObj(linhas.get(i)::celula).toList(),
-                        decisoes.get(i) instanceof DecisaoDaLinha.Recusar r ? r.erros() : List.of()))
+                        decisoes.get(i) instanceof DecisaoDaLinha.Recusar r ? legiveis(r.erros()) : List.of()))
+                .toList();
+    }
+
+    /** Motivo em portugues ("número inválido"), como no progresso; o codigo fica so no servidor. */
+    private static List<ErroDeCelula> legiveis(List<ErroDeCelula> erros) {
+        return erros.stream().map(e -> new ErroDeCelula(e.indice(), e.coluna(), MotivosLegiveis.texto(e.motivo())))
                 .toList();
     }
 
