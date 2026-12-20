@@ -18,6 +18,7 @@ import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
 import org.apache.tika.Tika;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.synapse.crm.catalogo.application.LimitesDoCatalogo;
@@ -55,6 +56,7 @@ class GeradorDeMiniaturasImageIO implements GeradorDeMiniaturas {
     private final List<Map.Entry<String, Integer>> variantes;
     private final GravadorDeMiniaturas gravador;
 
+    @Autowired
     GeradorDeMiniaturasImageIO(LimitesDoCatalogo limites, ParametrosDasImagens parametros) {
         this(limites.foto(), parametros.variantes(), new GravadorDeMiniaturas(parametros.qualidade()));
     }

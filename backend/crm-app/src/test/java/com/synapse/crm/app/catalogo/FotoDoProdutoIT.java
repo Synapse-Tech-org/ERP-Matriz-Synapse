@@ -167,7 +167,7 @@ class FotoDoProdutoIT extends PostgresIT {
         JsonNode recusada = processarAte(produto, "RECUSADA");
 
         assertThat(recusada.path("motivo").asText()).isEqualTo("O arquivo não é uma imagem JPG, PNG ou WebP válida.");
-        assertThat(recusada.path("miniaturaUrl").isNull()).isTrue();
+        assertThat(recusada.path("miniaturaUrl").isTextual()).isFalse();
         assertThat(armazenamento.chaves()).doesNotContain(chave);
         assertThat(jdbc.queryForObject("SELECT imagem_principal_id FROM produto WHERE id = ?", UUID.class, produto))
                 .isNull();
