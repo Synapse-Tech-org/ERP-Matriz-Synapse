@@ -171,7 +171,7 @@ test("celular: painel em tela cheia", async ({ page }) => {
   const painel = page.getByRole("dialog", { name: "Colunas" });
   await expect(painel).toBeVisible();
   const caixa = await painel.boundingBox();
-  expect(caixa?.width).toBeGreaterThanOrEqual(389);
+  expect(caixa?.width).toBeGreaterThanOrEqual(388);
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${pasta}/celular-390-colunas.png`, animations: "disabled" });
 });

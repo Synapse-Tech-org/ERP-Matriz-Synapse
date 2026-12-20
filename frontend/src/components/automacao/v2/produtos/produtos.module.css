@@ -426,7 +426,7 @@
 .marcas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
 .marcas span { padding: 1px 7px; border-radius: 999px; background: var(--muted); color: var(--automacao-texto); font-size: 11px; font-weight: 500; }
 .itemAcoes { display: flex; flex: none; align-items: center; gap: 2px; }
-.itemAcoes button { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 8px; color: var(--muted-foreground); }
+.itemAcoes button:not([data-slot="button"]) { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 8px; color: var(--muted-foreground); }
 .itemAcoes button:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
 .itemAcoes button:disabled { opacity: 0.4; cursor: not-allowed; }
 .itemAcoes button:focus-visible { outline: 2px solid var(--primary); }
@@ -503,4 +503,6 @@
   .mapaLinha[data-cabecalho="true"] { display: none; }
   .contadores { grid-template-columns: minmax(0, 1fr); }
   .dica { display: none; }
+  .itemTopo { flex-wrap: wrap; }
+  .itemAcoes { width: 100%; justify-content: flex-end; }
 }

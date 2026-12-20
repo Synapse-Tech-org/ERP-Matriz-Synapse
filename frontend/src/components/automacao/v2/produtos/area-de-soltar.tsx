@@ -39,7 +39,7 @@ export function AreaDeSoltar({ titulo, ou, botao, formatos, aceitar, desabilitad
       <span>{ou}</span>
       <button type="button" className={estilos.botao} disabled={desabilitado} onClick={() => entrada.current?.click()}>{botao}</button>
       <span>{formatos}</span>
-      <input ref={entrada} type="file" accept={aceitar} tabIndex={-1} aria-label={botao} disabled={desabilitado}
+      <input ref={entrada} type="file" accept={aceitar} tabIndex={-1} aria-hidden="true" aria-label={botao} disabled={desabilitado}
         onChange={(evento) => {
           const arquivo = evento.target.files?.[0];
           evento.target.value = "";

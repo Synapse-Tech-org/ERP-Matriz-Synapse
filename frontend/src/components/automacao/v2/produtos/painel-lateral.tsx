@@ -5,6 +5,7 @@ import { XIcon } from "lucide-react";
 
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useTextos } from "@/lib/config/textos-provider";
+import { cn } from "@/lib/utils";
 
 import estilos from "./produtos.module.css";
 
@@ -21,7 +22,8 @@ export function PainelLateral({ aberto, onFechar, titulo, descricao, largo = fal
   const t = useTextos().automacao.v2.produtos;
   return (
     <Dialog open={aberto} onOpenChange={(proximo) => !proximo && onFechar()}>
-      <DialogContent showCloseButton={false} className={estilos.painel} data-largo={largo}>
+      {/* As utilidades substituem (tailwind-merge) a centralização do Dialog; o resto do layout fica no módulo. */}
+      <DialogContent showCloseButton={false} className={cn(estilos.painel, "top-0 right-0 left-auto max-w-none translate-x-0 translate-y-0 sm:max-w-none")} data-largo={largo}>
         <header className={estilos.painelTopo}>
           <div>
             <DialogTitle render={<h2 />}>{titulo}</DialogTitle>
