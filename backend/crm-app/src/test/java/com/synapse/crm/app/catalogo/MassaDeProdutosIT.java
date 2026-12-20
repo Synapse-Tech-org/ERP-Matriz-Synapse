@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.ConnectionCallback;
 
 import com.synapse.crm.catalogo.application.produto.CursorDaLista;
 import com.synapse.crm.catalogo.application.produto.OrdemDaLista;
@@ -100,7 +102,7 @@ class MassaDeProdutosIT extends CatalogoDeProdutosITBase {
         if (noBloco > 0) {
             blocos.add("jsonb_build_object(" + pares + ")");
         }
-        jdbc.update("""
+        String carga = """
                 INSERT INTO produto (nome, nome_ordem, codigo, valores, busca, ativo)
                 SELECT nome, lower(nome), codigo, valores,
                        lower(nome) || ' | ' || lower(codigo) || ' | ' || lower(valores->>'descricao')
@@ -120,9 +122,30 @@ class MassaDeProdutosIT extends CatalogoDeProdutosITBase {
                                          'Manual','Reforcada','Portatil','Premium'])[1 + (g / 20) % 10] AS adj,
                                   (ARRAY['Bosch','Makita','Dewalt','Stanley','Tramontina','Vonder','Black Decker',
                                          'Skil','Einhell','Worker'])[1 + (g / 200) % 10] AS marca
-                                  FROM generate_series(1, ?) g) base) gerado""", PRODUTOS_NA_MASSA);
+                                  FROM generate_series(1,""" + PRODUTOS_NA_MASSA + ") g) base) gerado";
+        carregarComIndicesEmLote(carga);
         jdbc.execute("VACUUM ANALYZE produto");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM produto_coluna WHERE ativa", Integer.class)).isEqualTo(50);
+    }
+
+    /**
+     * Uma conexao so, com lista pendente do GIN e memoria de manutencao maiores nesta sessao: os dois GIN da V150
+     * (trigram e jsonb) recebem centenas de entradas por linha. Nada muda no esquema compartilhado.
+     */
+    private void carregarComIndicesEmLote(String carga) {
+        jdbc.execute((ConnectionCallback<Void>) conexao -> {
+            try (Statement comando = conexao.createStatement()) {
+                comando.execute("SET maintenance_work_mem = '256MB'");
+                comando.execute("SET gin_pending_list_limit = '64MB'");
+                try {
+                    comando.execute(carga);
+                } finally {
+                    comando.execute("RESET gin_pending_list_limit");
+                    comando.execute("RESET maintenance_work_mem");
+                }
+            }
+            return null;
+        });
     }
 
     /** 45 colunas alem das 5 padrao: 15 texto (3 pesquisaveis), 10 numero, 5 moeda, 5 sim/nao, 5 lista, 5 url. */
@@ -233,17 +256,28 @@ class MassaDeProdutosIT extends CatalogoDeProdutosITBase {
     /** Espelho do SQL de {@code ConsultasDaIaJdbc} para os termos da pergunta: furadeira, impacto, sem, fio. */
     private static String buscaDaIa(boolean todosOsTermos) {
         List<String> termos = List.of("furadeira", "impacto", "sem", "fio");
-        String todos = String.join(" AND ", termos.stream().map(t -> "c.busca LIKE '%" + t + "%'").toList());
-        String algum = String.join(" OR ", termos.stream().map(t -> "c.busca LIKE '%" + t + "%'").toList());
-        String similaridade = String.join(" + ", termos.stream().map(t -> "word_similarity('" + t + "', c.busca)").toList());
-        return "WITH c AS (SELECT c.id, c.nome, c.nome_ordem, c.codigo, c.valores, c.busca, c.imagem_principal_id"
-                + " FROM produto c WHERE c.ativo AND c.excluido_em IS NULL AND ((" + (todosOsTermos ? todos : algum)
-                + ") OR (c.codigo IS NOT NULL AND upper(c.codigo) = upper('" + PERGUNTA_DA_IA.replace("'", "''") + "')))"
-                + (todosOsTermos ? "" : " LIMIT 2000") + ")"
-                + " SELECT c.id, c.nome, c.codigo, c.valores::text, i.miniaturas->>'g', (" + similaridade + ")"
-                + " + CASE WHEN " + todos + " THEN 0.3 ELSE 0 END AS relevancia"
-                + " FROM c LEFT JOIN produto_imagem i ON i.id = c.imagem_principal_id AND i.status = 'PRONTA'"
-                + " ORDER BY relevancia DESC, c.nome_ordem, c.id LIMIT 10";
+        String pergunta = "upper('" + PERGUNTA_DA_IA.replace("'", "''") + "')";
+        String todos = juntar(termos, "p.busca LIKE '%%%s%%'", " AND ");
+        String algum = juntar(termos, "p.busca LIKE '%%%s%%'", " OR ");
+        return "WITH c AS (SELECT p.id, p.nome_ordem, p.codigo, p.busca, p.imagem_principal_id FROM produto p"
+                + " WHERE p.ativo AND p.excluido_em IS NULL AND ((" + (todosOsTermos ? todos : algum)
+                + ") OR (p.codigo IS NOT NULL AND upper(p.codigo) = " + pergunta + "))"
+                + (todosOsTermos ? "" : " LIMIT 2000") + "),"
+                + " r AS (SELECT c.id, c.nome_ordem, c.busca, c.imagem_principal_id,"
+                + " (c.codigo IS NOT NULL AND upper(c.codigo) = " + pergunta + ") AS codigo_exato FROM c"
+                + " ORDER BY codigo_exato DESC, (" + juntar(termos, "(c.busca LIKE '%%%s%%')::int", " + ")
+                + ") DESC, c.nome_ordem, c.id LIMIT 100)"
+                + " SELECT p.id, p.nome, p.codigo, p.valores::text, i.miniaturas->>'g', ("
+                + juntar(termos, "word_similarity('%s', r.busca)", " + ") + ")"
+                + " + CASE WHEN r.codigo_exato THEN 1.0 ELSE 0 END"
+                + " + CASE WHEN " + juntar(termos, "r.busca LIKE '%%%s%%'", " AND ") + " THEN 0.3 ELSE 0 END AS relevancia"
+                + " FROM r JOIN produto p ON p.id = r.id"
+                + " LEFT JOIN produto_imagem i ON i.id = r.imagem_principal_id AND i.status = 'PRONTA'"
+                + " ORDER BY relevancia DESC, r.nome_ordem, r.id LIMIT 10";
+    }
+
+    private static String juntar(List<String> termos, String modelo, String separador) {
+        return String.join(separador, termos.stream().map(modelo::formatted).toList());
     }
 
     private void gravar(long cargaEmSegundos) throws IOException {

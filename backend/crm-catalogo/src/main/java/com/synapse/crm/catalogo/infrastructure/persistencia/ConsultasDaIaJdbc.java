@@ -29,6 +29,13 @@ class ConsultasDaIaJdbc implements ConsultasDaIa {
 
     private static final double BONUS_CODIGO = 1.0;
     private static final double BONUS_TODOS_OS_TERMOS = 0.3;
+    /**
+     * {@code word_similarity} custa ~20 µs por termo em textos de busca reais: ranquear 2.000 candidatos com 4
+     * termos levava 170 ms. Os candidatos sao pre-ordenados pelo que e barato (codigo exato, quantos termos
+     * casam, nome) e so os primeiros recebem a relevancia completa do desenho.
+     */
+    private static final int PRE_SELECAO = 100;
+    private static final String CODIGO_EXATO = "(%1$s.codigo IS NOT NULL AND upper(%1$s.codigo) = upper(:pergunta))";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final JsonDoCatalogo json;
@@ -43,40 +50,58 @@ class ConsultasDaIaJdbc implements ConsultasDaIa {
             int teto, int limite) {
         MapSqlParameterSource parametros = new MapSqlParameterSource("pergunta", pergunta)
                 .addValue("limite", limite).addValue("bonusCodigo", BONUS_CODIGO)
-                .addValue("bonusTodos", BONUS_TODOS_OS_TERMOS);
-        List<String> likes = new ArrayList<>();
-        List<String> similaridades = new ArrayList<>();
+                .addValue("bonusTodos", BONUS_TODOS_OS_TERMOS).addValue("preSelecao", Math.max(PRE_SELECAO, limite));
         for (int i = 0; i < termos.size(); i++) {
             parametros.addValue("like" + i, "%" + termos.get(i) + "%").addValue("termo" + i, termos.get(i));
-            likes.add("c.busca LIKE :like" + i);
-            similaridades.add("word_similarity(:termo" + i + ", c.busca)");
         }
-        String todos = String.join(" AND ", likes);
-        String casamento = todosOsTermos ? todos : String.join(" OR ", likes);
-        StringBuilder candidatos = new StringBuilder("""
-                SELECT c.id, c.nome, c.nome_ordem, c.codigo, c.valores, c.busca, c.imagem_principal_id
-                  FROM produto c
-                 WHERE c.ativo AND c.excluido_em IS NULL
-                   AND ((""").append(casamento).append(") OR (c.codigo IS NOT NULL AND upper(c.codigo) = upper(:pergunta)))");
-        if (!excluir.isEmpty()) {
-            candidatos.append(" AND c.id NOT IN (:excluir)");
-            parametros.addValue("excluir", excluir);
-        }
-        if (!todosOsTermos) {
-            candidatos.append(" LIMIT :teto");
-            parametros.addValue("teto", teto);
-        }
-        String relevancia = "(" + String.join(" + ", similaridades) + ")"
-                + " + CASE WHEN c.codigo IS NOT NULL AND upper(c.codigo) = upper(:pergunta) THEN :bonusCodigo ELSE 0 END"
-                + " + CASE WHEN " + todos + " THEN :bonusTodos ELSE 0 END";
-        String sql = "WITH c AS (" + candidatos + ")"
-                + " SELECT c.id, c.nome, c.codigo, c.valores::text AS valores, i.miniaturas->>'g' AS miniatura, "
-                + relevancia + " AS relevancia"
-                + " FROM c LEFT JOIN produto_imagem i ON i.id = c.imagem_principal_id AND i.status = 'PRONTA'"
-                + " ORDER BY relevancia DESC, c.nome_ordem, c.id LIMIT :limite";
+        String sql = "WITH c AS (" + candidatos(termos.size(), todosOsTermos, excluir, teto, parametros) + "),"
+                + " r AS (SELECT c.id, c.nome_ordem, c.busca, c.imagem_principal_id, " + CODIGO_EXATO.formatted("c")
+                + " AS codigo_exato FROM c ORDER BY codigo_exato DESC, " + soma(termos.size(), "(c.busca LIKE :like%d)::int")
+                + " DESC, c.nome_ordem, c.id LIMIT :preSelecao)"
+                + " SELECT p.id, p.nome, p.codigo, p.valores::text AS valores, i.miniaturas->>'g' AS miniatura, "
+                + soma(termos.size(), "word_similarity(:termo%d, r.busca)")
+                + " + CASE WHEN r.codigo_exato THEN :bonusCodigo ELSE 0 END"
+                + " + CASE WHEN " + todos(termos.size(), "r") + " THEN :bonusTodos ELSE 0 END AS relevancia"
+                + " FROM r JOIN produto p ON p.id = r.id"
+                + " LEFT JOIN produto_imagem i ON i.id = r.imagem_principal_id AND i.status = 'PRONTA'"
+                + " ORDER BY relevancia DESC, r.nome_ordem, r.id LIMIT :limite";
         return jdbc.query(sql, parametros, (rs, n) -> new Candidato(uuid(rs, "id"), rs.getString("nome"),
                 rs.getString("codigo"), json.mapa(rs.getString("valores")), rs.getString("miniatura"),
                 rs.getDouble("relevancia")));
+    }
+
+    /** Casam pelo GIN trigram (cada termo um {@code LIKE}) ou pelo codigo exato; so ativos. */
+    private static String candidatos(int termos, boolean todosOsTermos, Collection<UUID> excluir, int teto,
+            MapSqlParameterSource parametros) {
+        String casamento = todosOsTermos ? todos(termos, "p") : juntar(termos, "p.busca LIKE :like%d", " OR ");
+        StringBuilder sql = new StringBuilder("SELECT p.id, p.nome_ordem, p.codigo, p.busca, p.imagem_principal_id"
+                + " FROM produto p WHERE p.ativo AND p.excluido_em IS NULL AND ((" + casamento + ") OR "
+                + CODIGO_EXATO.formatted("p") + ")");
+        if (!excluir.isEmpty()) {
+            sql.append(" AND p.id NOT IN (:excluir)");
+            parametros.addValue("excluir", excluir);
+        }
+        if (!todosOsTermos) {
+            sql.append(" LIMIT :teto");
+            parametros.addValue("teto", teto);
+        }
+        return sql.toString();
+    }
+
+    private static String todos(int termos, String alias) {
+        return juntar(termos, alias + ".busca LIKE :like%d", " AND ");
+    }
+
+    private static String soma(int termos, String modelo) {
+        return "(" + juntar(termos, modelo, " + ") + ")";
+    }
+
+    private static String juntar(int termos, String modelo, String separador) {
+        List<String> partes = new ArrayList<>();
+        for (int i = 0; i < termos; i++) {
+            partes.add(modelo.formatted(i));
+        }
+        return String.join(separador, partes);
     }
 
     @Override
