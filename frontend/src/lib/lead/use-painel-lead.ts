@@ -27,7 +27,7 @@ import {
 } from "./api";
 import type { AtualizacaoLead, LeadFicha, MidiaDoLead, TagDoLead } from "./types";
 
-export const TIPOS_MIDIAS_DA_FICHA = ["IMAGEM", "VIDEO", "AUDIO"] as const satisfies readonly MidiaDoLead["tipo"][];
+export const TIPOS_MIDIAS_DA_FICHA = ["IMAGEM", "VIDEO"] as const satisfies readonly MidiaDoLead["tipo"][];
 export const TIPOS_DOCUMENTOS_DA_FICHA = ["DOCUMENTO"] as const satisfies readonly MidiaDoLead["tipo"][];
 
 export function useContagemMidiasDoLead(leadId: string) {

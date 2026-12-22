@@ -106,7 +106,6 @@ export function ItemDeMidia({
   const catalogo = useTextos();
   const textos = catalogo.atendimentos.painel;
   const imagem = item.tipo === "IMAGEM";
-  const audio = item.tipo === "AUDIO";
   const rotuloBaixar = `${imagem ? textos.salvarImagem : catalogo.atendimentos.media.baixar}: ${item.nome ?? item.tipo}`;
   return (
     <div className="rounded-lg border border-border bg-muted/30 p-2">
@@ -143,15 +142,6 @@ export function ItemDeMidia({
             rotuloAudio={catalogo.atendimentos.media.audio}
           />
         </button>
-      )}
-      {!item.indisponivel && audio && (
-        <MidiaComUrlAssinada
-          leadId={leadId}
-          mensagemId={item.mensagemId}
-          tipo="AUDIO"
-          alt={item.legenda ?? item.nome ?? catalogo.atendimentos.media.imagem}
-          rotuloAudio={catalogo.atendimentos.media.audio}
-        />
       )}
     </div>
   );

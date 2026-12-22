@@ -299,7 +299,7 @@ describe("mídias da ficha", () => {
     await waitFor(() => expect(completo.result.current.data?.pages[0]).toEqual([audio, imagem]));
 
     expect(api.listarMidiasDoLead).toHaveBeenCalledWith("lead-1", 0, 20, TIPOS_MIDIAS_DA_FICHA, true);
-    expect(cache.getQueryData(["lead", "lead-1", "midias", "IMAGEM,VIDEO,AUDIO"])).toBeDefined();
+    expect(cache.getQueryData(["lead", "lead-1", "midias", "IMAGEM,VIDEO"])).toBeDefined();
     expect(cache.getQueryData(["lead", "lead-1", "midias", "todos"])).toBeDefined();
   });
 });

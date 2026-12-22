@@ -707,6 +707,26 @@ class AnexoMidiaIT extends PostgresIT {
         assertThat(json.readTree(autenticado(EMAIL_ANA, HttpMethod.GET, rota).getBody())).hasSize(1);
         assertThat(json.readTree(autenticado(EMAIL_ANA, HttpMethod.GET,
                 rota + "?tipos=IMAGEM,VIDEO,DOCUMENTO").getBody())).isEmpty();
+        assertThat(json.readTree(autenticado(EMAIL_ANA, HttpMethod.GET, rota + "?tipos=AUDIO").getBody())).hasSize(1);
+        JsonNode contagem = json.readTree(autenticado(EMAIL_ANA, HttpMethod.GET, rota + "/contagem").getBody());
+        assertThat(contagem.path("midias").asInt(-1)).isZero();
+        assertThat(contagem.path("documentos").asInt(-1)).isZero();
+    }
+
+    @Test
+    @DisplayName("ficha com foto, video, audio e documento: lista e contagem de midias ignoram o audio")
+    void ficha_audioForaDeMidias_listaEContagemConcordam() throws Exception {
+        UUID atendimento = atendimentoDoLeadOuAbrir(leadDaAna);
+        for (String tipo : List.of("IMAGEM", "VIDEO", "AUDIO", "DOCUMENTO")) inserirMidia(atendimento, tipo, 0);
+        String rota = "/api/v1/leads/" + leadDaAna + "/midias";
+
+        JsonNode contagem = json.readTree(autenticado(EMAIL_ANA, HttpMethod.GET, rota + "/contagem").getBody());
+        assertThat(contagem.path("midias").asInt()).isEqualTo(2);
+        assertThat(contagem.path("documentos").asInt()).isEqualTo(1);
+        assertThat(json.readTree(autenticado(EMAIL_ANA, HttpMethod.GET, rota + "?tipos=IMAGEM,VIDEO").getBody())
+                .findValuesAsText("tipo")).containsExactlyInAnyOrder("IMAGEM", "VIDEO");
+        assertThat(json.readTree(autenticado(EMAIL_ANA, HttpMethod.GET, rota).getBody())
+                .findValuesAsText("tipo")).containsExactlyInAnyOrder("IMAGEM", "VIDEO", "AUDIO", "DOCUMENTO");
     }
 
     @Test
@@ -723,7 +743,7 @@ class AnexoMidiaIT extends PostgresIT {
         ResponseEntity<String> resposta = autenticado(EMAIL_ANA, HttpMethod.GET, rota + "/contagem");
         assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode contagem = json.readTree(resposta.getBody());
-        assertThat(contagem.path("midias").asInt()).isEqualTo(23);
+        assertThat(contagem.path("midias").asInt()).isEqualTo(22);
         assertThat(contagem.path("documentos").asInt()).isEqualTo(24);
         JsonNode documentos = json.readTree(autenticado(EMAIL_ANA, HttpMethod.GET,
                 rota + "?tipos=DOCUMENTO&tamanho=20").getBody());
