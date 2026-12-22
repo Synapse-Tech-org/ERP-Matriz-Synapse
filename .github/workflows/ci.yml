@@ -28,7 +28,7 @@ jobs:
   backend:
     name: Backend (Maven + Testcontainers)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       # Dependencias pelo espelho do Central: o Central responde 429 aos runners.
       MAVEN_ARGS: -s ${{ github.workspace }}/backend/.mvn/espelho-settings.xml
