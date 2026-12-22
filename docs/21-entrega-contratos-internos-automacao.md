@@ -814,3 +814,106 @@ API de gestão (aditiva): `PUT /api/v1/usuarios/{id}/setores` com `{ "setorIds":
 (lista vazia = nenhum). As respostas dos PUTs de setor ganharam `setorIds`. **Obsoleto**: `PUT /api/v1/usuarios/{id}/setor`
 (continua funcionando: um setor vira o conjunto de um, `null` esvazia) e o campo singular `setorId` das respostas
 (o primeiro por nome). `GET /api/v1/setores` segue devolvendo uma `atribuicoes` por par pessoa-setor.
+
+## Catálogo de produtos para a IA (E258)
+
+Duas rotas novas, só de leitura, em `/internal/v1/produtos`. Autenticação igual às demais: `X-Synapse-Token`
+(papel SERVICO). Com a flag `automacao_produtos` desligada, as duas respondem **404** com
+`codigo = "CATALOGO_CATALOGO_DESLIGADO"`: leia como "esta loja não tem catálogo" e siga sem produtos. Erros em
+Problem Details (`application/problem+json`), com `codigo` estável.
+
+### `GET /internal/v1/produtos/busca?q=<pergunta>&limite=10` — caminho principal
+
+`q` obrigatório, até 300 caracteres (pode ser a pergunta do cliente como veio). `limite` de 1 a 20 (padrão 10).
+Fora disso: **400** `CATALOGO_ENTRADA_INVALIDA`. Meta: < 150 ms.
+
+A pergunta vira termos sem acento e sem palavras vazias ("você", "tem", "quero", "de"…). Primeiro entram os
+produtos que têm **todos** os termos; se vierem menos que `limite`, completa com os que têm **algum** termo.
+Ordem por `relevancia` (soma da semelhança de cada termo, +1,0 se `q` for exatamente o código, +0,3 se todos os
+termos aparecem), depois nome. Só produtos ativos. Sem termo útil, `itens: []`.
+
+```
+GET /internal/v1/produtos/busca?q=voce%20tem%20furadeira%20de%20impacto%3F&limite=3
+X-Synapse-Token: <token>
+```
+
+```json
+{
+  "colunas": [
+    { "chave": "preco", "rotulo": "Preço", "tipo": "MOEDA" },
+    { "chave": "descricao", "rotulo": "Descrição", "tipo": "TEXTO_LONGO" },
+    { "chave": "voltagem", "rotulo": "Voltagem", "tipo": "LISTA" }
+  ],
+  "itens": [
+    {
+      "id": "6c1f7a52-2d0e-4f7b-9a43-3f1c9e0b1d22",
+      "nome": "Furadeira de Impacto 500W",
+      "codigo": "FUR-IMP",
+      "valores": { "preco": 299.90, "descricao": "Mandril 13 mm", "voltagem": "220V" },
+      "fotoUrl": "https://<storage>/catalogo/...-g.webp?X-Amz-Expires=3600&...",
+      "relevancia": 2.3
+    }
+  ],
+  "versaoCatalogo": "W/\"0e5b9c1d2a7f43b18c66\""
+}
+```
+
+- `colunas` lista só as colunas ativas marcadas "visível para a IA"; `valores` traz só essas chaves (as vazias
+  não aparecem). `nome` e `codigo` vêm sempre fora de `valores`. `codigo` pode ser `null`.
+- `preco` (MOEDA) e `estoque` (NUMERO) chegam como número JSON; SIM_NAO como booleano; LISTA, TEXTO e URL como texto.
+- `fotoUrl` só existe quando há foto pronta: link assinado da variante grande, válido por **1 hora**. Não guarde
+  o link; peça de novo.
+- `versaoCatalogo` muda a cada alteração de produto ou coluna; serve para invalidar cache do seu lado.
+
+### `GET /internal/v1/produtos/ativos?desde=<cursor>&limite=500` — sincronização (opcional)
+
+Para quem quiser manter uma cópia local. `limite` de 1 a 1.000 (padrão 500).
+
+1. **Retrato**: chame sem `desde`. Vêm só os ativos, em páginas. Enquanto `fim = false`, chame de novo com
+   `desde = proximo`.
+2. **Incremental**: guarde o último `proximo` (ele nunca é `null`) e chame periodicamente com `desde = proximo`.
+   Vêm os criados e alterados e, para quem foi desativado ou excluído, uma lápide `{"id": "...", "removido": true}`.
+
+```
+GET /internal/v1/produtos/ativos?limite=2
+X-Synapse-Token: <token>
+```
+
+```json
+{
+  "colunas": [ { "chave": "preco", "rotulo": "Preço", "tipo": "MOEDA" } ],
+  "itens": [
+    { "id": "0b7d…", "nome": "Broca 8 mm", "codigo": "BR-8", "valores": { "preco": 12.5 },
+      "atualizadoEm": "2026-12-20T13:02:11.481Z" },
+    { "id": "4e21…", "nome": "Furadeira de Impacto 500W", "codigo": "FUR-IMP", "valores": { "preco": 299.9 },
+      "fotoUrl": "https://…", "atualizadoEm": "2026-12-20T13:05:40.007Z" }
+  ],
+  "proximo": "STE3NjY…",
+  "fim": false,
+  "versaoCatalogo": "W/\"0e5b9c1d2a7f43b18c66\""
+}
+```
+
+Incremental com uma lápide:
+
+```json
+{ "colunas": [...], "itens": [ { "id": "0b7d…", "removido": true } ], "proximo": "STE3NjY…", "fim": true,
+  "versaoCatalogo": "W/\"77a0…\"" }
+```
+
+- **ETag / 304**: a resposta traz `ETag`. Mande o mesmo valor em `If-None-Match` na próxima chamada com o mesmo
+  `desde` e `limite`; se nada mudou no catálogo, a resposta é **304** sem corpo.
+- **Repetição na fronteira é esperada**: o cursor do incremental volta 1 segundo para cobrir relógios de réplicas
+  diferentes. Grave por `id` (upsert), nunca por "acrescentar".
+- O `proximo` é opaco: não monte nem interprete.
+
+### Para o Dylan (n8n)
+
+O caminho recomendado é só a busca: quando o cliente perguntar por produto, preço ou disponibilidade, chame
+`GET /internal/v1/produtos/busca?q=<texto do cliente>&limite=10` e entregue `colunas` + `itens` ao modelo como
+contexto ("estes são os produtos do catálogo que podem responder; use os rótulos de `colunas` para explicar os
+valores; se `itens` vier vazio, diga que não encontrou e ofereça um atendente"). Se a resposta for **404**, a loja
+não tem catálogo: siga o fluxo atual sem produtos. Mande a foto pelo `fotoUrl` só na hora (ele expira em 1 hora).
+A sincronização (`/ativos`) só vale a pena se vocês quiserem cache próprio; nesse caso, faça upsert por `id`,
+apague quando vier `removido: true` e, **se `colunas` mudar de uma chamada para outra, refaça o retrato**
+(começando sem `desde`), porque valores de colunas novas ou que voltaram a ser visíveis não chegam no incremental.

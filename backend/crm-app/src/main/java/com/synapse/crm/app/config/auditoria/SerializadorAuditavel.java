@@ -54,7 +54,11 @@ public class SerializadorAuditavel {
             Map.entry("USUARIO_SETOR", Set.of("usuarioId", "setorId", "setorIds")),
             // Telefonia (E239): qual ramal ficou com quem. Nunca senha SIP, token da central nem nome do ramal.
             // O pedido de credencial (SOFTPHONE) audita com capturarDados=false e fica fora desta lista de proposito.
-            Map.entry("RAMAL_DO_USUARIO", Set.of("usuarioId", "extensionUuid", "ramal")));
+            Map.entry("RAMAL_DO_USUARIO", Set.of("usuarioId", "extensionUuid", "ramal")),
+            // Catalogo de produtos (E258): a definicao da coluna e estrutura da instancia, sem dado de cliente.
+            // Produto e acao em massa auditam com capturarDados=false; o historico do produto e produto_evento.
+            Map.entry("COLUNA_DE_PRODUTO", Set.of("id", "chave", "rotulo", "tipo", "opcoes", "ordem", "obrigatoria",
+                    "pesquisavel", "visivelParaIa", "largura", "ativa", "versao")));
 
     private final ObjectMapper mapper;
 

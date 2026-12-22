@@ -38,6 +38,9 @@ class CapacidadesReferenciadasTest {
     private static final Set<String> APLICADAS_PROGRAMATICAMENTE = Set.of(
             "resumo_ia.ver", // LeadController corta resumoIa da ficha (e tambem anotada em SolicitarResumoIaUseCase.estado)
             "equipe.alterar_papel", // AtualizarUsuarioUseCase, so quando o papel muda
+            // ConsultarPermissoesDoCatalogoUseCase responde se a aba Produtos abre editavel (E258). Os casos de
+            // uso de escrita do catalogo (frente A em diante) a declaram no proprio @PreAuthorize.
+            "automacao.produtos",
             // ConsultaDeRecebimentoHumanoSpring verifica as permissoes do destinatario, nao do ator.
             "atendimentos.receber_de_atendente",
             "atendimentos.receber_de_operador",

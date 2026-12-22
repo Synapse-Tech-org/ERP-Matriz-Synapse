@@ -15,6 +15,7 @@ COPY backend/crm-atendimento/pom.xml crm-atendimento/pom.xml
 COPY backend/crm-automacao-config/pom.xml crm-automacao-config/pom.xml
 COPY backend/crm-campanhas/pom.xml crm-campanhas/pom.xml
 COPY backend/crm-relatorios/pom.xml crm-relatorios/pom.xml
+COPY backend/crm-catalogo/pom.xml crm-catalogo/pom.xml
 COPY backend/crm-app/pom.xml crm-app/pom.xml
 RUN --mount=type=cache,target=/root/.m2 \
     chmod +x mvnw && ./mvnw -B --no-transfer-progress dependency:go-offline

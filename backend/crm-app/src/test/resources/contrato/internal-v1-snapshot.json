@@ -579,24 +579,43 @@
           "in" : "path",
           "name" : "id",
           "required" : true,
-          "schema" : { "format" : "uuid", "type" : "string" }
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
         }, {
           "in" : "header",
           "name" : "Idempotency-Key",
           "required" : true,
-          "schema" : { "type" : "string" }
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "requestBody" : {
           "content" : {
-            "application/json" : { "schema" : { "$ref" : "#/components/schemas/ResultadoVendaRequisicao" } }
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResultadoVendaRequisicao"
+              }
+            }
           },
           "required" : true
         },
         "responses" : {
           "200" : {
-            "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ResultadoComercialResposta" } } }
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultadoComercialResposta"
+                }
+              }
+            }
           },
-          "400" : { }, "401" : { }, "403" : { }, "404" : { }, "409" : { }
+          "400" : { },
+          "401" : { },
+          "403" : { },
+          "404" : { },
+          "409" : { }
         }
       }
     },
@@ -1628,6 +1647,79 @@
         }
       }
     },
+    "/internal/v1/produtos/ativos" : {
+      "get" : {
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "desde",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limite",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaginaDeProdutosSincronizados"
+                }
+              }
+            }
+          },
+          "401" : { },
+          "403" : { }
+        }
+      }
+    },
+    "/internal/v1/produtos/busca" : {
+      "get" : {
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limite",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultadoDaBuscaDeProdutos"
+                }
+              }
+            }
+          },
+          "401" : { },
+          "403" : { }
+        }
+      }
+    },
     "/internal/v1/regras/fidelizacao" : {
       "get" : {
         "responses" : {
@@ -1897,6 +1989,28 @@
       },
       "type" : "object"
     },
+    "CandidatosResposta" : {
+      "properties" : {
+        "itens" : {
+          "items" : {
+            "$ref" : "#/components/schemas/ItemResposta"
+          },
+          "type" : "array"
+        },
+        "pagina" : {
+          "format" : "int32",
+          "type" : "integer"
+        },
+        "tamanho" : {
+          "format" : "int32",
+          "type" : "integer"
+        },
+        "temMais" : {
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    },
     "ClassificacaoNegociacaoResposta" : {
       "properties" : {
         "alterado" : {
@@ -1921,24 +2035,17 @@
       "required" : [ "emNegociacao" ],
       "type" : "object"
     },
-    "CandidatosResposta" : {
+    "ColunaParaIa" : {
       "properties" : {
-        "itens" : {
-          "items" : {
-            "$ref" : "#/components/schemas/ItemResposta"
-          },
-          "type" : "array"
+        "chave" : {
+          "type" : "string"
         },
-        "pagina" : {
-          "format" : "int32",
-          "type" : "integer"
+        "rotulo" : {
+          "type" : "string"
         },
-        "tamanho" : {
-          "format" : "int32",
-          "type" : "integer"
-        },
-        "temMais" : {
-          "type" : "boolean"
+        "tipo" : {
+          "enum" : [ "TEXTO", "TEXTO_LONGO", "NUMERO", "MOEDA", "SIM_NAO", "LISTA", "URL" ],
+          "type" : "string"
         }
       },
       "type" : "object"
@@ -2419,6 +2526,32 @@
       "type" : "object"
     },
     "ModoIaRequisicao" : { },
+    "PaginaDeProdutosSincronizados" : {
+      "properties" : {
+        "colunas" : {
+          "items" : {
+            "$ref" : "#/components/schemas/ColunaParaIa"
+          },
+          "type" : "array"
+        },
+        "fim" : {
+          "type" : "boolean"
+        },
+        "itens" : {
+          "items" : {
+            "$ref" : "#/components/schemas/ProdutoSincronizado"
+          },
+          "type" : "array"
+        },
+        "proximo" : {
+          "type" : "string"
+        },
+        "versaoCatalogo" : {
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
     "PaginaResposta" : {
       "properties" : {
         "atendimentos" : {
@@ -2492,6 +2625,63 @@
         },
         "nome" : {
           "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "ProdutoParaIa" : {
+      "properties" : {
+        "codigo" : {
+          "type" : "string"
+        },
+        "fotoUrl" : {
+          "format" : "uri",
+          "type" : "string"
+        },
+        "id" : {
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "nome" : {
+          "type" : "string"
+        },
+        "relevancia" : {
+          "format" : "double",
+          "type" : "number"
+        },
+        "valores" : {
+          "additionalProperties" : { },
+          "type" : "object"
+        }
+      },
+      "type" : "object"
+    },
+    "ProdutoSincronizado" : {
+      "properties" : {
+        "atualizadoEm" : {
+          "format" : "date-time",
+          "type" : "string"
+        },
+        "codigo" : {
+          "type" : "string"
+        },
+        "fotoUrl" : {
+          "format" : "uri",
+          "type" : "string"
+        },
+        "id" : {
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "nome" : {
+          "type" : "string"
+        },
+        "removido" : {
+          "type" : "boolean"
+        },
+        "valores" : {
+          "additionalProperties" : { },
+          "type" : "object"
         }
       },
       "type" : "object"
@@ -2780,6 +2970,47 @@
       },
       "type" : "object"
     },
+    "ResultadoComercialResposta" : {
+      "properties" : {
+        "atendimentoId" : {
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "origem" : {
+          "enum" : [ "MANUAL", "FINALIZACAO", "AUTOMACAO" ],
+          "type" : "string"
+        },
+        "registradoEm" : {
+          "format" : "date-time",
+          "type" : "string"
+        },
+        "resultado" : {
+          "enum" : [ "VENDEU", "NAO_VENDEU" ],
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "ResultadoDaBuscaDeProdutos" : {
+      "properties" : {
+        "colunas" : {
+          "items" : {
+            "$ref" : "#/components/schemas/ColunaParaIa"
+          },
+          "type" : "array"
+        },
+        "itens" : {
+          "items" : {
+            "$ref" : "#/components/schemas/ProdutoParaIa"
+          },
+          "type" : "array"
+        },
+        "versaoCatalogo" : {
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
     "ResultadoDataNascimentoLead" : {
       "properties" : {
         "dataNascimento" : {
@@ -2859,6 +3090,16 @@
           "type" : "string"
         }
       },
+      "type" : "object"
+    },
+    "ResultadoVendaRequisicao" : {
+      "properties" : {
+        "resultado" : {
+          "enum" : [ "VENDEU", "NAO_VENDEU" ],
+          "type" : "string"
+        }
+      },
+      "required" : [ "resultado" ],
       "type" : "object"
     },
     "ResumoIaResposta" : {
@@ -3019,22 +3260,6 @@
           "type" : "string"
         }
       },
-      "type" : "object"
-    },
-    "ResultadoComercialResposta" : {
-      "properties" : {
-        "atendimentoId" : { "format" : "uuid", "type" : "string" },
-        "origem" : { "enum" : [ "MANUAL", "FINALIZACAO", "AUTOMACAO" ], "type" : "string" },
-        "registradoEm" : { "format" : "date-time", "type" : "string" },
-        "resultado" : { "enum" : [ "VENDEU", "NAO_VENDEU" ], "type" : "string" }
-      },
-      "type" : "object"
-    },
-    "ResultadoVendaRequisicao" : {
-      "properties" : {
-        "resultado" : { "enum" : [ "VENDEU", "NAO_VENDEU" ], "type" : "string" }
-      },
-      "required" : [ "resultado" ],
       "type" : "object"
     },
     "TransferenciaResposta" : {

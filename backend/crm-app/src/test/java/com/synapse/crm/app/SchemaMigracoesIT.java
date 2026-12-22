@@ -158,6 +158,17 @@ class SchemaMigracoesIT extends PostgresIT {
                     "permissao_usuario_excecao",
                     "permissao_historico",
                     "mensagem_referencia",
+                    // V150 (E258): catalogo de produtos da automacao.
+                    "catalogo_estado",
+                    "produto",
+                    "produto_acao_em_massa",
+                    "produto_coluna",
+                    "produto_evento",
+                    "produto_exportacao",
+                    "produto_fonte",
+                    "produto_imagem",
+                    "produto_importacao",
+                    "produto_importacao_recusa",
                     // V98 (historico de presenca, E223)
                     "presenca_historico",
                     "presenca_gestao_historico",
@@ -263,6 +274,10 @@ class SchemaMigracoesIT extends PostgresIT {
                             "idx_feedback_criacao",
                             "idx_feedback_tipo_criacao",
                             "idx_msg_rapida_atendente_chave",
+                            "ix_produto_busca", // GIN trigram: busca do catalogo (E258)
+                            "ix_produto_valores", // GIN jsonb: filtro por coluna do catalogo
+                            "uq_produto_codigo", // unico parcial: codigo sem diferenciar maiusculas
+                            "uq_produto_importacao_ativa", // unico parcial: uma importacao por vez
                             "idx_mensagem_atendimento",
                             "uq_avaliacao_atendimento",
                             "idx_avaliacao_criado_em");

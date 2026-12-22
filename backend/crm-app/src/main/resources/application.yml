@@ -114,6 +114,11 @@ resilience4j:
         minimum-number-of-calls: ${CANAL_CB_MINIMO:10}
         failure-rate-threshold: ${CANAL_CB_LIMIAR:50}
         wait-duration-in-open-state: ${CANAL_CB_ESPERA:30s}
+      catalogo-google-sheets:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
       canal-z-api-saude:
         sliding-window-size: ${CANAL_CB_JANELA:20}
         minimum-number-of-calls: ${CANAL_CB_MINIMO:10}
@@ -169,6 +174,16 @@ resilience4j:
         minimum-number-of-calls: ${AUTOMACAO_WEBHOOK_CB_MINIMO:5}
         failure-rate-threshold: ${AUTOMACAO_WEBHOOK_CB_LIMIAR:50}
         wait-duration-in-open-state: ${AUTOMACAO_WEBHOOK_CB_ESPERA:30s}
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+      # Storage do catalogo de produtos (E258): fotos, planilhas e exportacoes. Aberto → 503
+      # STORAGE_INDISPONIVEL com Retry-After; objeto inexistente nao conta como falha.
+      catalogo-storage:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
         permitted-number-of-calls-in-half-open-state: 2
         automatic-transition-from-open-to-half-open-enabled: true
 
@@ -562,6 +577,102 @@ synapse:
       lado-minimo-px: ${CHAT_FOTO_GRUPO_LADO_MINIMO_PX:64}
       lado-maximo-px: ${CHAT_FOTO_GRUPO_LADO_MAXIMO_PX:8000}
       pixels-maximos: ${CHAT_FOTO_GRUPO_PIXELS_MAXIMOS:24000000}
+
+  # -------------------------------------------------------------------------
+  # Catalogo de produtos da automacao (E258; docs/automacao/e258-catalogo-de-produtos.md, secao 8).
+  # Ligado pela feature flag automacao_produtos. Lido por LimitesDoCatalogo, sem padrao em codigo: chave
+  # faltando aqui derruba o boot. Cada frente acrescenta o seu bloco no fim, sem reordenar.
+  # -------------------------------------------------------------------------
+  catalogo:
+    colunas-ativas: 50
+    lista: { padrao: 50, maximo: 100 }
+    busca-ia: { padrao: 10, maximo: 20 }
+    sincronizacao: { padrao: 500, maximo: 1000 }
+    acao-em-massa-sincrona: 500
+    importacao:
+      tamanho-maximo: 20MB
+      linhas: 50000
+      colunas: 200
+      descompactado: 200MB
+      lote: 500
+    foto:
+      tamanho-maximo: 5MB
+      tipos: [image/jpeg, image/png, image/webp]
+      # 40 Mpx decodificados e lado de ate 10.000 px: bytes nao limitam pixels.
+      pixels: 40000000
+      lado: 10000
+    url-de-leitura:
+      tela: 5m
+      ia: 1h
+      download: 5m
+    # Revisao de seguranca (E258): 5 min bastam para o navegador enviar ate 5 MB direto ao storage.
+    politica-de-envio: 5m
+    # Frente B (fotos). Storage privado: mesmas variaveis MIDIA_S3_* do storage de midia, nenhuma nova.
+    # O navegador envia a foto direto para url-publica/<bucket> (PostPolicy) e le pelas URLs assinadas.
+    storage:
+      endpoint: ${MIDIA_S3_ENDPOINT:http://localhost:9000}
+      url-publica: ${MIDIA_S3_URL_PUBLICA:}
+      bucket: ${MIDIA_S3_BUCKET:synapse-crm-midia}-catalogo
+      access-key: ${MIDIA_S3_ACCESS_KEY:minioadmin}
+      secret-key: ${MIDIA_S3_SECRET_KEY:minioadmin}
+      # Explicita: assinar (URL de leitura e politica de envio) sem ida a rede para descobrir a regiao.
+      regiao: us-east-1
+      timeout-conexao: 5s
+      timeout-leitura: 30s
+    # Job das fotos (ParametrosDasImagens + AgendadorDeImagensDoCatalogo).
+    imagens:
+      intervalo-ms: 2000
+      limpeza-intervalo-ms: 60000
+      lote: 4
+      lease: 2m
+      tentativas: 5
+      espera-do-storage: 10s
+      aguardando-maximo: 1h
+      recusada-mantida: 1h
+      excluidos-ha: 30d
+      limpeza-lote: 50
+      # Maior lado em px, sem ampliar. A lista le miniaturas->>'p'; a IA e a tela ampliada usam 'g'.
+      variantes: { p: 96, m: 480, g: 1080 }
+      qualidade: 0.85
+      trabalhadores: 2
+      fila: 16
+
+    # Frente C: jobs de importacao/exportacao e cliente do Google Sheets (ParametrosDasPlanilhas).
+    planilhas:
+      intervalo-ms: 2000
+      lease: 2m
+      rodada-maxima: 20s
+      espera-apos-falha: 30s
+      amostra: 20
+      erros-no-progresso: 20
+      pagina-da-exportacao: 1000
+      validade-da-exportacao: 24h
+      google-sheets:
+        conexao: 5s
+        leitura: 15s
+        chamada: 30s
+        saltos: 3
+
+    # Frente A: jobs em lotes curtos (acao em massa e reindexacao da busca), contagem do menu em cache por
+    # replica, e o teto de candidatos da segunda fase da busca da IA (qualquer termo).
+    processamento:
+      lote: 1000
+      lease: 2m
+      contagem-em-cache: 15s
+      candidatos-da-ia: 2000
+      intervalo-acoes-em-massa-ms: 2000
+      intervalo-reindexacao-ms: 2000
+
+    # Revisao de seguranca (E258): tetos contra abuso (409) e retencao (ProtecoesDoCatalogo + limpeza das importacoes).
+    protecoes:
+      exportacoes-em-andamento-por-usuario: 1
+      fotos-aguardando-por-produto: 5
+      importacoes-abertas-por-usuario: 5
+      importacao-aberta-expira-em: 24h
+      recusas-mantidas: 30d
+      # Analise e previa de .xlsx leem o pacote na thread HTTP; mais que isto ao mesmo tempo responde 503.
+      leituras-de-planilha-simultaneas: 2
+      limpeza-intervalo-ms: 600000
 
   alertas:
     webhook-grupo: ${ALERTA_WEBHOOK:}
