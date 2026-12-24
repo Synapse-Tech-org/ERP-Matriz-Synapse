@@ -1,5 +1,7 @@
 # 09. Escopo da Primeira Entrega (25/08)
 
+> Histórico: substituído por [`14-pendencias-de-funcionalidade.md`](./14-pendencias-de-funcionalidade.md).
+
 Registro formal do recorte de escopo. Este documento tem precedência sobre a lista de features dos documentos de requisitos para **a primeira entrega** — os requisitos permanecem válidos como destino, não como escopo imediato.
 
 ---

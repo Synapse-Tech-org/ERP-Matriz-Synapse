@@ -1,5 +1,7 @@
 # Plano de Etapas — Synapse CRM (Base PAI)
 
+> Histórico: substituído por [`13-estado-do-projeto.md`](./13-estado-do-projeto.md).
+
 Plano de desenvolvimento em **14 etapas**. Etapas em vez de datas: uma etapa atrasada empurra a fila, mas não invalida o plano.
 
 Cada etapa tem um prompt correspondente (`prompt-E{n}-{nome}.md`) pronto para colar no Claude Code.

@@ -1,5 +1,7 @@
 # 17. Plano de fechamento — 25/08
 
+> Histórico: substituído por [`14-pendencias-de-funcionalidade.md`](./14-pendencias-de-funcionalidade.md).
+
 Escrito em 14/08/2026. **Onze dias.** Desenvolvedor solo, com agentes.
 
 Este documento existe para que o que sobrar de fora em 25/08 seja escolha registrada, não consequência de esquecimento.

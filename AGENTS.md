@@ -63,8 +63,9 @@ Consequência prática: **nada** entra de forma síncrona e bloqueante no caminh
 
 ## Stack
 
-**Backend:** Java 21 · Spring Boot 3 · Spring Security (JWT) · Spring Data JPA · Flyway · PostgreSQL 15+ · Redis · RabbitMQ · Resilience4j · Testcontainers
-**Frontend:** Next.js 14+ (App Router) · TypeScript · shadcn/ui · Tailwind · TanStack Query · Zustand
+**Backend:** Java 21 · Spring Boot 3.5 · Spring Security (JWT) · Spring Data JPA · Flyway · PostgreSQL 15+ · Redis · RabbitMQ · Resilience4j · Testcontainers
+**Frontend:** Next.js 16 (App Router) · React 19 · TypeScript · shadcn/ui · Tailwind 4 · TanStack Query · Zustand
+**Automação:** Node 22 · TypeScript · Fastify (`/automacao`)
 **Infra:** Docker Compose (dev) · Maven multi-módulo
 
 ### Java 21 é fixo — não aceite upgrade automático
@@ -91,14 +92,16 @@ cd backend && ./mvnw clean install -Dmaven.compiler.release=21
   /crm-atendimento        Atendimento, Mensagem, Canal, WebSocket
   /crm-automacao-config   parâmetros da automação, feature flags
   /crm-campanhas          campanhas e métricas
-  /crm-equipe             usuários, papéis, presença, horários, chat interno
+  /crm-equipe             usuários, permissões, setores, presença, férias, chat interno, telefonia
   /crm-relatorios         read models (dashboard/relatórios)
   /crm-catalogo           catálogo de produtos da automação (E258)
   /crm-app                aplicação executável (composição + config)
 /frontend                 Next.js
-/docs                     documentação de arquitetura (01 a 12)
+/automacao                automação em TypeScript, serviço e banco separados
+/docs                     documentação; índice em docs/00-README.md
 /design                   protótipo e design tokens
-/docker                   compose e infra local
+/docker                   compose local, stack do Dokploy e provisionamento
+/tools                    grafo do código
 ```
 
 São **9 módulos**. `chat_interno_*` vive em `crm-equipe`; `arquivo_banco` em `crm-core`.
@@ -233,10 +236,10 @@ Essas regras vivem em `VisibilidadeLeadSpecification`, nas políticas RLS e nos 
 **Autorização:** cada caso de uso declara quem pode chamá-lo (`@PreAuthorize`). Por papel **e** por propriedade do recurso.
 
 **Migrations:** Flyway, `V{n}__{descricao}.sql`. Antes de criar uma migration, faça
-`git fetch` e escolha o próximo número livre a partir de `origin/main`, nunca apenas do
-checkout local. Ao rebasear uma branch que já contém migration, confira novamente se o
+`git fetch` e escolha o próximo número livre a partir da homologação
+(`origin/codex/frontend-automacao-hml`) e de `origin/main`, nunca apenas do checkout local. Ao rebasear uma branch que já contém migration, confira novamente se o
 número continua sendo o próximo livre e renumere a migration se outra já tiver ocupado a
-posição. Uma migration que já entrou na `main` nunca é editada: qualquer correção vira uma
+posição. Uma migration que já entrou na homologação ou na `main` nunca é editada: qualquer correção vira uma
 nova migration. Branches paralelas podem criar o mesmo `V4x`; o schema do zero no CI pode
 passar, mas o Flyway quebra no boot da produção quando encontra o mesmo número aplicado
 com outro checksum.
@@ -244,6 +247,8 @@ com outro checksum.
 **Commits:** Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`).
 
 **Autoria:** commits, merges e PRs não levam coautoria, assinatura, link de sessão nem menção a ferramenta de IA. O autor é o `user.name`/`user.email` já configurado no git da máquina.
+
+**Branches:** feature → homologação (`codex/frontend-automacao-hml`) → `main`. Os PRs entram com CI verde e merge commit, nunca squash. A branch da feature é apagada depois do merge.
 
 **API:** REST em `/api/v1/...`; contrato da Automação em `/internal/v1/...` (autenticado por `X-Synapse-Token`, versionado, coberto por teste de contrato — quebrar esse contrato quebra a Automação de todos os filhos).
 
@@ -282,17 +287,15 @@ com outro checksum.
 
 ---
 
-## Escopo da primeira entrega
+## Escopo por instância
 
-**Fora** (ver `docs/09`): aba de Relatórios, aba de Banco de Arquivos, aba de Campanhas, sub-abas da Dashboard e configurações de aparência na UI.
+A primeira entrega terminou. Relatórios, Banco de Arquivos, Campanhas e aparência já existem. O que falta está em `docs/14`.
 
-Três regras que **não** decorrem desse corte:
+Regras que continuam valendo:
 
 1. **O schema permanece completo.** Não remova tabelas das migrations.
-2. **Corte por feature flag, não por remoção.** As abas não são construídas e as flags ficam `false`. Nada de `if` escondendo menu.
-3. **Os design tokens permanecem.** O que sai é o *controle na tela de configurações*, não a arquitetura de tema.
-
-Permanecem com ajuste: Dashboard como **visão única consolidada** e anexo no chat por **upload direto** — mas a infra de storage continua.
+2. **Recurso opcional liga por feature flag, por instância.** Nasce desligado. Nada de `if` escondendo menu.
+3. **Os design tokens permanecem.** Cor e tema passam por eles.
 
 ---
 
@@ -301,13 +304,13 @@ Permanecem com ajuste: Dashboard como **visão única consolidada** e anexo no c
 - **Postgres nativo do Windows ocupa a 5432.** O container usa outra porta; use `POSTGRES_PORT` do `.env`, nunca assuma 5432.
 - **Docker Desktop precisa estar rodando** para os Testcontainers.
 - `JAVA_HOME` deve apontar para JDK 21. Existe JDK 17 e 25 na máquina.
-- Só `pg_trgm` é exigida como extensão (`pgcrypto` foi removida — Postgres 13+ tem `gen_random_uuid()` nativo).
+- As extensões exigidas são `pg_trgm` e `btree_gist` (`pgcrypto` foi removida — Postgres 13+ tem `gen_random_uuid()` nativo).
 
 ---
 
-## Contexto de prazo
+## Critério de decisão
 
-Entrega em **25/08/2026**, desenvolvedor solo. Homologação com a subgestora por volta de **11/08**. Prefira:
+Equipe pequena e clientes em produção. Prefira:
 
 - Reusar componentes consagrados (shadcn/Radix, Tremor) a construir do zero
 - Feature flag desligada em vez de branch de longa duração

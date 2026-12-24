@@ -62,7 +62,7 @@ DevTools, identificar clientes ou atrasar a retomada do trabalho.
 
 **Para a equipe técnica:** alinhar o relógio da aba afetada com as réplicas,
 usar uma janela de 5 minutos antes/depois e seguir o
-[roteiro sanitizado da coleta anterior](incidente-inbox-atendimentos-2026-11-19.md#coleta-para-uma-nova-ocorrência-somente-leitura-equipe-de-operação).
+[roteiro sanitizado da coleta anterior](../incidente-inbox-atendimentos-2026-11-19.md#coleta-para-uma-nova-ocorrência-somente-leitura-equipe-de-operação).
 Usar, para o relato de 23/11, a janela UTC `[2026-11-23T11:00:00Z, 2026-11-23T12:00:00Z)`.
 
 - No painel **Rede** do navegador, registrar apenas horário de início/fim,
