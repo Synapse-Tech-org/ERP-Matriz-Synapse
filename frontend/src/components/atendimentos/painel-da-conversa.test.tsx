@@ -192,7 +192,7 @@ vi.mock("@/lib/config/textos-provider", () => ({
 }));
 
 vi.mock("@/lib/lead/use-painel-lead", () => ({
-  TIPOS_MIDIAS_DA_FICHA: ["IMAGEM", "VIDEO", "AUDIO"],
+  TIPOS_MIDIAS_DA_FICHA: ["IMAGEM", "VIDEO"],
   TIPOS_DOCUMENTOS_DA_FICHA: ["DOCUMENTO"],
   useContagemMidiasDoLead: () => ({data: midiasState.contagem, isError: false}),
   useLead: () => leadState,

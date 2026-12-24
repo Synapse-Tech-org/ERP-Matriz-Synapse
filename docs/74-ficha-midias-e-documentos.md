@@ -23,8 +23,8 @@ Não é migration nem script de produção.
 
 ## Classificação e contratos
 
-- **Mídias:** `mensagem.tipo` IMAGEM, VIDEO e AUDIO. O pedido atual volta a incluir áudio
-  nessa seção; o corte anterior da ficha excluía AUDIO por apresentação, não por domínio.
+- **Mídias:** `mensagem.tipo` IMAGEM e VIDEO, na lista e na contagem. Desde a E259 áudio não
+  aparece na ficha nem entra em nenhum total; continua na conversa e no filtro `tipos=AUDIO`.
 - **Documentos:** `mensagem.tipo` DOCUMENTO. JPG/PNG com MIME de imagem continuam aqui.
 - Nenhum registro é reclassificado por nome, extensão ou MIME. O visualizador conserva
   sua classificação visual existente, independente da categoria da seção.

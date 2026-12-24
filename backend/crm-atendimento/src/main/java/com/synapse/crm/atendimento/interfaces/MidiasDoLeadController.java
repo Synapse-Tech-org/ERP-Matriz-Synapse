@@ -84,7 +84,8 @@ class MidiasDoLeadController {
 
     @Operation(summary = "Contar mídias e documentos visíveis do lead",
             description = "Uma agregação de metadados sob a mesma RLS da listagem, sem bytes nem URLs. "
-                    + "Mídias inclui IMAGEM, VIDEO e AUDIO; DOCUMENTO nunca é reclassificado por MIME/extensão. "
+                    + "Mídias inclui só IMAGEM e VIDEO; AUDIO não entra em nenhum total. "
+                    + "DOCUMENTO nunca é reclassificado por MIME/extensão. "
                     + "Inclui os registros indisponíveis. Lead inexistente ou não visível retorna ambos os totais zero.")
     @GetMapping("/contagem")
     ContagemDeMidiasDoLead contar(@PathVariable UUID leadId) {

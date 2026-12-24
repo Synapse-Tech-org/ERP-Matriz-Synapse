@@ -43,7 +43,7 @@ vi.mock("@/lib/config/textos-provider", () => ({
 }));
 
 vi.mock("@/lib/lead/use-painel-lead", () => ({
-  TIPOS_MIDIAS_DA_FICHA: ["IMAGEM", "VIDEO", "AUDIO"],
+  TIPOS_MIDIAS_DA_FICHA: ["IMAGEM", "VIDEO"],
   TIPOS_DOCUMENTOS_DA_FICHA: ["DOCUMENTO"],
   useMidiasDoLead: (...argumentos: unknown[]) => {
     useMidiasDoLead(...argumentos);
@@ -129,18 +129,18 @@ describe("ListaDeMidiasDoLead", () => {
     ];
   });
 
-  it("pede imagem, vídeo e áudio, sem documento na seção Mídias", () => {
+  it("pede só imagem e vídeo, sem áudio nem documento na seção Mídias", () => {
     renderizar();
 
-    expect(useMidiasDoLead).toHaveBeenCalledWith("lead-1", ["IMAGEM", "VIDEO", "AUDIO"]);
+    expect(useMidiasDoLead).toHaveBeenCalledWith("lead-1", ["IMAGEM", "VIDEO"]);
 
     expect(screen.getByRole("img", { name: "Foto do vão" })).toHaveAttribute(
       "src",
       "https://fake-storage.local/msg-img?token=assinatura",
     );
     expect(screen.getByText("visita.mp4")).toBeInTheDocument();
-    expect(screen.getByLabelText("Áudio")).toBeInTheDocument();
-    expect(screen.getByText("voz.m4a")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Áudio")).not.toBeInTheDocument();
+    expect(screen.queryByText("voz.m4a")).not.toBeInTheDocument();
     expect(screen.queryByText("orcamento.pdf")).not.toBeInTheDocument();
 
     expect(document.querySelector("[src*='/api/']")).toBeNull();
@@ -155,6 +155,14 @@ describe("ListaDeMidiasDoLead", () => {
     expect(screen.getByText("Nenhuma mídia")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Áudio")).not.toBeInTheDocument();
+  });
+
+  it("lead só com áudios mostra o vazio de Mídias", () => {
+    midiasState.pages = [[midia({ mensagemId: "msg-audio", tipo: "AUDIO", nome: "voz.m4a" })]];
+    renderizar();
+
+    expect(screen.getByText("Nenhuma mídia")).toBeInTheDocument();
+    expect(screen.queryByText("voz.m4a")).not.toBeInTheDocument();
   });
 
   it("falha se o painel ou a seção voltarem a pendurar /api/ em src ou href", () => {
@@ -187,13 +195,13 @@ describe("ListaDeMidiasDoLead", () => {
     expect(baixarBlobComoArquivo).toHaveBeenCalledWith(BLOB, "confirmado-no-backend.png");
   });
 
-  it("visualizador da categoria preserva imagem, vídeo e áudio", () => {
+  it("visualizador da categoria passa por imagem e vídeo, sem áudio", () => {
     renderizar();
     fireEvent.click(screen.getAllByRole("button", { name: "Abrir vao.png" })[0]);
     const itens = visualizador.mock.lastCall?.[0].itens as { tipoMensagem: string }[];
-    expect(itens.map((item) => item.tipoMensagem)).toEqual(["IMAGEM", "VIDEO", "AUDIO"]);
-    fireEvent.click(screen.getByRole("button", { name: "Abrir voz.m4a" }));
-    expect(visualizador.mock.lastCall?.[0].indice).toBe(2);
+    expect(itens.map((item) => item.tipoMensagem)).toEqual(["IMAGEM", "VIDEO"]);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir visita.mp4" }));
+    expect(visualizador.mock.lastCall?.[0].indice).toBe(1);
   });
 
   it("JPG como documento permanece em Documentos e preserva tipo no visualizador", () => {
