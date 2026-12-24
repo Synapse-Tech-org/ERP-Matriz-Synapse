@@ -243,6 +243,8 @@ com outro checksum.
 
 **Commits:** Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`).
 
+**Autoria:** commits, merges e PRs não levam coautoria, assinatura, link de sessão nem menção a ferramenta de IA. O autor é o `user.name`/`user.email` já configurado no git da máquina.
+
 **API:** REST em `/api/v1/...`; contrato da Automação em `/internal/v1/...` (autenticado por `X-Synapse-Token`, versionado, coberto por teste de contrato — quebrar esse contrato quebra a Automação de todos os filhos).
 
 **Erros:** RFC 7807 (Problem Details).
