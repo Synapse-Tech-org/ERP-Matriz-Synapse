@@ -1,5 +1,7 @@
 # 12. Diagramas do Banco de Dados
 
+> Histórico: substituído por [`11-banco-atual.md`](./11-banco-atual.md).
+
 Gerado a partir das migrations. Fonte da verdade: o SQL em `backend/crm-app/src/main/resources/db/migration/`. Última coluna de `lead` documentada aqui: `codigo` (V47).
 
 > Todos os rótulos estão entre aspas e sem acentos — Mermaid quebra com `:`, `(` e `<br/>` em rótulo não aspeado.

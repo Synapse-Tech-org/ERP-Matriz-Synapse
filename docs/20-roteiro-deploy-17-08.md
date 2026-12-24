@@ -1,5 +1,7 @@
 # 20. Roteiro de deploy — 17/08, apresentação ao cliente às 14h
 
+> Histórico: substituído por [`18-runbook-pendencias-operacionais.md`](./18-runbook-pendencias-operacionais.md).
+
 Objetivo: E27 + E27b no ar, Dashboard ativa com dados, WhatsApp recebendo e enviando.
 
 Decisão tomada pela equipe: **permanecer na mesma WABA**, com isolamento pelo filtro do CRM
