@@ -1,5 +1,7 @@
 # 08. Plano de Execução até 25 de agosto
 
+> Histórico: substituído por [`13-estado-do-projeto.md`](./13-estado-do-projeto.md).
+
 **Contexto:** desenvolvedor solo · hoje 27/07 · meta **25/08** = **29 dias corridos** (~21 dias úteis) · alvo 80% do backend + 50% do frontend.
 
 > **Revisão de prazo:** este documento foi originalmente escrito para uma meta em 07/08 (11 dias), na qual o alvo não era alcançável. Com a data movida para 25/08, o cenário muda completamente — ver §1.

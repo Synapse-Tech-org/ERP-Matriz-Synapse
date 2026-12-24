@@ -1,5 +1,7 @@
 # 03. Modelo de Dados — PostgreSQL
 
+> Histórico: substituído por [`11-banco-atual.md`](./11-banco-atual.md).
+
 > **Reconciliação em 30/08/2026:** este documento continua sendo o modelo arquitetural,
 > não o inventário operacional. A implementação atual está na **V47**; as diferenças das
 > migrations V41–V47 estão registradas no final deste arquivo e o inventário completo está

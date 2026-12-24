@@ -8,7 +8,7 @@ não existe `tenant_id` em nenhuma tabela, e não deve passar a existir.
 
 > **Regra de precedência do produto:** a aba Atendimentos não pode ficar indisponível entre 08:00 e
 > 18:30. Nenhuma operação que possa falhar ou demorar entra de forma síncrona e bloqueante no
-> caminho de envio/recebimento de mensagem. Ver `CLAUDE.md`.
+> caminho de envio/recebimento de mensagem. Ver `AGENTS.md`.
 
 ---
 
@@ -19,7 +19,7 @@ não existe `tenant_id` em nenhuma tabela, e não deve passar a existir.
 | JDK | **21+** | O bytecode é sempre `release 21`. Verificado pelo enforcer no build. |
 | Maven | 3.9+ | Ou use o wrapper: `./mvnw` em `/backend`, sem instalar nada. |
 | Docker | com Compose v2 | Sobe Postgres, Redis e RabbitMQ. Também usado pelos testes (Testcontainers). |
-| Node.js | 20+ | Frontend. |
+| Node.js | **22** (22.12+) | Frontend e automação TypeScript. É a versão do CI. |
 
 ---
 
@@ -93,10 +93,19 @@ Ver [Migrations e seed](#migrations-e-seed) para o que entra e por que só no `d
 ### 4. Frontend
 
 ```bash
-cd frontend && npm install && npm run dev
+cd frontend && npm ci && npm run dev
 ```
 
-Disponível em <http://localhost:3000>. Nesta etapa é apenas o scaffold — ainda não há telas.
+Disponível em <http://localhost:3000>. Precisa do backend no ar para entrar.
+
+### 5. Automação TypeScript (opcional)
+
+```bash
+cd automacao && npm ci && npm test && npm run typecheck
+```
+
+É um serviço separado, com zero réplicas por padrão. Configuração e ativação em
+[`automacao/README.md`](automacao/README.md).
 
 ---
 
@@ -105,17 +114,20 @@ Disponível em <http://localhost:3000>. Nesta etapa é apenas o scaffold — ain
 ```
 /backend                    monorepo Maven multi-módulo
   /crm-shared-kernel        value objects e tipos base — Java puro, sem framework
-  /crm-core                 Lead, Tag, Etapa, Lembrete, MensagemProgramada
+  /crm-core                 Lead, Tag, Etapa, Lembrete, MensagemProgramada, Banco de Arquivos
   /crm-atendimento          Atendimento, Mensagem, Canal, WebSocket
   /crm-automacao-config     parâmetros da automação, feature flags
   /crm-campanhas            campanhas e métricas
-  /crm-equipe               usuários, papéis, presença, horários
+  /crm-equipe               usuários, permissões, setores, presença, férias, chat interno, telefonia
   /crm-relatorios           read models
   /crm-catalogo             catálogo de produtos da automação
   /crm-app                  aplicação executável (único com @SpringBootApplication)
-/frontend                   Next.js (App Router, TypeScript, Tailwind, shadcn/ui)
-/docker                     compose da infra local
-/docs                       documentação de arquitetura (fora do versionamento)
+/frontend                   Next.js 16 (App Router, React 19, TypeScript, Tailwind 4, shadcn/ui)
+/automacao                  automação em TypeScript (Fastify): conversa, funil, sistemáticas, resumo
+/docker                     compose local, stack do Dokploy, provisionamento e verificações
+/docs                       documentação; comece por docs/00-README.md
+/design                     protótipo e design tokens
+/tools                      apoio ao desenvolvimento (grafo do código)
 ```
 
 ### Camadas dentro de cada módulo
@@ -152,7 +164,8 @@ Duas coisas fazem valer essa regra no build, e não no code review:
 | Só os testes de arquitetura | `cd backend && ./mvnw -pl crm-app test` |
 | Parar a infra (mantém os dados) | `cd docker && docker compose down` |
 | Zerar a infra (**apaga os dados**) | `cd docker && docker compose down -v` |
-| Lint e build do frontend | `cd frontend && npm run lint && npm run build` |
+| Verificações do frontend | `cd frontend && npm run lint && npm test && npm run typecheck && npm run build` |
+| Verificações da automação | `cd automacao && npm test && npm run typecheck && npm run build` |
 
 ---
 
@@ -283,8 +296,7 @@ Migrations continuam rodando como o dono das tabelas, fora do RLS — de propós
 
 ### Padrão obrigatório dos repositórios protegidos
 
-`lead` já segue. `atendimento`, `lembrete` e `mensagem_programada` têm política de banco, mas
-**ainda não têm repositório**; quando a E03 os criar, repita a estrutura:
+Todo agregado com política de banco segue esta estrutura. Ao criar um repositório novo, repita:
 
 1. Porta em `application` **sem** `findAll()`/`findById()` cru e **sem** a visibilidade como
    parâmetro.
@@ -591,10 +603,10 @@ compatibilidade com Commands salvos anteriormente. Consulte o
 
 ### Extensões do PostgreSQL
 
-O schema usa **`pg_trgm`** (busca por nome). Em Postgres gerenciado (RDS, Cloud SQL, Azure Database
+O schema usa **`pg_trgm`** (busca por nome, V1) e **`btree_gist`** (férias sem sobreposição, V140). Em Postgres gerenciado (RDS, Cloud SQL, Azure Database
 etc.) habilitar extensão costuma exigir privilégio que o usuário da aplicação não tem, e nesse caso
-a `V1` falha. **Verifique isso antes do primeiro deploy de homologação** — se for necessário,
-habilite a extensão fora da migration.
+a migration falha. **Verifique isso antes do primeiro deploy de homologação** — se for necessário,
+habilite as extensões fora da migration.
 
 `pgcrypto` **não** é mais necessária: `gen_random_uuid()` é nativa desde o PostgreSQL 13 e o projeto
 exige 15+. Uma extensão a menos é um obstáculo a menos no deploy gerenciado.
@@ -679,12 +691,25 @@ necessariamente o mesmo do `java -version`. Ajuste o `JAVA_HOME` se preciso.
 
 ## CI
 
-`.github/workflows/ci.yml` roda em todo push e pull request. Os dois primeiros jobs são paralelos:
+`.github/workflows/ci.yml` roda em todo push e pull request. Os quatro primeiros jobs são paralelos:
 
-- **backend** — `mvn clean verify` com JDK 21 (Temurin), incluindo os testes com Testcontainers.
-- **frontend** — `npm ci`, `npm run lint`, `npm test` e `npm run build`.
-- **imagens** — depois dos dois anteriores, somente em `main`, publica backend e frontend no GHCR
-  com tag por SHA curto e `latest`.
+- **backend** — recusa número de migration repetido e roda `mvn clean verify` com JDK 21 (Temurin), incluindo os testes com Testcontainers.
+- **frontend** — `npm ci`, `npm audit --omit=dev`, lint, testes, checagem de tipos e build.
+- **automacao** — testes, tipos, build e fumaça da imagem.
+- **infra** — valida a stack do Dokploy e sobe os quatro papéis para a fumaça do WebSocket.
+- **imagens** — depois dos quatro, publica backend, frontend e automação no GHCR. A `main` gera o SHA curto e
+  `latest`; as branches `codex/*` e `teste/*` geram `br-<SHA curto>`.
+
+## Fluxo de branches
+
+1. A feature nasce da homologação (`codex/frontend-automacao-hml`), em branch própria.
+2. O PR da feature vai para a homologação e entra com CI verde.
+3. A homologação sobe para a `main` por PR.
+4. Todo merge é merge commit. Nunca squash: ele quebra a ligação entre as duas linhas.
+5. A branch da feature é apagada depois do merge. `main` e homologação são permanentes.
+
+O merge não muda nenhum cliente. O deploy é a troca de `SYNAPSE_IMAGE_TAG` na instância, e backend, frontend e
+automação sobem com a mesma tag.
 
 ---
 
@@ -694,6 +719,5 @@ Dados locais do cliente na ficha de Atendimentos: [origens, contratos da automa�
 A capacidade `dados_cliente_ficha` inicia OFF; habilitação operacional somente na instância autorizada.
 Não depende de Darwin, não acrescenta variável no Dokploy e não importa histórico.
 
-`CLAUDE.md` tem as regras não negociáveis do projeto. A arquitetura completa está em `/docs`
-(01 a 08) — esses arquivos ficam fora do versionamento por conterem material interno, mas precisam
-estar presentes na pasta durante o desenvolvimento.
+[`AGENTS.md`](AGENTS.md) tem as regras não negociáveis do projeto. O índice da documentação está em
+[`docs/00-README.md`](docs/00-README.md), e o retrato atual em [`docs/13-estado-do-projeto.md`](docs/13-estado-do-projeto.md).
