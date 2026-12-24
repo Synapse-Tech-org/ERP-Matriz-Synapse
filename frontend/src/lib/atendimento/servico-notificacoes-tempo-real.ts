@@ -29,6 +29,11 @@ export interface ContextoDaNotificacao {
   somHabilitado: boolean;
   visualHabilitado: boolean;
   chatInternoHabilitado: boolean;
+  /**
+   * E244: atendimentos que este usuário silenciou. Silencia só a mensagem do cliente (som e aviso); avisos de
+   * trabalho — transferência recebida, devolução para a IA, convite — e o chat interno continuam. O contador não muda.
+   */
+  atendimentosSilenciados?: ReadonlySet<string>;
   agora?: number;
 }
 
@@ -90,15 +95,19 @@ export class ServicoDeNotificacoesTempoReal {
       && contexto.conversaAtiva?.origem === conversaDaNotificacao.origem
       && contexto.conversaAtiva.id === conversaDaNotificacao.id;
     const chatInternoPermitido = origem !== "CHAT_INTERNO" || contexto.chatInternoHabilitado;
+    const silenciada = ehMensagemExternaRecebida
+      && contexto.atendimentosSilenciados?.has(notificacao.dados.atendimentoId) === true;
+    // `silenciada` antes de podeTocar: uma mensagem silenciada não pode gastar a janela de coalescência do som.
     const tocar = ehEventoVisual
       && !conversaEstaAberta
+      && !silenciada
       && contexto.somHabilitado
       && chatInternoPermitido
       && this.podeTocar(contexto.agora ?? Date.now());
 
     return {
       chave,
-      exibir: ehEventoVisual && !conversaEstaAberta && contexto.visualHabilitado && chatInternoPermitido,
+      exibir: ehEventoVisual && !conversaEstaAberta && !silenciada && contexto.visualHabilitado && chatInternoPermitido,
       tocar,
       atualizarAtendimentos,
       atualizarChatInterno,

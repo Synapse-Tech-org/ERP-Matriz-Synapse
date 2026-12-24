@@ -33,6 +33,8 @@ import type {
 export interface PaginaInbox {
   itens: ItemInbox[];
   proximoCursor: string | null;
+  /** Presente e verdadeiro só com a fila "aguardando humano" ligada na instância. */
+  filaAguardandoHumano?: boolean;
 }
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -47,10 +49,12 @@ export async function listarInboxUnificada(
   limite = 50,
   atendenteId?: string | null,
   signal?: AbortSignal,
+  aguardandoHumano?: boolean,
 ): Promise<PaginaInbox> {
   const params = new URLSearchParams({ visao, limite: String(limite) });
   if (cursor) params.set("cursor", cursor);
   if (atendenteId) params.set("atendenteId", atendenteId);
+  if (aguardandoHumano) params.set("aguardandoHumano", "true");
   const caminho = `/api/v1/atendimentos/inbox?${params.toString()}`;
   const pagina = await (signal ? apiFetch<PaginaInbox>(caminho, { signal }) : apiFetch<PaginaInbox>(caminho));
   return {
@@ -82,6 +86,19 @@ export function marcarAtendimentoComoLido(atendimentoId: string): Promise<void> 
   return apiFetch<void>(`/api/v1/atendimentos/${atendimentoId}/leitura`, {
     method: "POST",
   });
+}
+
+/** E244: marcas pessoais do card. PUT liga, DELETE desliga; o DELETE de `nao-lida` é a leitura completa. */
+export type MarcaDoCartao = "nao-lida" | "fixado" | "silenciado";
+
+export function definirMarcaDoCartao(atendimentoId: string, marca: MarcaDoCartao, ligada: boolean): Promise<void> {
+  return apiFetch<void>(`/api/v1/atendimentos/${atendimentoId}/${marca}`, {
+    method: ligada ? "PUT" : "DELETE",
+  });
+}
+
+export function listarAtendimentosSilenciados(signal?: AbortSignal): Promise<string[]> {
+  return apiFetch<string[]>("/api/v1/atendimentos/silenciados", signal ? { signal } : {});
 }
 
 export function definirReacao(

@@ -32,4 +32,16 @@ public interface EquipeRepositorio{List<Usuario> listar(FiltroEquipe filtro);Opt
             UUID id, StatusPresenca novo, OrigemDaPresenca origem, String motivo, Set<StatusPresenca> anterioresPermitidos);
 
     /** Ids dos usuarios ativos com presenca ONLINE ou AUSENTE: quem a presenca automatica precisa conferir. */
-    List<UUID> idsComPresencaAtiva();}
+    List<UUID> idsComPresencaAtiva();
+
+    /**
+     * Ids de todos os usuarios ativos que nao sao conta de teste, travados (FOR UPDATE) em ordem de id ate o fim
+     * da transacao: duas alteracoes em massa nao se cruzam nem travam uma a outra (E254).
+     */
+    List<UUID> travarAtivosOperacionais();
+
+    /** Quantos usuarios ativos, sem contas de teste, estao em cada estado de presenca. */
+    ContagemDePresenca contarPresencaDosAtivosOperacionais();
+
+    /** Como {@link #registrarPresenca}, com origem {@code ADM_MASSA} e o autor gravado no historico. */
+    Optional<MudancaDePresenca> registrarPresencaPorAdministrador(UUID id, StatusPresenca novo, UUID autorId);}

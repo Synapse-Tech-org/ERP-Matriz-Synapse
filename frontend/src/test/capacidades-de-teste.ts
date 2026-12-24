@@ -11,6 +11,7 @@ interface Cenario {
   estado: EstadoDasCapacidades;
   negadas: ReadonlySet<string>;
   alcancaTodos?: boolean;
+  acessaGestao?: boolean;
   bloqueioProvisorioDeClientes?: true;
 }
 
@@ -23,6 +24,7 @@ export function definirCapacidadesDeTeste(opcoes: {
   estado?: EstadoDasCapacidades;
   negadas?: string[];
   alcancaTodos?: boolean;
+  acessaGestao?: boolean;
   bloqueioProvisorioDeClientes?: true;
   onRecarregar?: () => void;
 }) {
@@ -30,6 +32,7 @@ export function definirCapacidadesDeTeste(opcoes: {
     estado: opcoes.estado ?? "pronto",
     negadas: new Set(opcoes.negadas ?? []),
     alcancaTodos: opcoes.alcancaTodos,
+    acessaGestao: opcoes.acessaGestao,
     bloqueioProvisorioDeClientes: opcoes.bloqueioProvisorioDeClientes,
   };
   recarregar = opcoes.onRecarregar ?? (() => {});
@@ -58,6 +61,8 @@ export function capacidadesDoCenario(atual: Cenario): Capacidades {
     bloqueioProvisorioDeClientes: atual.bloqueioProvisorioDeClientes,
     pode: (capacidade) => pronto && !atual.negadas.has(capacidade),
     alcancaTodos: pronto && alcancaTodos,
+    // Como o resto do cenário padrão ("tudo permitido"); o negativo é declarado.
+    acessaGestao: pronto && (atual.acessaGestao ?? true),
     recarregar: () => recarregar(),
   };
 }

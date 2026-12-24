@@ -59,7 +59,7 @@ class MidiasDoLeadRepositorioJdbc implements MidiasDoLeadRepositorio {
     @Override
     public ContagemDeMidiasDoLead contar(UUID leadId) {
         TransacaoObrigatoria.exigir("contar midias do lead");
-        return chat.queryForObject("SELECT count(*) FILTER (WHERE m.tipo <> 'DOCUMENTO') AS midias,"
+        return chat.queryForObject("SELECT count(*) FILTER (WHERE m.tipo IN ('IMAGEM','VIDEO')) AS midias,"
                         + " count(*) FILTER (WHERE m.tipo = 'DOCUMENTO') AS documentos" + FROM + COM_REGISTRO,
                 (r, ignorado) -> new ContagemDeMidiasDoLead(r.getLong("midias"), r.getLong("documentos")),
                 leadId);

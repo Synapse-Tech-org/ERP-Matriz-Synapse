@@ -209,7 +209,9 @@ describe("Composer — janela de 24h", () => {
     const composer = document.querySelector('[data-slot="composer"]');
     expect(composer).toHaveClass("absolute", "bottom-0", "pointer-events-none");
     expect(composer).not.toHaveClass("bg-background");
-    expect(composer?.querySelector(".max-w-\\[874px\\]")).toBeInTheDocument();
+    // E256: o compositor acompanha a coluna, sem teto nem centralização.
+    expect(composer?.firstElementChild).toHaveClass("w-full");
+    expect(composer?.firstElementChild?.className).not.toMatch(/max-w-|mx-auto/);
     expect(composer?.querySelector('[class*="--tamanho-icone-interface"]')).toBeInTheDocument();
     expect(screen.getByText("Janela de texto livre aberta").closest("[data-slot=\"composer\"]")?.querySelector(".bg-card")).toBeInTheDocument();
   });
@@ -231,6 +233,16 @@ describe("Composer — janela de 24h", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nova mensagem" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(await screen.findByText("boas_vindas")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["janela encerrada", { ultimaMensagemDoLeadEm: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString() }, "A janela de 24h encerrou"],
+    ["atendimento finalizado", { status: "FINALIZADO" as const }, "Finalizado"],
+  ])("a caixa de %s ocupa a coluna inteira (E256)", (_caso, estado, texto) => {
+    renderizar({ ...base, ...estado });
+
+    const caixa = screen.getByText(texto).closest(".rounded-xl");
+    expect(caixa?.className).not.toMatch(/max-w-|mx-auto/);
   });
 
   it("não trata lead que nunca escreveu como janela fechada com cara de erro", () => {

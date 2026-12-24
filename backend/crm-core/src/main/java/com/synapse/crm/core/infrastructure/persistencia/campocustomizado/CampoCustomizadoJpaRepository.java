@@ -11,4 +11,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 interface CampoCustomizadoJpaRepository extends JpaRepository<CampoCustomizadoEntity, String> {
 
     List<CampoCustomizadoEntity> findAllByOrderByOrdemAscChaveAsc();
+
+    List<CampoCustomizadoEntity> findByAtivoTrueOrderByOrdemAscChaveAsc();
 }

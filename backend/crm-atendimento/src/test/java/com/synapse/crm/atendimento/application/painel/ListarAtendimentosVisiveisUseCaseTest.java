@@ -245,6 +245,33 @@ class ListarAtendimentosVisiveisUseCaseTest {
         assertThat(avisos).isEmpty();
     }
 
+    @Test
+    void fixadosEPaginaSemFixadosCarregamAEsperaNaFila() {
+        UUID atendimento = UUID.randomUUID();
+        Instant desde = Instant.parse("2026-12-10T12:00:00Z");
+        CartaoAtendimento cartao = new CartaoAtendimento(atendimento, UUID.randomUUID(), "Lead", null, null, null,
+                "WHATSAPP", null, null, null,
+                com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento.EM_IA, null, null, atendimento,
+                "mensagem", "LEAD", desde, desde, 0);
+        UUID gestor = UUID.randomUUID();
+        PainelDeAtendimentosRepositorio painel = mock(PainelDeAtendimentosRepositorio.class);
+        UsuarioContext contexto = mock(UsuarioContext.class);
+        when(contexto.atual()).thenReturn(new UsuarioAutenticado(gestor, PapelUsuario.GESTOR, false));
+        var fila = mock(com.synapse.crm.atendimento.application.filahumano.LeituraDaFilaAguardandoHumano.class);
+        when(fila.habilitada()).thenReturn(true);
+        when(fila.aguardandoDesdeNoPoolDoChat(List.of(atendimento))).thenReturn(java.util.Map.of(atendimento, desde));
+        when(painel.listarFixados(VisaoAtendimento.TODOS, gestor, false, null)).thenReturn(List.of(cartao));
+        when(painel.listarPaginadoSemFixados(VisaoAtendimento.TODOS, gestor, false, false, null, null, 50, null))
+                .thenReturn(List.of(cartao));
+        var caso = new ListarAtendimentosVisiveisUseCase(
+                painel, contexto, estadoIndisponivel(), new RelogioQueAvanca(), Duration.ofSeconds(1), fila);
+
+        assertThat(caso.executarFixados(VisaoAtendimento.TODOS, null))
+                .extracting(CartaoAtendimento::aguardandoHumanoDesde).containsExactly(desde);
+        assertThat(caso.executarPaginadoSemFixados(VisaoAtendimento.TODOS, 50, false, null, null, null))
+                .extracting(CartaoAtendimento::aguardandoHumanoDesde).containsExactly(desde);
+    }
+
     // --- apoio ----------------------------------------------------------------------------------------------------
 
     private static ListaDoPainel listaVazia() {

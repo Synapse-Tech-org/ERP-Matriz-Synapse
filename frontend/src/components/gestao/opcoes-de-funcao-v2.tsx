@@ -32,7 +32,7 @@ export function OpcoesDeFuncaoV2({
           <input className="sr-only" type="radio" name={id} value={papel} checked={papel === valor}
             onChange={() => onChange(papel)} />
           <span aria-hidden className={visual.iconeOpcao}><Icone className="size-[18px]" />
-            {papel === valor && <CircleCheck aria-hidden className="size-[17px] text-[#1f5fd6]" />}
+            {papel === valor && <CircleCheck aria-hidden className="size-[17px] text-[var(--cor-enfase-texto,#1f5fd6)]" />}
           </span>
           <strong>{textos.papeis[papel]}</strong>
           <small>{textos.v2.perfisDescricaoCurta[papel]}</small>

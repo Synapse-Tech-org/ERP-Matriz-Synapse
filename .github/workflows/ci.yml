@@ -28,7 +28,10 @@ jobs:
   backend:
     name: Backend (Maven + Testcontainers)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
+    env:
+      # Dependencias pelo espelho do Central: o Central responde 429 aos runners.
+      MAVEN_ARGS: -s ${{ github.workspace }}/backend/.mvn/espelho-settings.xml
     steps:
       - uses: actions/checkout@v4
 
@@ -48,6 +51,18 @@ jobs:
             echo "::error::Versao de migration repetida: $repetidas. Renumere a migration da PR mais nova (a numeracao segue a ordem de merge)."
             exit 1
           fi
+
+      # Repetir apenas a instalacao do Maven, sem mascarar falhas do verify.
+      - name: Preparar Maven Wrapper
+        working-directory: backend
+        run: |
+          for atraso in 5 15 30; do
+            if MVNW_VERBOSE=true ./mvnw --version; then
+              exit 0
+            fi
+            sleep "$atraso"
+          done
+          MVNW_VERBOSE=true ./mvnw --version
 
       # `verify` cobre o ciclo inteiro: enforcer, compilacao, surefire (ArchUnit),
       # failsafe (Testcontainers) e spotless:check. O Docker ja vem no runner

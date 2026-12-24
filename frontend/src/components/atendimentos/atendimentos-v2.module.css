@@ -77,7 +77,7 @@
 }
 
 .pagina :global([data-slot="trilho-equipe-pessoa"]):hover {
-  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--v2-azul);
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--cor-enfase, var(--v2-azul));
 }
 
 .pagina :global([data-slot="trilho-equipe-pessoa"]) :global([data-presenca]) {
@@ -245,7 +245,7 @@
 }
 
 .pagina :global([data-slot="abas-conversas"]) :global([data-active]) :global([data-slot="badge"]) {
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
 }
 
 .pagina :global([data-slot="lista-conversas-itens"]) {
@@ -282,11 +282,6 @@
   background: color-mix(in srgb, var(--card) 40%, var(--background));
 }
 
-.pagina :global([data-slot="mensagens-virtualizadas"]) {
-  max-width: 760px;
-  margin-inline: auto;
-}
-
 .pagina :global([data-slot="bolha-mensagem"]) {
   padding: 10px 14px;
   border-radius: 18px 18px 18px 6px;
@@ -303,11 +298,6 @@
 .pagina :global([data-slot="composer"]) {
   padding-inline: 20px;
   padding-bottom: max(18px, env(safe-area-inset-bottom));
-}
-
-.pagina :global([data-slot="composer"]) > div {
-  max-width: 800px;
-  margin-inline: auto;
 }
 
 .pagina :global([data-slot="composer"]) > div > div {
@@ -951,7 +941,7 @@
 .pagina :global([data-slot="composer-rapidas"]) svg {
   width: 15px;
   height: 15px;
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
 }
 
 .pagina :global([data-slot="composer-rapidas"]):disabled {

@@ -39,7 +39,7 @@ class AniversariantesDoDiaRepositorioJdbc implements AniversariantesDoDiaReposit
               FROM lead l
              WHERE EXISTS (
                    SELECT 1 FROM campo_customizado c
-                    WHERE c.chave = ? AND c.tipo = 'DATA')
+                    WHERE c.chave = ? AND c.tipo = 'DATA' AND c.ativo)
                AND l.telefone IS NOT NULL
                AND l.dados_customizados ->> ? ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
                AND substring(l.dados_customizados ->> ? from 6 for 5) = ?

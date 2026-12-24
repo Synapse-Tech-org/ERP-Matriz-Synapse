@@ -215,6 +215,8 @@ services:
       MIDIA_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?obrigatoria}
       MIDIA_S3_EXPIRACAO_LEITURA: ${MIDIA_S3_EXPIRACAO_LEITURA:-1h}
       SYNAPSE_JWT_SEGREDO: ${SYNAPSE_JWT_SEGREDO:?obrigatoria}
+      # Login salvo (E249): validade do token. O frontend recebe a mesma variavel, para o cookie. Opcional.
+      SYNAPSE_REFRESH_TOKEN_VALIDADE: ${SYNAPSE_REFRESH_TOKEN_VALIDADE:-7d}
       # Gestao (docs/47): atraso maximo para uma alteracao de acesso valer em outro no. Opcional.
       SYNAPSE_PERMISSOES_REVALIDACAO: ${SYNAPSE_PERMISSOES_REVALIDACAO:-2s}
       SYNAPSE_TOKEN_INTERNO: ${SYNAPSE_TOKEN_INTERNO:?obrigatoria}
@@ -338,6 +340,7 @@ services:
       # Regra: `:?obrigatoria` e so para o que a instancia NAO PODE rodar sem — segredo,
       # banco, dominio. Recurso que pode ficar desligado usa default vazio.
       AUTOMACAO_WEBHOOK_EVENTOS_URL: ${AUTOMACAO_WEBHOOK_EVENTOS_URL:-}
+      AUTOMACAO_WEBHOOK_CA_PEM_BASE64: ${AUTOMACAO_WEBHOOK_CA_PEM_BASE64:-}
       AUTOMACAO_AVALIACAO_URL: ${AUTOMACAO_AVALIACAO_URL:-}
       AUTOMACAO_AVALIACAO_TOKEN: ${AUTOMACAO_AVALIACAO_TOKEN:-}
       AUTOMACAO_AVALIACAO_AUTH_HEADER: ${AUTOMACAO_AVALIACAO_AUTH_HEADER:-}
@@ -443,8 +446,35 @@ services:
       AUTOMACAO_PORT: "3100"
       AUTOMACAO_HABILITADA: ${AUTOMACAO_HABILITADA:-false}
       AUTOMACAO_FOLLOWUP_HABILITADO: ${AUTOMACAO_FOLLOWUP_HABILITADO:-false}
+      AUTOMACAO_CONVERSA_MODO: ${AUTOMACAO_CONVERSA_MODO:-}
+      DARWIN_HABILITADO: ${DARWIN_HABILITADO:-false}
+      DARWIN_URL: ${DARWIN_URL:-https://developers.darwin.med.br}
+      DARWIN_TOKEN: ${DARWIN_TOKEN:-}
+      AUTOMACAO_CONVERSA_WEBHOOK_HABILITADO: ${AUTOMACAO_CONVERSA_WEBHOOK_HABILITADO:-false}
+      AUTOMACAO_CONVERSA_MODELO_ROUTER: ${AUTOMACAO_CONVERSA_MODELO_ROUTER:-gpt-5.6-terra}
+      AUTOMACAO_CONVERSA_MODELO_ATENDIMENTO: ${AUTOMACAO_CONVERSA_MODELO_ATENDIMENTO:-gpt-6-luna}
+      AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS: ${AUTOMACAO_CONVERSA_BUFFER_SEGUNDOS:-10}
+      AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO: ${AUTOMACAO_CONVERSA_MODELO_TRANSCRICAO:-gpt-transcribe}
+      AUTOMACAO_CONVERSA_MODELO_IMAGEM: ${AUTOMACAO_CONVERSA_MODELO_IMAGEM:-gpt-4o-mini}
+      AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI: ${AUTOMACAO_CONVERSA_MIDIA_HOSTS_ZAPI:-}
+      AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO: ${AUTOMACAO_CONVERSA_LEMBRETE_RETORNO_TEXTO:-}
+      AUTOMACAO_CRM_EQUIPE_EMAIL: ${AUTOMACAO_CRM_EQUIPE_EMAIL:-}
+      AUTOMACAO_CRM_EQUIPE_SENHA: ${AUTOMACAO_CRM_EQUIPE_SENHA:-}
+      AUTOMACAO_WEBHOOK_REPASSE_TOKEN: ${AUTOMACAO_WEBHOOK_REPASSE_TOKEN:-}
+      AUTOMACAO_AVALIACAO_TOKEN: ${AUTOMACAO_AVALIACAO_TOKEN:-}
+      AUTOMACAO_AVALIACAO_AUTH_HEADER: ${AUTOMACAO_AVALIACAO_AUTH_HEADER:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AUTOMACAO_RESUMO_IA_TOKEN: ${AUTOMACAO_RESUMO_IA_TOKEN:-}
+      AUTOMACAO_RESUMO_IA_AUTH_HEADER: ${AUTOMACAO_RESUMO_IA_AUTH_HEADER:-CRM-Synapse-RES}
+      AUTOMACAO_REDIS_URL: ${AUTOMACAO_REDIS_URL:-redis://redis:6379}
+      SYNAPSE_TENANT_CODIGO: ${SYNAPSE_TENANT_CODIGO:-}
+      AUTOMACAO_SISTEMATICAS_HABILITADAS: ${AUTOMACAO_SISTEMATICAS_HABILITADAS:-false}
+      JEV_API_KEY: ${JEV_API_KEY:-}
+      AUTOMACAO_NUMEROS_TESTE: ${AUTOMACAO_NUMEROS_TESTE:-}
       AUTOMACAO_CRM_URL: ${AUTOMACAO_CRM_URL:-http://synapse-backend-internal:8080}
       AUTOMACAO_TOKEN: ${AUTOMACAO_TOKEN:-}
+      ALERTAS_AUTOMACAO_WEBHOOK_URL: ${ALERTAS_AUTOMACAO_WEBHOOK_URL:-}
+      AUTOMACAO_PAINEL_DOMINIO: ${AUTOMACAO_PAINEL_DOMINIO:-}
       AUTOMACAO_DB_HOST: postgres
       AUTOMACAO_DB_PORT: "5432"
       AUTOMACAO_DB_NAME: ${AUTOMACAO_DB_NAME:-}
@@ -461,7 +491,7 @@ services:
       WHATSAPP_NUMERO: ${WHATSAPP_NUMERO:-}
       WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
       WHATSAPP_URL_BASE: ${WHATSAPP_URL_BASE:-https://graph.facebook.com/v21.0}
-      WHATSAPP_RESTRICAO_NUMEROS_HABILITADA: ${WHATSAPP_RESTRICAO_NUMEROS_HABILITADA:-true}
+      AUTOMACAO_RESTRICAO_NUMEROS_HABILITADA: ${AUTOMACAO_RESTRICAO_NUMEROS_HABILITADA:-true}
       WHATSAPP_NUMEROS_PERMITIDOS: ${WHATSAPP_NUMEROS_PERMITIDOS:-}
       EVOLUTION_HABILITADO: ${EVOLUTION_HABILITADO:-false}
       EVOLUTION_URL_BASE: ${EVOLUTION_URL_BASE:-}
@@ -534,6 +564,29 @@ services:
         - 'traefik.http.routers.${AUTOMACAO_ROUTER_PREFIX:-painel}-${TRAEFIK_ROUTER_PREFIX:?obrigatoria}.service=${AUTOMACAO_ROUTER_PREFIX:-painel}-${TRAEFIK_ROUTER_PREFIX:?obrigatoria}'
         - 'traefik.http.services.${AUTOMACAO_ROUTER_PREFIX:-painel}-${TRAEFIK_ROUTER_PREFIX:?obrigatoria}.loadbalancer.server.port=3100'
 
+  # Proxy privado para o webhook de conversa em homologacao.
+  automacao-repasse-tls:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    configs:
+      - source: automacao-repasse-tls-v1
+        target: /etc/nginx/conf.d/default.conf
+    volumes:
+      - type: bind
+        source: ${AUTOMACAO_REPASSE_TLS_DIR:-/opt/synapse/crm-teste/repasse-tls}
+        target: /etc/repasse-tls
+        read_only: true
+    networks:
+      synapse-internal:
+        aliases:
+          - synapse-automacao-repasse-tls
+    deploy:
+      replicas: ${AUTOMACAO_REPASSE_TLS_REPLICAS:-0}
+      placement:
+        constraints:
+          - node.role == manager
+      labels:
+        - "traefik.enable=false"
+
   # Tarefa unica: nao modifica o servico postgres nem seu init/volume.
   # Ausente = zero tarefas. Falha deve ser inspecionada, sem loop automatico.
   automacao-banco:
@@ -582,6 +635,36 @@ services:
         target: /opt/automacao/migrations/V9__criar_cursores_de_segmentacao.sql
       - source: automacao-migracao-v10
         target: /opt/automacao/migrations/V10__executor_followup.sql
+      - source: automacao-migracao-v11
+        target: /opt/automacao/migrations/V11__mensagens_sistematicas.sql
+      - source: automacao-migracao-v12
+        target: /opt/automacao/migrations/V12__prompts_conversa.sql
+      - source: automacao-migracao-v13
+        target: /opt/automacao/migrations/V13__campos_iniciais_agente.sql
+      - source: automacao-migracao-v14
+        target: /opt/automacao/migrations/V14__pendencia_escolha_atendente.sql
+      - source: automacao-migracao-v15
+        target: /opt/automacao/migrations/V15__pendencia_avaliacao.sql
+      - source: automacao-migracao-v16
+        target: /opt/automacao/migrations/V16__buffer_conversa.sql
+      - source: automacao-migracao-v17
+        target: /opt/automacao/migrations/V17__classificacao_funil.sql
+      - source: automacao-migracao-v18
+        target: /opt/automacao/migrations/V18__informacoes_chatbot_pendentes.sql
+      - source: automacao-migracao-v19
+        target: /opt/automacao/migrations/V19__prompt_editavel_de_imagem.sql
+      - source: automacao-migracao-v20
+        target: /opt/automacao/migrations/V20__regras_editaveis_de_prompt.sql
+      - source: automacao-migracao-v21
+        target: /opt/automacao/migrations/V21__ajustar_regra_do_router_a_duas_categorias.sql
+      - source: automacao-migracao-v22
+        target: /opt/automacao/migrations/V22__resumo_manual.sql
+      - source: automacao-migracao-v23
+        target: /opt/automacao/migrations/V23__alertas_operacionais.sql
+      - source: automacao-migracao-v24
+        target: /opt/automacao/migrations/V24__indice_memoria_por_sessao.sql
+      - source: automacao-migracao-v25
+        target: /opt/automacao/migrations/V25__jornada_chatbot_agenda.sql
     networks:
       - synapse-internal
     deploy:
@@ -680,6 +763,8 @@ services:
     environment:
       NODE_ENV: production
       SYNAPSE_BACKEND_URL: http://synapse-backend-internal:8080
+      # Login salvo (E249): validade do cookie, sempre igual a do token no backend. Opcional.
+      SYNAPSE_REFRESH_TOKEN_VALIDADE: ${SYNAPSE_REFRESH_TOKEN_VALIDADE:-7d}
     networks:
       - synapse-internal
       - dokploy-network
@@ -748,6 +833,8 @@ volumes:
   n8n-data:
 
 configs:
+  automacao-repasse-tls-v1:
+    file: ./automacao-repasse-tls.conf
   postgres-init-n8n:
     file: ./postgres-init/10-create-n8n-database.sh
   # Novos configs exclusivos; os configs do PostgreSQL existente nao mudam.
@@ -781,3 +868,33 @@ configs:
     file: ../automacao/banco/migrations/V9__criar_cursores_de_segmentacao.sql
   automacao-migracao-v10:
     file: ../automacao/banco/migrations/V10__executor_followup.sql
+  automacao-migracao-v11:
+    file: ../automacao/banco/migrations/V11__mensagens_sistematicas.sql
+  automacao-migracao-v12:
+    file: ../automacao/banco/migrations/V12__prompts_conversa.sql
+  automacao-migracao-v13:
+    file: ../automacao/banco/migrations/V13__campos_iniciais_agente.sql
+  automacao-migracao-v14:
+    file: ../automacao/banco/migrations/V14__pendencia_escolha_atendente.sql
+  automacao-migracao-v15:
+    file: ../automacao/banco/migrations/V15__pendencia_avaliacao.sql
+  automacao-migracao-v16:
+    file: ../automacao/banco/migrations/V16__buffer_conversa.sql
+  automacao-migracao-v17:
+    file: ../automacao/banco/migrations/V17__classificacao_funil.sql
+  automacao-migracao-v18:
+    file: ../automacao/banco/migrations/V18__informacoes_chatbot_pendentes.sql
+  automacao-migracao-v19:
+    file: ../automacao/banco/migrations/V19__prompt_editavel_de_imagem.sql
+  automacao-migracao-v20:
+    file: ../automacao/banco/migrations/V20__regras_editaveis_de_prompt.sql
+  automacao-migracao-v21:
+    file: ../automacao/banco/migrations/V21__ajustar_regra_do_router_a_duas_categorias.sql
+  automacao-migracao-v22:
+    file: ../automacao/banco/migrations/V22__resumo_manual.sql
+  automacao-migracao-v23:
+    file: ../automacao/banco/migrations/V23__alertas_operacionais.sql
+  automacao-migracao-v24:
+    file: ../automacao/banco/migrations/V24__indice_memoria_por_sessao.sql
+  automacao-migracao-v25:
+    file: ../automacao/banco/migrations/V25__jornada_chatbot_agenda.sql

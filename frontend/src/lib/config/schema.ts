@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cores } from "./cores-de-destaque";
 import { DarwinTextosSchema } from "./schema-darwin";
 
 import { CampanhasTextosSchema } from "./schema-campanhas";
@@ -10,6 +11,8 @@ import { RelatoriosTextosSchema } from "./schema-relatorios";
 import { CancelamentosTextosSchema, TEXTOS_CANCELAMENTOS } from "./schema-cancelamentos";
 import { AgendaConsultasTextosSchema } from "./schema-agenda-consultas";
 import { TelefoniaTextosSchema, TEXTOS_TELEFONIA } from "./schema-telefonia";
+import { TextosAutomacaoV2Schema } from "./textos-automacao-v2";
+import { EditoresDaFichaSchema } from "./schema-ficha";
 
 /**
  * Espelha tema.json (backend/crm-app/src/main/resources/tema.json), gerado a partir de
@@ -107,6 +110,11 @@ const TemaBaseSchema = z.object({
   sombraPrimaria: z.string(),
 
   logoUrl: z.string().nullable(),
+
+  // Não é cor nem vira variável CSS: nome da cor de destaque de quem ainda não escolheu uma (E240).
+  // Valor fora da lista é ignorado (vale azul): um tema gravado errado não pode derrubar o CRM. Quem
+  // recusa é o script de aplicação (docker/provisionamento/marca/contraste-tema.mjs).
+  corDestaquePadrao: z.enum(cores).optional().catch(undefined),
 });
 
 export const TemaSchema = TemaBaseSchema.transform((tema) => ({
@@ -136,6 +144,22 @@ export type Tema = z.infer<typeof TemaSchema>;
  * adicionados depois da primeira versão precisam de default para tolerar o rollout independente
  * de frontend e backend; a estrutura fundacional continua obrigatória.
  */
+/**
+ * Vídeo de tutorial do atendente (E257): etapa 3 do primeiro acesso e Configurações › Ajuda.
+ * A instância troca o arquivo por `textos.json`; `url` vazia esconde o vídeo nos dois lugares.
+ */
+export const VideoTutorialSchema = z.object({
+  url: z.string().default("/videos/tutorial-geral-atendente.mp4"),
+  capa: z.string().default("/videos/tutorial-geral-atendente-capa.jpg"),
+  titulo: z.string().default("Assista ao tutorial do CRM"),
+  duracao: z.string().default("3 min"),
+  rotulo: z.string().default("Vídeo de tutorial do CRM"),
+  descricao: z.string().default("Tutorial em vídeo: responder, transferir, ficha do cliente, lembretes, agenda e feedbacks"),
+  erro: z.string().default("Não foi possível carregar o vídeo"),
+  cartaoTitulo: z.string().default("Tutorial do CRM"),
+  cartaoAcao: z.string().default("Assistir ao tutorial"),
+});
+
 export const TextosSchema = z.object({
   agendaConsultas: AgendaConsultasTextosSchema,
   darwin: DarwinTextosSchema,
@@ -236,7 +260,7 @@ export const TextosSchema = z.object({
     aparencia: z.object({
       titulo: z.string(), tema: z.string(), cor: z.string(), tamanho: z.string(),
       temas: z.object({ claro: z.string(), escuro: z.string(), sistema: z.string() }),
-      cores: z.object({ azul: z.string(), indigo: z.string(), petroleo: z.string(), verde: z.string(), ambar: z.string() }),
+      cores: z.object({ empresa: z.string().default("Padrão da empresa"), azul: z.string(), indigo: z.string(), petroleo: z.string(), verde: z.string(), ambar: z.string(), vermelho: z.string().default("Vermelho") }),
       tamanhos: z.object({ compacto: z.string(), padrao: z.string(), grande: z.string() }),
     }).optional(),
     abaAjuda: z.string().default("Ajuda"),
@@ -270,6 +294,7 @@ export const TextosSchema = z.object({
     campoEmail: z.string(),
     campoSenha: z.string(),
     manterSessaoAtiva: z.string(),
+    manterSessaoAtivaAjuda: z.string().default("Você continua conectado ao fechar o navegador."),
     botaoEntrar: z.string(),
     entrando: z.string(),
     erroCredenciais: z.string(),
@@ -291,6 +316,7 @@ export const TextosSchema = z.object({
       titulo: z.string(), etapaPerfil: z.string(), etapaOrientacao: z.string(),
       perfil: z.string(), orientacao: z.string(), dicas: z.array(z.string()),
       pular: z.string(), continuar: z.string(), concluir: z.string(),
+      video: VideoTutorialSchema.prefault({}),
     }).optional(),
     campoSenhaAtual: z.string(),
     campoNovaSenha: z.string(),
@@ -557,6 +583,7 @@ export const TextosSchema = z.object({
       semPerfil: z.string().default("Indisponível para o seu perfil."),
       semRespostaGenerico: z.string().default("Sem resposta acima do limite"),
       vazio: z.string().default("Nenhum atendente para filtrar."),
+      aguardandoHumano: z.string().default("Aguardando atendente"),
     }).prefault({}),
     abertura: z.object({
       erroAcesso: z.string(),
@@ -586,6 +613,31 @@ export const TextosSchema = z.object({
       atendidoPelaIa: z.string(),
       codigo: z.string(),
       atrasoAtendente: z.string().default("Sem resposta há mais de 20 minutos"),
+      // E244: menu "⋮" do card. Padrões para tolerar instância com textos.json anterior.
+      menu: z.object({
+        acoes: z.string().default("Ações do atendimento"),
+        marcarNaoLida: z.string().default("Marcar como não lida"),
+        marcarLida: z.string().default("Marcar como lida"),
+        fixar: z.string().default("Fixar no topo"),
+        desafixar: z.string().default("Desafixar"),
+        silenciar: z.string().default("Silenciar"),
+        reativar: z.string().default("Reativar notificações"),
+        transferir: z.string().default("Transferir"),
+        finalizar: z.string().default("Finalizar atendimento"),
+        marcadaNaoLida: z.string().default("Marcada como não lida"),
+        marcadaLida: z.string().default("Marcada como lida"),
+        fixada: z.string().default("Conversa fixada no topo"),
+        desafixada: z.string().default("Conversa desafixada"),
+        silenciada: z.string().default("Notificações silenciadas para {nome}"),
+        reativada: z.string().default("Notificações reativadas para {nome}"),
+        finalizado: z.string().default("Atendimento de {nome} finalizado"),
+        limiteFixados: z.string().default("Você já tem {limite} conversas fixadas. Desafixe uma para fixar esta."),
+        erro: z.string().default("Não foi possível concluir a ação. Tente novamente."),
+        indicadorFixado: z.string().default("Fixada no topo"),
+        indicadorSilenciado: z.string().default("Notificações silenciadas"),
+        indicadorNaoLida: z.string().default("Marcada como não lida"),
+      }).prefault({}),
+      aguardandoHumano: z.string().default("Aguardando atendente · há {minutos} min"),
     }),
     cabecalho: z.object({
       atendidoPor: z.string(),
@@ -677,6 +729,7 @@ export const TextosSchema = z.object({
       erroFinalizado: z.string(),
       erroIndisponivel: z.string(),
       sucessoPara: z.string(),
+      seloFerias: z.string().default("Férias até {data}"),
     }),
     finalizar: z.object({
       titulo: z.string(),
@@ -1133,6 +1186,7 @@ export const TextosSchema = z.object({
     titulo: z.string(),
     fechar: z.string(),
     indisponivel: z.string(),
+    editores: EditoresDaFichaSchema,
     dados: z.object({
       nome: z.string(),
       nomeInvalido: z.string(),
@@ -1908,9 +1962,19 @@ export const TextosSchema = z.object({
     }),
   }),
   automacao: z.object({
+    v2: TextosAutomacaoV2Schema,
+    filaAguardandoHumano: z.object({
+      quando: z.string().default("Quando ninguém está online para receber"),
+      titulo: z.string().default("Fila aguardando atendente"),
+      ajuda: z.string().default("A automação coloca a conversa na fila e o CRM tenta de novo, entregando ao primeiro atendente elegível que ficar online."),
+    }).prefault({}),
+    respostaDeAvaliacao: z.object({
+      quando: z.string().default("O cliente responde ao convite de avaliação"),
+      titulo: z.string().default("Manter a resposta na conversa encerrada"),
+      ajuda: z.string().default("A resposta por botão ao convite fica no atendimento avaliado, sem abrir outro, dentro do prazo do convite (3 horas, se ninguém mudar o parâmetro). Só vale quando a automação registra o convite como avaliação, com os botões."),
+    }).prefault({}),
     emBreve: z.object({
       selo: z.string().default("Em breve"),
-      personalidade: z.string().default("Personalidade da IA"),
       parametro: z.string().default("Este ajuste ainda não tem efeito nesta versão."),
     }).prefault({}),
     confirmacoesConsultas: z.object({

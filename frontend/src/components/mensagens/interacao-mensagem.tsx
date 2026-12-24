@@ -48,6 +48,8 @@ type Props = {
   onExcluir?: () => void;
   onEditar?: () => void;
   rotuloEditar?: string;
+  /** Troca o teto de largura padrão da bolha (a conversa com o cliente e o chat interno diferem). */
+  classeDaBolha?: string;
   children: React.ReactNode;
 };
 
@@ -75,6 +77,7 @@ export function InteracaoMensagem({
   onExcluir,
   onEditar,
   rotuloEditar,
+  classeDaBolha,
   children,
 }: Props) {
   const [menuAberto, setMenuAberto] = useState(false);
@@ -129,7 +132,7 @@ export function InteracaoMensagem({
     <>
       <div className={cn("group flex", alinhadaADireita ? "justify-end" : "justify-start")}>
         <div
-          className="relative w-fit max-w-[calc(100%-2.75rem)] sm:max-w-[70%]"
+          className={cn("relative w-fit max-w-[calc(100%-2.75rem)] sm:max-w-[70%]", classeDaBolha)}
           data-slot="interacao-mensagem"
         >
           <Popover open={menuAberto} onOpenChange={setMenuAberto}>

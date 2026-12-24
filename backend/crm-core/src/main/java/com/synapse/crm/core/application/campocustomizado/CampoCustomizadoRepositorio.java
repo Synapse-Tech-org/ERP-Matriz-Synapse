@@ -6,17 +6,15 @@ import java.util.Optional;
 import com.synapse.crm.core.domain.campocustomizado.CampoCustomizado;
 
 /**
- * Porta de leitura dos metadados de campo customizado.
- *
- * <p>So leitura: a escrita (cadastrar/editar/reordenar campo) e fase 2, pela UI de gestao. Ate la,
- * {@code campo_customizado} e populado por migration ou SQL direto (docs/09 §3.1) — nao ha caso de
- * uso de escrita porque nao ha, ainda, quem deva chama-lo.
+ * Porta de leitura do catalogo em uso: so enxerga campo ativo. Ficha, validacao de escrita, filtro
+ * e exportacao passam por aqui, entao um campo desativado some de todos de uma vez. A gestao usa
+ * {@link GestaoDeCamposRepositorio}.
  */
 public interface CampoCustomizadoRepositorio {
 
-    /** Todos os campos cadastrados, para a tela renderizar o formulario. */
+    /** Campos ativos, na ordem de exibicao. */
     List<CampoCustomizado> listarTodos();
 
-    /** Um campo por chave — usado pela validacao de escrita e pelo filtro modular dinamico. */
+    /** Um campo ativo por chave — usado pela validacao de escrita e pelo filtro modular dinamico. */
     Optional<CampoCustomizado> porChave(String chave);
 }

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowRight, Ban, ChevronRight, KeyRound, Pencil, ShieldCheck, Search, Star, UserCheck, UserRoundCog, Users, X } from "lucide-react";
+import { Activity, ArrowRight, Ban, ChevronRight, KeyRound, Pencil, ShieldCheck, Search, Star, TriangleAlert, UserCheck, UserRoundCog, Users, X } from "lucide-react";
 
 import { MiniDashboard, SenhaProvisoriaDialog } from "@/components/equipe/pagina-equipe";
 import { AvatarIniciais } from "@/components/ui/avatar-iniciais";
@@ -23,6 +23,7 @@ import { Switch } from "@/components/ui/switch";
 import { Seletor } from "@/components/ui/seletor";
 import { useTextos } from "@/lib/config/textos-provider";
 import { useFuncionalidadesHabilitadas } from "@/lib/config/use-funcionalidades";
+import { useFeriasVigentes } from "@/lib/equipe/ferias";
 import { recebeAtendimento, visivelNaEquipe } from "@/lib/equipe/papel";
 import type { PapelGerenciavel, StatusPresenca, UsuarioEquipe } from "@/lib/equipe/types";
 import {
@@ -33,7 +34,7 @@ import {
   useEquipe,
   useGerarSenhaProvisoria,
 } from "@/lib/equipe/use-equipe";
-import { FLAG_SETORES, useSetores } from "@/lib/gestao/setores";
+import { FLAG_SETORES, setoresPorUsuario, useSetores } from "@/lib/gestao/setores";
 import type { MinhasPermissoes, Papel, Perfil } from "@/lib/gestao/types";
 import { normalizar } from "@/lib/gestao/rascunho";
 import { CHAVE_GESTAO, usePerfis, usePermissoesDaEquipe } from "@/lib/gestao/use-gestao";
@@ -47,6 +48,8 @@ import { DialogoUsuario } from "./dialogo-usuario";
 import { PainelDeSetores, SetorDoIntegrante } from "./painel-de-setores";
 import { DialogoClassificacaoTeste } from "./dialogo-classificacao-teste";
 import { PainelPresencaOperacional } from "./painel-presenca-operacional";
+import { PainelFerias } from "./painel-ferias";
+import { StatusEmMassa } from "./status-em-massa";
 
 const COR_PRESENCA: Record<StatusPresenca, string> = {
   ONLINE: "var(--cor-sucesso)",
@@ -85,12 +88,15 @@ export function AbaEquipe({
   const funcionalidades = useFuncionalidadesHabilitadas();
   const setoresLigados = funcionalidades.data?.includes(FLAG_SETORES) === true;
   const setores = useSetores(setoresLigados);
-  const setorPorUsuario = new Map((setores.data?.atribuicoes ?? []).map((a) => [a.usuarioId, a.setorId]));
+  const campoNovoSetor = useRef<HTMLInputElement>(null);
+  const [usuarioSemSetor, setUsuarioSemSetor] = useState(false);
+  const setoresDoUsuario = setoresPorUsuario(setores.data?.atribuicoes ?? []);
   const cache = useQueryClient();
   const equipe = useEquipe();
   const perfis = usePerfis();
   const permissoes = usePermissoesDaEquipe();
   const atorFixo = perfilFixoDoAtor(minhas);
+  const deFerias = useFeriasVigentes();
   const avaliacoes = useAvaliacoesEquipe(atorFixo);
   const desempenho = useDesempenhoEquipe(atorFixo);
   const desativar = useDesativarUsuario();
@@ -111,6 +117,8 @@ export function AbaEquipe({
   const [classificar,setClassificar]=useState<UsuarioEquipe|null>(null);
   const [classificacaoSalva,setClassificacaoSalva]=useState(false);
   const adm=minhas.papel==="ADMINISTRADOR";
+  // Mais restrito que a capacidade: o subgestor pode receber "equipe.editar", mas não agenda férias.
+  const podeGerirFerias = (adm || minhas.papel === "GESTOR") && pode(minhas, "equipe.editar");
 
   if (equipe.isLoading || perfis.isLoading) return <p className="text-sm text-muted-foreground">{textos.carregando}</p>;
   if (equipe.isError || perfis.isError) {
@@ -202,6 +210,22 @@ export function AbaEquipe({
     );
   }
 
+  const podeEditarSetores = atorFixo && pode(minhas, "equipe.editar");
+  const integrantesPorSetor = new Map((setores.data?.setores ?? []).map((setor) => [
+    setor.id,
+    // Quem está em vários setores entra na lista de cada um; a equipe em si continua com uma linha por pessoa.
+    (equipe.data ?? []).filter((u) => u.ativo && (setoresDoUsuario.get(u.id) ?? []).includes(setor.id)),
+  ]));
+
+  /** O diálogo devolve o foco a quem o abriu ao fechar; só depois disso o campo de setor pode recebê-lo. */
+  function irParaSetores() {
+    onFecharNovo();
+    setTimeout(() => {
+      campoNovoSetor.current?.scrollIntoView({ block: "center" });
+      campoNovoSetor.current?.focus({ preventScroll: true });
+    });
+  }
+
   const ativos = integrantesOperacionais.filter((u) => u.ativo);
   const online = ativos.filter((u) => u.statusPresenca === "ONLINE");
   const personalizados = integrantesOperacionais.filter((u) => (excecoesPorId.get(u.id) ?? 0) > 0);
@@ -209,6 +233,7 @@ export function AbaEquipe({
   if (todosUsuarios.some((u) => u.papel === "ADMINISTRADOR")) opcoesPapel.splice(1, 0, "ADMINISTRADOR");
   return (
     <div className={layoutV2 ? visual.equipe : "space-y-5"}>
+      <StatusEmMassa textos={textos} papel={minhas.papel} />
       {layoutV2 ? <div className={visual.indicadores}>
         <div className={visual.indicador}>
           <div><i><Users aria-hidden className="size-5" /></i>{textos.v2.equipeAtiva}</div>
@@ -238,12 +263,14 @@ export function AbaEquipe({
         ))}
       </div>}
 
-      {setoresLigados && setores.data && (
-        <PainelDeSetores
-          textos={textosSetores}
-          setores={setores.data.setores}
-          podeEditar={atorFixo && pode(minhas, "equipe.editar")}
-        />
+      {usuarioSemSetor && (
+        <div role="alert" className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-3 text-sm text-foreground">
+          <TriangleAlert aria-hidden className="size-4 shrink-0 text-(--cor-atencao)" />
+          <p className="min-w-0 flex-1">{textosSetores.usuarioSemSetor}</p>
+          <Button type="button" size="icon" variant="ghost" className="size-8" aria-label={textosSetores.fecharAviso} onClick={() => setUsuarioSemSetor(false)}>
+            <X aria-hidden className="size-4" />
+          </Button>
+        </div>
       )}
 
       <div className={layoutV2 ? visual.painelEquipe : "overflow-hidden rounded-2xl border border-border bg-card"}>
@@ -309,6 +336,7 @@ export function AbaEquipe({
                           {layoutV2 ? <button type="button" className={visual.nomePessoa} onClick={() => abrirPessoa(u.id)}>{u.nome}</button>
                             : <span className="truncate font-bold text-foreground">{u.nome}</span>}
                           {adm&&u.usuarioTeste&&<PillDeStatus tom="neutro">{usuariosTeste.selo}</PillDeStatus>}
+                          {deFerias.has(u.id) && <PillDeStatus tom="atencao">{textos.ferias.selo.replace("{data}", deFerias.get(u.id) ?? "")}</PillDeStatus>}
                           {!u.ativo && (
                             <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-muted-foreground uppercase">
                               {textos.equipe.desativado}
@@ -334,7 +362,7 @@ export function AbaEquipe({
                           setores={setores.data.setores}
                           usuarioId={u.id}
                           nome={u.nome}
-                          setorId={setorPorUsuario.get(u.id) ?? null}
+                          setorIds={setoresDoUsuario.get(u.id) ?? []}
                           podeAtribuir={podeGerenciar && u.ativo && pode(minhas, "equipe.editar")}
                         />
                       )}
@@ -400,6 +428,16 @@ export function AbaEquipe({
         </section>
       )}
 
+      {setoresLigados && setores.data && (
+        <PainelDeSetores
+          textos={textosSetores}
+          setores={setores.data.setores}
+          integrantes={integrantesPorSetor}
+          podeEditar={podeEditarSetores}
+          campoNovoRef={campoNovoSetor}
+        />
+      )}
+
       {layoutV2 && detalhe && <Dialog open onOpenChange={(aberto) => !aberto && fecharPessoa()}>
         <DialogContent className={visual.detalhePessoa} overlayClassName={visual.fundoDetalhe} showCloseButton={false}>
           <DialogHeader className={visual.topoDetalhe}>
@@ -438,6 +476,8 @@ export function AbaEquipe({
                 onSujoChange={setDetalheSujo} />
                 <PainelPresencaOperacional key={detalhe.id} usuarioId={detalhe.id}
                   textos={textos.presencaOperacional} disponivelParaIa={detalhe.disponivelParaIa === true} />
+                {podeGerirFerias && detalhe.ativo && !detalhe.usuarioTeste && recebeAtendimento(detalhe.papel) && <PainelFerias
+                  key={"ferias-" + detalhe.id} usuarioId={detalhe.id} textos={textos.ferias} />}
               </>}
           </div>
         </DialogContent>
@@ -454,7 +494,13 @@ export function AbaEquipe({
         </DialogContent>
       </Dialog>}
       {novoAberto && (
-        <DialogoUsuario layoutV2={layoutV2} textos={textos} funcoesPermitidas={funcoesPermitidas} podeAlterarFuncao podeClassificarTeste={adm} onFechar={onFecharNovo} />
+        <DialogoUsuario layoutV2={layoutV2} textos={textos} funcoesPermitidas={funcoesPermitidas} podeAlterarFuncao podeClassificarTeste={adm} onFechar={onFecharNovo}
+          onCriado={({ setorDefinido }) => setUsuarioSemSetor(!setorDefinido)}
+          setor={setoresLigados && setores.data && pode(minhas, "equipe.editar") ? {
+            textos: textosSetores,
+            ativos: setores.data.setores.filter((setor) => setor.ativo),
+            onCriarSetor: podeEditarSetores ? irParaSetores : undefined,
+          } : undefined} />
       )}
       {!layoutV2 && edicao && (
         <DialogoUsuario

@@ -61,6 +61,32 @@ public interface PainelDeAtendimentosRepositorio {
         throw new UnsupportedOperationException("filtro de atendente não implementado");
     }
 
+    /** Os leads com atendimento esperando na fila "aguardando humano", paginados como {@link #listarPaginado}. */
+    default List<CartaoAtendimento> listarAguardandoHumano(UUID usuarioId, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite) {
+        throw new UnsupportedOperationException("filtro aguardando humano não implementado");
+    }
+
+    /**
+     * E244: a mesma pagina de {@link #listarPaginado}, sem os leads que o usuario fixou (que vem a parte, por
+     * {@link #listarFixados}). So para o layout V2; sem ele a ordem continua a de {@link #listarPaginado}.
+     */
+    default List<CartaoAtendimento> listarPaginadoSemFixados(VisaoAtendimento visao, UUID usuarioId,
+            boolean restritoAoProprioAtendente, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite, UUID filtroAtendenteId) {
+        return listarPaginado(visao, usuarioId, restritoAoProprioAtendente, depoisSemAtendimentoAberto,
+                depoisDe, depoisDoId, limite, filtroAtendenteId);
+    }
+
+    /**
+     * E244: os cartoes que o usuario fixou no topo e que pertencem a esta visao/filtro, do fixado mais recente para o
+     * mais antigo. {@link #listarPaginadoSemFixados} nunca os devolve: a inbox V2 os poe antes da primeira pagina.
+     */
+    default List<CartaoAtendimento> listarFixados(VisaoAtendimento visao, UUID usuarioId,
+            boolean restritoAoProprioAtendente, UUID filtroAtendenteId) {
+        return List.of();
+    }
+
     /**
      * Quantos cartoes {@link #listar} devolveria para a mesma visao — os badges das abas (E17b §Bloco
      * 6). Mesma assinatura, mesma decisao de "meu" vs. "de todos" por visao; o adaptador reaproveita

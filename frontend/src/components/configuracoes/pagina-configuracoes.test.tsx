@@ -3,10 +3,12 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 const mutate = vi.fn();
+const catalogo = vi.hoisted(() => ({ video: {} as Record<string, string> }));
 
 vi.mock("@/lib/config/textos-provider", () => ({
   useTextos: () => ({
     menu: { itens: {} },
+    trocarSenha: { primeiroAcesso: { video: catalogo.video } },
     configuracoes: {
       dadosPessoais: "Dados pessoais", acessoConta: "Acesso à conta", alteracoesPendentes: "Alterações não salvas", descartar: "Descartar",
       abaNotificacoes: "Notificações", abaInterface: "Interface", abaAjuda: "Ajuda",
@@ -58,9 +60,41 @@ vi.mock("@/components/shell/cabecalho-lista-v2", () => ({ CabecalhoListaV2: () =
 
 vi.mock("next/link", () => ({ default: ({ children, ...props }: { children: ReactNode; href: string }) => <a {...props}>{children}</a> }));
 
+import { VideoTutorialSchema } from "@/lib/config/schema";
 import { PaginaConfiguracoes } from "./pagina-configuracoes";
 
+const videoPadrao = VideoTutorialSchema.parse({});
+Object.assign(catalogo.video, videoPadrao);
+
 describe("pagina de configurações", () => {
+  it("abre o tutorial num diálogo, sem autoplay, e pausa o vídeo ao fechar", () => {
+    const pausar = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    render(<PaginaConfiguracoes />);
+
+    expect(screen.getByRole("heading", { name: videoPadrao.cartaoTitulo })).toBeInTheDocument();
+    expect(document.querySelector("video")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: videoPadrao.cartaoAcao }));
+
+    const dialogo = screen.getByRole("dialog", { name: videoPadrao.cartaoTitulo });
+    const video = within(dialogo).getByLabelText(videoPadrao.rotulo);
+    expect(video).toHaveAttribute("src", videoPadrao.url);
+    expect(video).toHaveAttribute("poster", videoPadrao.capa);
+    expect(video).not.toHaveAttribute("autoplay");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Close" }));
+
+    expect(pausar).toHaveBeenCalled();
+    pausar.mockRestore();
+  });
+
+  it("esconde o cartão do tutorial quando a URL do vídeo está vazia", () => {
+    catalogo.video.url = "";
+    render(<PaginaConfiguracoes />);
+
+    expect(screen.queryByRole("heading", { name: videoPadrao.cartaoTitulo })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: videoPadrao.cartaoAcao })).not.toBeInTheDocument();
+    catalogo.video.url = videoPadrao.url;
+  });
+
   it("edita os dados do perfil em uma única submissão", () => {
     render(<PaginaConfiguracoes />);
 

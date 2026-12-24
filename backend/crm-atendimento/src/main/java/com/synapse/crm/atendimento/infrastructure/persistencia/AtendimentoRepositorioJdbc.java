@@ -18,6 +18,7 @@ import org.springframework.stereotype.Repository;
 
 import com.synapse.crm.atendimento.application.AtendimentoRepositorio;
 import com.synapse.crm.atendimento.application.RecursoDeAtendimentoIndisponivelException;
+import com.synapse.crm.atendimento.application.filahumano.LeituraDaFilaAguardandoHumano;
 import com.synapse.crm.atendimento.domain.atendimento.Atendimento;
 import com.synapse.crm.atendimento.domain.atendimento.AtendimentoJaFinalizadoException;
 import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
@@ -51,6 +52,9 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
     private static final String SQL_ABERTO_DO_LEAD = "SELECT " + COLUNAS + " FROM atendimento"
             + " WHERE lead_id = ? AND status <> 'FINALIZADO'"
             + " ORDER BY iniciado_em DESC LIMIT 1";
+
+    private static final String SQL_MAIS_RECENTE_DO_LEAD = "SELECT " + COLUNAS + " FROM atendimento"
+            + " WHERE lead_id = ? ORDER BY iniciado_em DESC, id DESC LIMIT 1";
 
     private static final String SQL_IDS_INATIVOS =
             """
@@ -112,6 +116,19 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
             """;
 
     /**
+     * E244: a leitura tambem apaga o ponto de "nao lida" que o proprio usuario pos no card, no mesmo alcance da
+     * leitura (todos os ciclos do lead que ele enxerga). Nao cria linha: sem marca, nao ha o que limpar.
+     */
+    private static final String SQL_LIMPAR_MARCA_DE_NAO_LIDA =
+            """
+            UPDATE atendimento_preferencia_usuario SET marcada_nao_lida = FALSE, atualizado_em = ?
+             WHERE usuario_id = ? AND marcada_nao_lida
+               AND atendimento_id IN (
+                     SELECT a.id FROM atendimento a
+                      WHERE a.lead_id = (SELECT origem.lead_id FROM atendimento origem WHERE origem.id = ?))
+            """;
+
+    /**
      * Atualiza a linha que quem pede ja enxerga. Nao usar {@code INSERT ON CONFLICT}: o Postgres
      * avalia a politica RLS na tupla proposta (dono novo, {@code EM_ATENDIMENTO}), e o atendente
      * que transfere para um colega deixa de passar no {@code USING} — 500 em vez de gravar.
@@ -153,6 +170,8 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
 
     private static final String SQL_ELEVAR_SERVICO = "SELECT set_config('app.papel', 'SERVICO', TRUE)";
 
+    private static final String SQL_ENCERRAR_ESPERA = "SELECT app_encerrar_espera_por_humano(?, ?, ?)";
+
     private static final String SQL_AVANCAR_VERSAO_EVENTO =
             "SELECT app_avancar_versao_evento_atendimento(?)";
 
@@ -162,15 +181,41 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
     private static final RowMapper<Atendimento> MAPEADOR = AtendimentoRepositorioJdbc::paraDominio;
 
     private final JdbcTemplate chat;
+    private final LeituraDaFilaAguardandoHumano fila;
 
-    AtendimentoRepositorioJdbc(@Qualifier(Pools.CHAT_DATA_SOURCE) DataSource chatDataSource) {
+    AtendimentoRepositorioJdbc(
+            @Qualifier(Pools.CHAT_DATA_SOURCE) DataSource chatDataSource, LeituraDaFilaAguardandoHumano fila) {
         this.chat = new JdbcTemplate(chatDataSource);
+        this.fila = fila;
+    }
+
+    /**
+     * Com a chave da fila desligada nenhuma linha entra nela (o endpoint recusa), entao nao ha o que fechar e o banco
+     * nem e tocado: e o que garante que, desligada, nenhuma instancia muda de comportamento. Item que ficou de quando a
+     * chave estava ligada e fechado pela revalidacao da rodada, quando ela voltar.
+     */
+    @Override
+    public Optional<Instant> encerrarEsperaPorHumano(
+            UUID atendimentoId, Instant quando, boolean mesmoSeAindaAguarda) {
+        TransacaoObrigatoria.exigir("encerrarEsperaPorHumano");
+        if (!fila.habilitada()) {
+            return Optional.empty();
+        }
+        Timestamp entrouEm = chat.queryForObject(
+                SQL_ENCERRAR_ESPERA, Timestamp.class, atendimentoId, Timestamp.from(quando), mesmoSeAindaAguarda);
+        return Optional.ofNullable(entrouEm).map(Timestamp::toInstant);
     }
 
     @Override
     public Optional<Atendimento> abertoDoLead(UUID leadId) {
         TransacaoObrigatoria.exigir("abertoDoLead");
         return primeiro(chat.query(SQL_ABERTO_DO_LEAD, MAPEADOR, leadId));
+    }
+
+    @Override
+    public Optional<Atendimento> maisRecenteDoLead(UUID leadId) {
+        TransacaoObrigatoria.exigir("maisRecenteDoLead");
+        return primeiro(chat.query(SQL_MAIS_RECENTE_DO_LEAD, MAPEADOR, leadId));
     }
 
     @Override
@@ -267,6 +312,7 @@ class AtendimentoRepositorioJdbc implements AtendimentoRepositorio {
     public void marcarComoLido(UUID atendimentoId, UUID usuarioId, Instant quando) {
         TransacaoObrigatoria.exigir("marcarComoLido");
         chat.update(SQL_MARCAR_COMO_LIDO, usuarioId, Timestamp.from(quando), atendimentoId);
+        chat.update(SQL_LIMPAR_MARCA_DE_NAO_LIDA, Timestamp.from(quando), usuarioId, atendimentoId);
     }
 
     @Override

@@ -138,7 +138,7 @@
 .areas button[aria-pressed="true"] {
   border-color: var(--primary);
   background: var(--accent);
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
 }
 
 .conteudo textarea {
@@ -181,7 +181,7 @@
 }
 
 .soltar:hover,
-.soltar:focus-within { border-color: var(--primary); background: var(--accent); color: var(--primary); }
+.soltar:focus-within { border-color: var(--primary); background: var(--accent); color: var(--primary-texto, var(--primary)); }
 .soltar svg { width: 22px; height: 22px; flex: none; }
 .soltar strong { display: block; font-size: 13.5px; font-weight: 500; }
 .soltar small { display: block; margin-top: 2px; color: var(--texto-fraco, var(--muted-foreground)); font-size: 12px; }

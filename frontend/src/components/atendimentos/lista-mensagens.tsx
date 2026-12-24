@@ -26,6 +26,7 @@ import {
   alturaEstimadaDoCartao,
   CartaoInformacoesChatbot as CartaoDoChatbot,
 } from "./cartao-informacoes-chatbot";
+import { usePosicaoAoRedimensionar } from "./use-posicao-ao-redimensionar";
 
 type Props = {
   mensagens: MensagemResposta[];
@@ -228,6 +229,8 @@ export function ListaMensagens({
     scrollPaddingStart: ESPACAMENTO_DE_SEGURANCA_DO_HISTORICO,
     scrollPaddingEnd: ESPACAMENTO_DE_SEGURANCA_DO_HISTORICO,
   });
+
+  usePosicaoAoRedimensionar(containerRef, chaveDaConversa, virtualizador);
 
   const temLinhas = linhas.length > 0;
   useEffect(() => {

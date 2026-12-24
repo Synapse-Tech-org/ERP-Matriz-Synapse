@@ -111,6 +111,7 @@ Disponível em <http://localhost:3000>. Nesta etapa é apenas o scaffold — ain
   /crm-campanhas            campanhas e métricas
   /crm-equipe               usuários, papéis, presença, horários
   /crm-relatorios           read models
+  /crm-catalogo             catálogo de produtos da automação
   /crm-app                  aplicação executável (único com @SpringBootApplication)
 /frontend                   Next.js (App Router, TypeScript, Tailwind, shadcn/ui)
 /docker                     compose da infra local
@@ -405,7 +406,7 @@ Nenhum valor desta tabela deve ser commitado. Cadastre-os no ambiente da stack n
 | `DASHBOARD_CACHE_MAX_BYTES` | Tamanho máximo de uma resposta agregada gravada no cache; padrão `131072` bytes. |
 | `DASHBOARD_CLIENTES_DO_SITE_HABILITADO` | Habilita o KPI de origem pela primeira mensagem no WhatsApp. Padrão `false`; requer a frase abaixo. |
 | `DASHBOARD_CLIENTES_DO_SITE_FRASE` | Frase integral configurada no botão WhatsApp da instância; padrão vazio. Veja [habilitação e semântica](docs/43-dashboard-performance.md#clientes-vindos-do-site). |
-| `AUTOMACAO_WEBHOOK_EVENTOS_URL` | URL completa do webhook do n8n que recebe, de forma assíncrona, o payload cru e `X-Hub-Signature-256` enviados pela Meta. |
+| `AUTOMACAO_WEBHOOK_EVENTOS_URL` | URL do consumidor que recebe o repasse assíncrono. O piloto com TypeScript usa o proxy HTTPS interno descrito em [Repasse TLS de homologação](automacao/REPASSE-TLS-HML.md). |
 | `AUTOMACAO_AVALIACAO_URL` | Opcional, vazio desliga pesquisas após encerramento individual; não é o repasse cru. |
 | `AUTOMACAO_AVALIACAO_TOKEN` | Segredo privado do webhook de avaliação, somente no ambiente; default vazio. |
 | `AUTOMACAO_AVALIACAO_AUTH_HEADER` | Nome acordado do header (crm-synapse-marc-auth no contrato atual); default vazio. |
@@ -437,7 +438,7 @@ backlog e teste real precisam de autorização; 2xx não comprova envio de Whats
 |---|---:|---|
 | `SYNAPSE_APP_NAME` | `synapse-crm` | Nome técnico em telemetria. |
 | `SYNAPSE_ACCESS_TOKEN_VALIDADE` | `15m` | Curto de propósito — um token vazado tem pouca janela de uso. |
-| `SYNAPSE_REFRESH_TOKEN_VALIDADE` | `7d` | Revogável e rotativo a cada uso; ver `RenovarSessaoUseCase`. |
+| `SYNAPSE_REFRESH_TOKEN_VALIDADE` | `7d` | Revogável e rotativo a cada uso; ver `RenovarSessaoUseCase`. Para estender o login salvo, passe o **mesmo valor** ao backend e ao frontend (ex.: `30d`, `720h`). No frontend define a validade do cookie de "Manter sessão ativa"; ausente ou inválida vale 7 dias. Se o frontend for maior, o cookie sobrevive ao token já expirado e a pessoa volta para o login, sem erro. Na `docker/dokploy-stack.yml`, uma única variável no painel do Dokploy alimenta os dois serviços. |
 | `SYNAPSE_SENHA_TAMANHO_MINIMO` | `8` | Política de senha (E29): vale na troca, na criação de usuário e na senha provisória gerada pelo gestor. |
 | `SYNAPSE_PERMISSOES_REVALIDACAO` | `2s` | Gestão (docs/47): atraso máximo para uma alteração de acesso salva em outro nó valer neste; no mesmo nó é imediato. Limita também a vida de um JWT com papel antigo. Opcional. |
 | `MENSAGENS_PROGRAMADAS_LOTE` | `50` | Quantidade máxima de mensagens programadas vencidas reservadas por rodada do scheduler. |
@@ -483,6 +484,9 @@ backlog e teste real precisam de autorização; 2xx não comprova envio de Whats
 | `Z_API_REENVIO_NUMERO_NAO_ENCONTRADO_SEGUNDOS` | `90` | E251: espera antes do único reenvio automático quando a Z-API devolve "Phone number does not exist" (mensagem humana do CRM). `0` desliga. Ver [roteiro-operacional.md, seção 8](docs/integracoes/z-api/roteiro-operacional.md). |
 | `Z_API_REENVIO_NUMERO_NAO_ENCONTRADO_JANELA_SEGUNDOS` | `600` | E251: só reenvia se a falha chegou até este tempo depois do envio original (evita mensagem fora de contexto). |
 | `AUTOMACAO_WEBHOOK_REPASSE_TOKEN` | vazio | Autenticação CRM→n8n pelo contrato próprio `X-Synapse-Webhook-Token`; para repasse Z-API é obrigatório/exclusivo. Não é header do fornecedor. Meta/Uzapi mantêm compatibilidade. |
+| `AUTOMACAO_WEBHOOK_CA_PEM_BASE64` | vazio | Certificado público da CA privada, em Base64 de uma linha. Afeta apenas o cliente de repasse. |
+| `AUTOMACAO_REPASSE_TLS_REPLICAS` | `0` | Réplicas do proxy privado de repasse. Habilitar com `1` somente no piloto. |
+| `AUTOMACAO_REPASSE_TLS_DIR` | `/opt/synapse/crm-teste/repasse-tls` | Diretório no manager com `server.crt` e `server.key` para o proxy. |
 | `SERVER_FORWARD_HEADERS_STRATEGY` | `NONE` | `NATIVE` só com proxy confiável e backend privado; necessário para reconhecer HTTPS encerrado no proxy. Rota Z-API recusa HTTP. |
 | `CANAL_FOTO_PERFIL_HABILITADO` | `true` | Habilita a captura assíncrona de foto quando o adaptador do canal oferece essa capacidade; desligar não afeta mensagens. |
 | `CANAL_FOTO_PERFIL_CACHE_TTL` | `6h` | Janela de cache por lead para evitar consultas repetidas ao provedor. |
@@ -538,6 +542,7 @@ backlog e teste real precisam de autorização; 2xx não comprova envio de Whats
 | `MINIO_MEMORY_LIMIT` | `512M` | Limite do storage de mídia. |
 | `N8N_MEMORY_LIMIT` | `1G` | Limite provisório da Automação; revisar na E14a com a capacidade contratada. |
 | `AUTOMACAO_REPLICAS` | `0` | Zero nao inicia o servico TypeScript. Usar `1` somente na instancia autorizada para validar a base. |
+| `JEV_API_KEY` | vazio | Credencial da TypeSafe/JEV. A classificacao liga e desliga pelo CRM. Veja [EV-17](automacao/FUNIL-EV17.md). |
 | `AUTOMACAO_HABILITADA` | `false` | Chave geral da automacao TypeScript; nao controla o n8n. |
 | `AUTOMACAO_FOLLOWUP_HABILITADO` | `false` | Depende tambem da chave geral; nesta entrega nao ha fluxo implementado. |
 | `AUTOMACAO_CPU_LIMIT` | `1.0` | Orcamento unico provisorio de CPU do servico TypeScript. |

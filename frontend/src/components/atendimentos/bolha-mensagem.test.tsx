@@ -918,3 +918,41 @@ describe("BolhaMensagem", () => {
       .toHaveAttribute("href", "tel:+5561988880000");
   });
 });
+
+describe("BolhaMensagem: largura na conversa (E256)", () => {
+  function envoltorio(parcial: Partial<MensagemResposta>) {
+    const { container, unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <BolhaMensagem mensagem={mensagem(parcial)} onDefinirReacao={vi.fn()} onRemoverReacao={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    return { elemento: container.querySelector('[data-slot="interacao-mensagem"]')!, container, unmount };
+  }
+
+  it("texto pode ir até 75% da área da conversa, mantendo a regra da tela estreita", () => {
+    const { elemento } = envoltorio({ tipo: "TEXTO" });
+
+    expect(elemento).toHaveClass("w-fit", "max-w-[calc(100%-2.75rem)]", "sm:max-w-[75%]");
+    expect(elemento).not.toHaveClass("sm:max-w-[70%]");
+  });
+
+  it.each(["IMAGEM", "VIDEO"] as const)("%s não estica além do tamanho que tinha na coluna antiga", (tipo) => {
+    const { elemento } = envoltorio({ tipo, midiaUrl: "https://media.example.test/anexo" });
+
+    expect(elemento).toHaveClass("sm:max-w-[min(75%,532px)]");
+    expect(elemento).not.toHaveClass("sm:max-w-[75%]");
+  });
+
+  it("nome de documento e prévia de citação truncam sem alargar a bolha", () => {
+    const { container } = envoltorio({
+      tipo: "DOCUMENTO",
+      midiaMetadados: JSON.stringify({ nome: "contrato.pdf" }),
+      citacao: { origemId: "origem-1", tipoReferencia: "RESPOSTA", autor: "Contato", tipoConteudo: "TEXTO", previa: "Prévia comprida" },
+    });
+
+    // Nome sem espaços não pode empurrar o cartão para fora da bolha.
+    expect(screen.getByRole("button", { name: "Abrir contrato.pdf" })).toHaveClass("max-w-full");
+    expect(screen.getByText("contrato.pdf")).toHaveClass("truncate", "max-w-[26rem]");
+    expect(container.querySelector('[data-slot="citacao-previa"]')).toHaveClass("truncate", "max-w-[26rem]");
+  });
+});

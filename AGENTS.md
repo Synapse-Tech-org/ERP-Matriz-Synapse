@@ -93,6 +93,7 @@ cd backend && ./mvnw clean install -Dmaven.compiler.release=21
   /crm-campanhas          campanhas e métricas
   /crm-equipe             usuários, papéis, presença, horários, chat interno
   /crm-relatorios         read models (dashboard/relatórios)
+  /crm-catalogo           catálogo de produtos da automação (E258)
   /crm-app                aplicação executável (composição + config)
 /frontend                 Next.js
 /docs                     documentação de arquitetura (01 a 12)
@@ -100,7 +101,7 @@ cd backend && ./mvnw clean install -Dmaven.compiler.release=21
 /docker                   compose e infra local
 ```
 
-São **8 módulos**. `chat_interno_*` vive em `crm-equipe`; `arquivo_banco` em `crm-core`.
+São **9 módulos**. `chat_interno_*` vive em `crm-equipe`; `arquivo_banco` em `crm-core`.
 
 ### Camadas dentro de cada módulo
 
@@ -241,6 +242,8 @@ passar, mas o Flyway quebra no boot da produção quando encontra o mesmo númer
 com outro checksum.
 
 **Commits:** Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`).
+
+**Autoria:** commits, merges e PRs não levam coautoria, assinatura, link de sessão nem menção a ferramenta de IA. O autor é o `user.name`/`user.email` já configurado no git da máquina.
 
 **API:** REST em `/api/v1/...`; contrato da Automação em `/internal/v1/...` (autenticado por `X-Synapse-Token`, versionado, coberto por teste de contrato — quebrar esse contrato quebra a Automação de todos os filhos).
 

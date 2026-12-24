@@ -9,7 +9,12 @@ import { contarAtendimentosPorVisao, listarAtendimentos, listarInboxUnificada } 
 import type { PaginaInbox } from "./api";
 import type { ItemInbox, VisaoAtendimento } from "./types";
 
-export function useAtendimentos(visao: VisaoAtendimento, atendenteId?: string | null, habilitado = true) {
+export function useAtendimentos(
+  visao: VisaoAtendimento,
+  atendenteId?: string | null,
+  habilitado = true,
+  aguardandoHumano = false,
+) {
   const capacidades = useCapacidades();
   const acessoClientes = capacidades.pode("clientes.acessar");
   const acessoChatInterno = capacidades.pode("chat_interno.usar");
@@ -34,11 +39,16 @@ export function useAtendimentos(visao: VisaoAtendimento, atendenteId?: string | 
   const inbox = useInfiniteQuery({
     // Query infinita e query comum não podem compartilhar a mesma chave: os formatos de cache
     // (`pages/pageParams` e array) são incompatíveis e se corrompem no refetch por WebSocket.
-    queryKey: atendenteId
-      ? ["atendimentos", "inbox", visao, atendenteId]
-      : ["atendimentos", "inbox", visao],
+    queryKey: aguardandoHumano
+      ? ["atendimentos", "inbox", visao, "aguardando-humano"]
+      : atendenteId
+        ? ["atendimentos", "inbox", visao, atendenteId]
+        : ["atendimentos", "inbox", visao],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => listarInboxUnificada(visao, pageParam, 50, atendenteId ?? null, signal),
+    // Quem espera um humano não tem atendente: o filtro da fila não se combina com o de atendente.
+    queryFn: ({ pageParam, signal }) => aguardandoHumano
+      ? listarInboxUnificada(visao, pageParam, 50, null, signal, true)
+      : listarInboxUnificada(visao, pageParam, 50, atendenteId ?? null, signal),
     getNextPageParam: (ultima) => ultima.proximoCursor ?? undefined,
     enabled: habilitado && (acessoClientes || acessoChatInterno),
     // A indisponibilidade explícita já é um sinal de saturação/timeout. Não repita o
@@ -62,6 +72,7 @@ export function useAtendimentos(visao: VisaoAtendimento, atendenteId?: string | 
     isFetchingNextPage: inbox.isFetchingNextPage,
     fetchNextPage,
     atendentesConhecidos: negado ? [] : atendentesConhecidos,
+    filaAguardandoHumano: paginas?.[0]?.filaAguardandoHumano === true,
   };
 }
 

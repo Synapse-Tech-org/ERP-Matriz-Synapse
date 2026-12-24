@@ -21,9 +21,13 @@ public interface SetorRepositorio {
 
     List<AtribuicaoDeSetor> listarAtribuicoes();
 
-    /** Troca o setor do usuário (um por usuário) na mesma transação. */
-    void atribuir(UUID usuarioId, UUID setorId, UUID atribuidoPorId);
+    /** Setores do usuário, ordenados pelo nome do setor (vazio = sem setor). */
+    List<UUID> setoresDoUsuario(UUID usuarioId);
 
-    /** Verdadeiro se o usuário tinha setor. */
-    boolean remover(UUID usuarioId);
+    /**
+     * Troca o conjunto de setores do usuário na mesma transação (E255). Quem já estava num setor que continua no
+     * conjunto mantém {@code atribuido_em} e {@code atribuido_por_id}; só os setores novos gravam data e autor.
+     * Lista vazia tira o usuário de todos os setores.
+     */
+    void substituir(UUID usuarioId, List<UUID> setorIds, UUID atribuidoPorId);
 }

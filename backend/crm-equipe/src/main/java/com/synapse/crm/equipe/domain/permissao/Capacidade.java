@@ -158,6 +158,13 @@ public enum Capacidade {
             Tipo.ACAO, true, gestao(), nenhum(), false, "automacao.ver"),
     AUTOMACAO_REGRAS("automacao.regras", Modulo.AUTOMACAO, NivelDeAcesso.GERENCIAR, Tipo.ACAO,
             false, gestao(), nenhum(), false, "automacao.ver"),
+    /**
+     * Catalogo de produtos (E258): criar, editar, excluir produtos e colunas, fotos, importar e exportar. Sem
+     * ela a aba Produtos abre so leitura ({@code automacao.ver}). Nivel EDITAR: o preset "Editar" do modulo
+     * libera o catalogo sem liberar parametros e regras, que sao GERENCIAR.
+     */
+    AUTOMACAO_PRODUTOS("automacao.produtos", Modulo.AUTOMACAO, NivelDeAcesso.EDITAR, Tipo.ACAO,
+            false, gestao(), nenhum(), false, "automacao.ver"),
 
     // --- Campanhas -------------------------------------------------------------------------
     CAMPANHAS_VER("campanhas.ver", Modulo.CAMPANHAS, NivelDeAcesso.VER, Tipo.ACAO,

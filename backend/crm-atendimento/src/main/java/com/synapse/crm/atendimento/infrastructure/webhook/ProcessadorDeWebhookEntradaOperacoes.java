@@ -210,6 +210,7 @@ public class ProcessadorDeWebhookEntradaOperacoes {
         if (!statuses.isEmpty()) correlacionar.executar(List.of(), statuses);
         TradutorDeCanal.Traducao traducao = tradutor.traduzirComDescartes(pendente.payloadCru());
         List<TradutorDeCanal.ItemDescartado> descartes = new ArrayList<>(traducao.descartes());
+        tradutor.diagnosticos(pendente.payloadCru()).forEach(linha -> log.warn("{}", linha));
         String comandoReset = configuracaoDoReset.valor().orElse("");
         if (comandoReset.isBlank()) {
             log.warn(
@@ -526,6 +527,9 @@ public class ProcessadorDeWebhookEntradaOperacoes {
         var encontrada = java.util.Set.of("z-api","evolution").contains(tradutor.provedor())
                 ? origens.buscarPorIdentidade(new com.synapse.crm.atendimento.domain.canal.IdentidadeDeMensagemDoCanal(
                         tradutor.provedor(), mensagem.identificadorDestino(), "WHATSAPP", contextoWamid), leadId)
+                        // Mensagens registradas pela Automacao so gravam o id externo, nao a correlacao de canal.
+                        // O filtro de lead logo abaixo impede que um id de outro cliente seja citado.
+                        .or(() -> origens.buscarPorWamid(contextoWamid))
                 : origens.buscarPorWamid(contextoWamid);
         return encontrada
                 .filter(origem -> leadId.equals(origem.leadId()))

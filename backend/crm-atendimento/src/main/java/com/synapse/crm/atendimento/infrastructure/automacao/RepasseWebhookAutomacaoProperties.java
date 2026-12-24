@@ -6,15 +6,20 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** Configuracao por instancia do destino que recebe o webhook cru da Meta. */
 @ConfigurationProperties("synapse.automacao.repasse-webhook")
-public record RepasseWebhookAutomacaoProperties(String url, Duration timeout, String token) {
+public record RepasseWebhookAutomacaoProperties(String url, Duration timeout, String token, String caPemBase64) {
 
-    public RepasseWebhookAutomacaoProperties(String url, Duration timeout) { this(url, timeout, ""); }
+    public RepasseWebhookAutomacaoProperties(String url, Duration timeout) { this(url, timeout, "", ""); }
+
+    public RepasseWebhookAutomacaoProperties(String url, Duration timeout, String token) {
+        this(url, timeout, token, "");
+    }
 
     @org.springframework.boot.context.properties.bind.ConstructorBinding
     public RepasseWebhookAutomacaoProperties {
         url = url == null ? "" : url.trim();
         timeout = timeout == null ? Duration.ofSeconds(5) : timeout;
         token = token == null ? "" : token;
+        caPemBase64 = caPemBase64 == null ? "" : caPemBase64.trim();
     }
 
     public boolean configurado() {

@@ -276,6 +276,30 @@ O EV-05 não cria job no CRM. O n8n executa o cron (cinco horas) e usa
 `preenchimentoAutomatico.intervaloHoras`. Os intervalos vêm de `configuracao_automacao` e têm
 faixa persistida (1–720 horas).
 
+**Limite diário (`resumo.limite_diario`, V144).** Publicado na lista `parametros` de
+`GET /internal/v1/automation-config` e em `GET /internal/v1/automation-config/resumo.limite_diario`, no mesmo
+formato dos demais; não aparece em `/automation-config/ev05`.
+
+```json
+{
+  "chave": "resumo.limite_diario",
+  "valor": "0",
+  "unidade": "execucoes",
+  "tipo": "INT",
+  "valorMin": 0,
+  "valorMax": 100000,
+  "descricao": "Máximo de execuções de resumo e preenchimento automático por dia, somando toda a instância. 0 = sem limite. Renova à meia-noite, no horário de Brasília.",
+  "atualizadoEm": "2026-12-15T12:00:00Z"
+}
+```
+
+- `valor` é texto com um inteiro de 0 a 100000. **`0` = sem limite** (valor inicial), e não "nenhuma execução".
+- O limite soma resumo e preenchimento automático, juntos ou separados, na instância inteira. Não é por lead
+  nem por atendimento.
+- A contagem renova à meia-noite de `America/Sao_Paulo`.
+- Quem conta e respeita o limite é a automação. O CRM só guarda e publica o valor: não conta execuções e não
+  bloqueia nada, nem o pedido sob demanda da seção 5.1, que também passa pela automação.
+
 `GET /internal/v1/ev05/candidatos` pagina somente `EM_ATENDIMENTO` (`atendimentoId`, `leadId`,
 `situacao`, `atualizadoEm`). Para cada candidato, o workflow pode consultar `.../leads/{leadId}/resumo`,
 `.../leads/{leadId}/preenchimento` e `.../atendimentos/{atendimentoId}/contexto`. O contexto é
@@ -466,3 +490,430 @@ Checklist do n8n para esta etapa:
 - [ ] Converter `funil.classificacao.inatividade_minutos` de string para inteiro.
 - [ ] Ler `descricao` de `/internal/v1/etapas` tratando `null` como "sem orientação".
 - [ ] Mover o lead pela rota que já existe, `POST /internal/v1/leads/{leadId}/etapa`.
+
+## 11. E241 — fila de nova tentativa: `aguardar-atendente` (09/12/2026)
+
+Chave `ia.distribuicao.fila_aguardando_humano` (`BOOLEAN`, valor inicial `"false"`, V139), lida em
+`GET /internal/v1/automation-config` como as outras `ia.distribuicao.*`. **Com a chave desligada nada muda em
+nenhuma instância.**
+
+**`POST /internal/v1/atendimentos/{id}/transferir-proximo-humano` não muda**, com a chave desligada ou ligada:
+mesmos `200`, `409` e `422`, sem `202`. Quem enfileira é um endpoint separado. (O E242 acrescentou campos ao `200`: seção 12.)
+
+### Quando chamar
+
+A automação chama `POST /internal/v1/atendimentos/{id}/aguardar-atendente` **só** quando a transferência devolveu
+`409` com `motivo = SEM_ATENDENTE_ONLINE`. Cabeçalhos como nos outros comandos: `X-Synapse-Token` e
+`Idempotency-Key` (obrigatória). Corpo opcional, com o **mesmo** `setorId` da transferência, validado como no
+`transferir-proximo-humano`:
+
+```json
+{ "setorId": "5b1d3c52-9d6e-4f6e-8a41-0c77f5a8e2d9" }
+```
+
+O CRM guarda o atendimento na fila (FIFO) e **ele mesmo** tenta a transferência de novo. A automação não faz retry.
+Antes de enfileirar, o CRM tenta o rodízio uma vez, dentro do lock de distribuição: se alguém ficou online entre o
+`409` e esta chamada, transfere na hora. Isso fecha a corrida.
+
+### Respostas
+
+| Situação | Resposta |
+|---|---|
+| Chave desligada | `409`, `motivo = FUNCIONALIDADE_DESABILITADA`; nada é gravado |
+| Alguém online agora | `200`, `resultado = TRANSFERIDO` |
+| Ninguém online | `202`, `resultado = AGUARDANDO`, `primeiraVez = true` |
+| Atendimento já na fila (outra `Idempotency-Key`) | `202`, `primeiraVez = false`, mesmo `aguardandoDesde` |
+| Atendimento com atendente ou fora de `EM_IA` | `409`, `motivo = ATENDIMENTO_NAO_AGUARDA` |
+| Atendimento inexistente | `404` |
+| `setorId` inválido | `422` com o mesmo `motivo` do `transferir-proximo-humano` |
+
+Desabilitado (`409`):
+
+```json
+{
+  "type": "about:blank",
+  "title": "Operacao nao pode ser aplicada",
+  "status": 409,
+  "detail": "a fila de espera por atendente nao esta habilitada nesta instancia",
+  "motivo": "FUNCIONALIDADE_DESABILITADA"
+}
+```
+
+Transferido (`200`):
+
+```json
+{
+  "resultado": "TRANSFERIDO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "atendenteId": "2c9a41e7-6d0b-4b52-8d0e-3f1a7c5b9e10",
+  "status": "EM_ATENDIMENTO"
+}
+```
+
+Aguardando (`202`):
+
+```json
+{
+  "resultado": "AGUARDANDO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "aguardandoDesde": "2026-12-09T14:02:11.512Z",
+  "primeiraVez": true
+}
+```
+
+Repetição (`202`, o mesmo `aguardandoDesde`):
+
+```json
+{
+  "resultado": "AGUARDANDO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "aguardandoDesde": "2026-12-09T14:02:11.512Z",
+  "primeiraVez": false
+}
+```
+
+- **Envie a mensagem ao cliente apenas com `primeiraVez=true`.** O CRM não envia mensagem nem lembrete.
+- Repetir a **mesma** `Idempotency-Key` devolve a resposta original, sem reavaliar nada. Por isso, para um
+  atendimento que já está na fila, use uma chave nova se quiser a resposta com `primeiraVez=false`.
+- Um `setorId` diferente numa nova chamada substitui o setor guardado no item; não duplica nem perde a posição.
+
+### Como o CRM tenta de novo
+
+- Em ordem de entrada, no setor pedido, pelo **mesmo caminho do `transferir-proximo-humano`**: atendente vinculado
+  elegível e depois o rodízio (estratégia ativa, setor, presença e pausa de gestão). A rodada roda quando a presença
+  de alguém muda e a cada `synapse.atendimento.fila-aguardando-humano.intervalo-ms` (**padrão 120000**, 2 minutos,
+  valor sugerido pela Fêmina e ainda pendente de decisão). Cada rodada processa no máximo
+  `synapse.atendimento.fila-aguardando-humano.limite-por-rodada` itens (padrão 50). Não há limite de espera por
+  enquanto; o código está pronto para receber um.
+- **Quem está fora do rodízio nunca recebe pela fila** (`disponivel_para_ia = false`), mesmo sendo o único online
+  e mesmo sendo o vinculado do lead. Foi desenhado assim para a cirurgia da Fêmina.
+- Com a chave ligada, o item sai da fila **na mesma transação** de quem muda o atendimento, com
+  `ATENDIMENTO_MUDOU`: transferir (manual, explícito ou pela automação), assumir, enviar mensagem, finalizar e
+  devolver para a IA. Com a chave desligada essa saída não toca no banco (nada entra na fila); o que sobrou de
+  quando ela estava ligada é fechado pela revalidação da rodada quando ela voltar. A rodada só fecha como
+  `DISTRIBUIDO` o que ela mesma entregou. Cada item é revalidado na rodada como segunda proteção.
+- Log no backend: `[FILA_AGUARDANDO_ATENDENTE]` em entrar, distribuir, sair e rodada sem destino, só com
+  identificadores e tempo de espera.
+- Desligar a chave não apaga a fila: quem ainda estiver esperando volta a ser distribuído se ela for religada.
+
+### Cirurgia: não muda nada
+
+Na Fêmina a atendente de cirurgia fica fora do rodízio por desenho. A automação transfere esses casos direto para
+ela por `POST /internal/v1/atendimentos/{id}/transferir` com `atendenteId`, que não exige presença. Por isso a
+cirurgia nunca recebe o `409 SEM_ATENDENTE_ONLINE`, nunca chama `aguardar-atendente` e nunca entra na fila.
+Esse endpoint segue com as mesmas validações, respostas e eventos; só passa a tirar da fila o item que estiver ativo.
+
+Checklist do n8n **antes** de ligar a chave:
+
+- [ ] Chamar `aguardar-atendente` só no `409` com `motivo = SEM_ATENDENTE_ONLINE`, com o mesmo `setorId`.
+- [ ] Tratar `200 TRANSFERIDO` como transferência feita e `202 AGUARDANDO` como sucesso.
+- [ ] Mandar a mensagem ao cliente só com `primeiraVez=true`.
+- [ ] Não fazer retry: o CRM tenta de novo.
+- [ ] Remover o lembrete provisório e o plantão criados para o `409` de ninguém online.
+- [ ] Rever o fluxo de `ia.distribuicao.fora_expediente`.
+- [ ] Manter a cirurgia pelo `/transferir` com `atendenteId`, sem mudança.
+
+## 12. E242 — férias com substituto e expediente na resposta (10/12/2026)
+
+Chave `ia.distribuicao.ferias_substituicao` (`BOOLEAN`, valor inicial `"false"`, V140). Configuração pelo
+operador em `docs/79-ferias-e-substituto.md`.
+
+### Campos novos (aditivos)
+
+Nas respostas de sucesso de `/transferir`, `/transferir-proximo-humano` e `/aguardar-atendente`. Nada foi
+removido nem renomeado; `/modo-ia` não mudou.
+
+| Campo | Quando vem | Significado |
+|---|---|---|
+| `dentroDoExpediente` | sempre, com a chave ligada ou desligada | o expediente da instância (`alerta.horario_cliente.*`) estava aberto quando o comando foi atendido. Não considera feriado: o CRM não tem cadastro de feriados |
+| `redirecionadoPorFerias` | sempre | `true` quando o destino pedido estava de férias e outra pessoa recebeu |
+| `destinoOriginalId` | só com `redirecionadoPorFerias = true` | quem foi pedido no `/transferir` |
+| `destinoEmFerias` | sempre | `true` quando foi entregue a quem está de férias, porque não há substituto configurado |
+
+Com a chave desligada, `redirecionadoPorFerias` e `destinoEmFerias` são sempre `false`. A repetição da mesma
+`Idempotency-Key` devolve a resposta guardada, inclusive o `dentroDoExpediente` daquele momento.
+
+### Exemplos
+
+`200` de `/transferir` ou `/transferir-proximo-humano`, dentro do expediente, sem redirecionamento:
+
+```json
+{
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "atendenteId": "2c9a41e7-6d0b-4b52-8d0e-3f1a7c5b9e10",
+  "status": "EM_ATENDIMENTO",
+  "dentroDoExpediente": true,
+  "redirecionadoPorFerias": false,
+  "destinoEmFerias": false
+}
+```
+
+`200` de `/transferir` redirecionado por férias, fora do expediente:
+
+```json
+{
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "atendenteId": "2c9a41e7-6d0b-4b52-8d0e-3f1a7c5b9e10",
+  "status": "EM_ATENDIMENTO",
+  "dentroDoExpediente": false,
+  "redirecionadoPorFerias": true,
+  "destinoOriginalId": "b7d1f6a2-0c39-4a8e-9f25-6e4d3c2b1a00",
+  "destinoEmFerias": false
+}
+```
+
+`200 TRANSFERIDO` de `/aguardar-atendente` (o rodízio já deixa de fora quem está de férias):
+
+```json
+{
+  "resultado": "TRANSFERIDO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "atendenteId": "2c9a41e7-6d0b-4b52-8d0e-3f1a7c5b9e10",
+  "status": "EM_ATENDIMENTO",
+  "dentroDoExpediente": true,
+  "redirecionadoPorFerias": false,
+  "destinoEmFerias": false
+}
+```
+
+`202 AGUARDANDO`, fora do expediente:
+
+```json
+{
+  "resultado": "AGUARDANDO",
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "aguardandoDesde": "2026-12-10T22:02:11.512Z",
+  "primeiraVez": true,
+  "dentroDoExpediente": false,
+  "redirecionadoPorFerias": false,
+  "destinoEmFerias": false
+}
+```
+
+### `/transferir` para quem está de férias (chave ligada)
+
+| Configuração do destino | O que acontece |
+|---|---|
+| Rodízio | mesma escolha do `transferir-proximo-humano`, sem setor. Sem ninguém online: `409 SEM_ATENDENTE_ONLINE` |
+| Um usuário | vai para o substituto, sem exigir que esteja online (como em toda transferência direta). Se ele está de férias ou deixou de receber atendimentos, segue como Rodízio |
+| Ninguém (sem configuração) | entrega ao destino pedido, com `destinoEmFerias: true` |
+
+### O que o n8n precisa fazer
+
+- Escolher o texto ao cliente por `dentroDoExpediente`.
+- Com `redirecionadoPorFerias = true`, mandar o texto normal: o cliente não fica sabendo.
+- Continuar mandando a cirurgia pelo `/transferir` com `atendenteId`, sem consultar férias.
+- No `409 SEM_ATENDENTE_ONLINE`, **inclusive o que vier de um redirecionamento**, seguir com
+  `/aguardar-atendente` (com a chave da fila ligada). A fila entrega pelo rodízio, não à pessoa pedida
+  originalmente, mesmo que ela volte antes.
+- Um redirecionamento pedido sobre conversa **já em atendimento humano** e sem ninguém online devolve o mesmo
+  `409`, mas o `/aguardar-atendente` responde `ATENDIMENTO_NAO_AGUARDA`: a conversa continua com quem está.
+
+## 13. E245 — resposta à avaliação não abre atendimento novo (11/12/2026)
+
+Chave `atendimento.resposta_avaliacao_no_finalizado` (`BOOLEAN`, valor inicial `"false"`, V142). Ligada na
+tela de Automação, em "Regras de comportamento". Desligada, o comportamento é o de antes.
+
+### Quando a regra vale
+
+Todas as condições:
+
+1. a chave está ligada;
+2. o lead não tem atendimento aberto;
+3. a mensagem recebida cita uma mensagem registrada com `origemTipo = "AVALIACAO"`;
+4. o atendimento da mensagem citada está `FINALIZADO` e é o mais recente do lead;
+5. a mensagem citada foi enviada há menos tempo que `atendimento.resposta_avaliacao_janela_minutos` (`INT`,
+   de 1 a 1440, valor inicial `180`, V143). No limite exato já venceu. Valor que não seja um número positivo desliga a regra;
+6. o texto recebido é uma das opções do convite, ignorando acento, caixa e espaços das pontas.
+
+Convite sem `opcoes` não entra na regra. Texto livre citando o convite abre atendimento, como antes.
+
+### O que muda quando vale
+
+A mensagem é gravada no atendimento avaliado, que continua `FINALIZADO`. O CRM não abre atendimento, não
+muda o status nem o responsável do lead, não notifica e não conta como não lida. A janela de 24 horas do
+WhatsApp é renovada. O evento canônico é `MENSAGEM_RECEBIDA`, nunca `ATENDIMENTO_INICIADO`.
+`POST /internal/v1/atendimentos/{id}/avaliacao` segue funcionando no atendimento finalizado.
+
+### Campo novo (aditivo)
+
+`GET /internal/v1/mensagens-recebidas/atendimento` e `GET /internal/v1/leads/{leadId}/atendimento-ativo`
+passam a devolver `respostaDeAvaliacao` (sempre presente; em `atendimento-ativo` é sempre `false`).
+
+```json
+{
+  "atendimentoId": "8f0c0f0e-5a7e-4c55-9a77-3a1b6a2f0c11",
+  "leadId": "2c9a41e7-6d0b-4b52-8d0e-3f1a7c5b9e10",
+  "status": "FINALIZADO",
+  "ativo": false,
+  "respostaDeAvaliacao": true
+}
+```
+
+### Como registrar o convite
+
+Nada mudou no contrato de `mensagens-enviadas`: ele já aceita `opcoes`, `tipo` e `origemTipo`. `opcoes` é um
+**texto** com um JSON dentro; cada item pode ser `{"id","titulo"}` ou o próprio rótulo.
+
+`POST /internal/v1/atendimentos/{id}/mensagens-enviadas`
+
+```json
+{
+  "wamid": "<id da mensagem devolvido pelo provedor no envio>",
+  "tipo": "BOTOES",
+  "conteudo": "Como foi seu atendimento? Toque em uma opção",
+  "opcoes": "[{\"id\":\"avaliacao:ruim\",\"titulo\":\"Ruim\"},{\"id\":\"avaliacao:bom\",\"titulo\":\"Bom\"},{\"id\":\"avaliacao:otimo\",\"titulo\":\"Ótimo\"}]",
+  "origemTipo": "AVALIACAO"
+}
+```
+
+- `titulo` tem que ser o mesmo rótulo que o cliente vê no botão: é com ele que o toque é comparado.
+- Na Z-API, `wamid` é o `messageId` devolvido no envio, o mesmo que volta em `referenceMessageId` no toque.
+- `chaveDeEnvio` continua opcional: envie só se o convite foi reservado antes do envio.
+- Na Z-API e na Evolution, o CRM resolve a citação de qualquer mensagem registrada em `mensagens-enviadas` pelo
+  `wamid`, desde que a mensagem citada seja do mesmo lead. Isso vale com a chave desligada também: a chave só
+  decide onde a resposta fica, não se ela aparece citando a mensagem original. O toque no botão chega como
+  `buttonsResponseMessage` ou `buttonReply` (`id`/`buttonId`/`selectedButtonId` e
+  `text`/`message`/`title`/`selectedDisplayText`, sem conflito entre as chaves; sem rótulo, o identificador vira o texto).
+
+### O prazo tem de ser o mesmo dos dois lados
+
+O EV-00 e o EV-08 (`avaliacao_pendente_ttl_segundos` = `10800`) e o serviço `automacao/`
+(`JANELA_AVALIACAO_MINUTOS` = `180`) esperam a avaliação por 3 horas. O CRM usa o mesmo prazo por padrão. Depois
+dele o toque é uma mensagem comum: abre atendimento e segue para a conversa.
+
+Para que um toque tardio não chegue à IA, aumente a chave do CRM (por exemplo `1440`, 24 horas). Nesse caso a
+automação precisa ignorar `respostaDeAvaliacao = true` também quando ela mesma já não tem avaliação pendente.
+
+### O que o n8n precisa fazer antes de ligar a chave
+
+1. Registrar o convite como no exemplo acima. Hoje ele chega sem `origemTipo` e sem `opcoes`, e o CRM não
+   adivinha o convite pelo texto.
+2. No fluxo de avaliação, continuar lendo a resposta e gravando a nota no atendimento finalizado. Não haverá
+   mais o atendimento `EM_IA` extra: o passo que o finalizava precisa aceitar que não existe atendimento
+   aberto (não chamar a finalização, ou tratar o `409` como sucesso).
+3. No fluxo de conversa, ignorar a mensagem quando `respostaDeAvaliacao = true` (ou `status = "FINALIZADO"`).
+
+## Usuário em mais de um setor (E255)
+
+Desde a V148 uma pessoa pode estar em zero, um ou vários setores. **Nenhum campo, rota ou formato dos contratos
+internos mudou**: `GET /internal/v1/atendentes/disponiveis`, `transferir-proximo-humano` e `aguardar-atendente`
+respondem exatamente como antes. O que muda é quem entra em cada rodízio, e só com a capacidade `setores` ligada
+(desligada, nada muda):
+
+| Pedido | Quem participa |
+|---|---|
+| Com `setorId` (X) | Quem está em X, desde que X esteja ativo e receba da triagem (validado antes, como sempre). Os outros setores da pessoa não importam: quem está em Vendas e Diretoria participa do rodízio de Vendas. |
+| Sem `setorId` (rodízio geral) | Quem não tem setor, ou tem ao menos um setor ativo que recebe da triagem. Só fica de fora quem tem setores e **todos** são "não recebe" ou inativos. Antes bastava um setor assim para sair: Vendas + Diretoria saía, agora participa. |
+| Atendente vinculado | Vale se a pessoa está em um setor ativo que recebe da triagem; com `ia.distribuicao.setor_do_vinculo`, se está nesse setor. Os demais setores dela não anulam o vínculo. |
+
+Ninguém aparece duas vezes em `disponiveis` por estar em vários setores (os filtros de setor usam `EXISTS`, não
+junção). Férias seguem a mesma regra: o substituto cobre quem tem ao menos um setor que recebe, ou nenhum setor.
+
+API de gestão (aditiva): `PUT /api/v1/usuarios/{id}/setores` com `{ "setorIds": [...] }` troca o conjunto inteiro
+(lista vazia = nenhum). As respostas dos PUTs de setor ganharam `setorIds`. **Obsoleto**: `PUT /api/v1/usuarios/{id}/setor`
+(continua funcionando: um setor vira o conjunto de um, `null` esvazia) e o campo singular `setorId` das respostas
+(o primeiro por nome). `GET /api/v1/setores` segue devolvendo uma `atribuicoes` por par pessoa-setor.
+
+## Catálogo de produtos para a IA (E258)
+
+Duas rotas novas, só de leitura, em `/internal/v1/produtos`. Autenticação igual às demais: `X-Synapse-Token`
+(papel SERVICO). Com a flag `automacao_produtos` desligada, as duas respondem **404** com
+`codigo = "CATALOGO_CATALOGO_DESLIGADO"`: leia como "esta loja não tem catálogo" e siga sem produtos. Erros em
+Problem Details (`application/problem+json`), com `codigo` estável.
+
+### `GET /internal/v1/produtos/busca?q=<pergunta>&limite=10` — caminho principal
+
+`q` obrigatório, até 300 caracteres (pode ser a pergunta do cliente como veio). `limite` de 1 a 20 (padrão 10).
+Fora disso: **400** `CATALOGO_ENTRADA_INVALIDA`. Meta: < 150 ms.
+
+A pergunta vira termos sem acento e sem palavras vazias ("você", "tem", "quero", "de"…). Primeiro entram os
+produtos que têm **todos** os termos; se vierem menos que `limite`, completa com os que têm **algum** termo.
+Ordem por `relevancia` (soma da semelhança de cada termo, +1,0 se `q` for exatamente o código, +0,3 se todos os
+termos aparecem), depois nome. Só produtos ativos. Sem termo útil, `itens: []`.
+
+```
+GET /internal/v1/produtos/busca?q=voce%20tem%20furadeira%20de%20impacto%3F&limite=3
+X-Synapse-Token: <token>
+```
+
+```json
+{
+  "colunas": [
+    { "chave": "preco", "rotulo": "Preço", "tipo": "MOEDA" },
+    { "chave": "descricao", "rotulo": "Descrição", "tipo": "TEXTO_LONGO" },
+    { "chave": "voltagem", "rotulo": "Voltagem", "tipo": "LISTA" }
+  ],
+  "itens": [
+    {
+      "id": "6c1f7a52-2d0e-4f7b-9a43-3f1c9e0b1d22",
+      "nome": "Furadeira de Impacto 500W",
+      "codigo": "FUR-IMP",
+      "valores": { "preco": 299.90, "descricao": "Mandril 13 mm", "voltagem": "220V" },
+      "fotoUrl": "https://<storage>/catalogo/...-g.webp?X-Amz-Expires=3600&...",
+      "relevancia": 2.3
+    }
+  ],
+  "versaoCatalogo": "W/\"0e5b9c1d2a7f43b18c66\""
+}
+```
+
+- `colunas` lista só as colunas ativas marcadas "visível para a IA"; `valores` traz só essas chaves (as vazias
+  não aparecem). `nome` e `codigo` vêm sempre fora de `valores`. `codigo` pode ser `null`.
+- `preco` (MOEDA) e `estoque` (NUMERO) chegam como número JSON; SIM_NAO como booleano; LISTA, TEXTO e URL como texto.
+- `fotoUrl` só existe quando há foto pronta: link assinado da variante grande, válido por **1 hora**. Não guarde
+  o link; peça de novo.
+- `versaoCatalogo` muda a cada alteração de produto ou coluna; serve para invalidar cache do seu lado.
+
+### `GET /internal/v1/produtos/ativos?desde=<cursor>&limite=500` — sincronização (opcional)
+
+Para quem quiser manter uma cópia local. `limite` de 1 a 1.000 (padrão 500).
+
+1. **Retrato**: chame sem `desde`. Vêm só os ativos, em páginas. Enquanto `fim = false`, chame de novo com
+   `desde = proximo`.
+2. **Incremental**: guarde o último `proximo` (ele nunca é `null`) e chame periodicamente com `desde = proximo`.
+   Vêm os criados e alterados e, para quem foi desativado ou excluído, uma lápide `{"id": "...", "removido": true}`.
+
+```
+GET /internal/v1/produtos/ativos?limite=2
+X-Synapse-Token: <token>
+```
+
+```json
+{
+  "colunas": [ { "chave": "preco", "rotulo": "Preço", "tipo": "MOEDA" } ],
+  "itens": [
+    { "id": "0b7d…", "nome": "Broca 8 mm", "codigo": "BR-8", "valores": { "preco": 12.5 },
+      "atualizadoEm": "2026-12-20T13:02:11.481Z" },
+    { "id": "4e21…", "nome": "Furadeira de Impacto 500W", "codigo": "FUR-IMP", "valores": { "preco": 299.9 },
+      "fotoUrl": "https://…", "atualizadoEm": "2026-12-20T13:05:40.007Z" }
+  ],
+  "proximo": "STE3NjY…",
+  "fim": false,
+  "versaoCatalogo": "W/\"0e5b9c1d2a7f43b18c66\""
+}
+```
+
+Incremental com uma lápide:
+
+```json
+{ "colunas": [...], "itens": [ { "id": "0b7d…", "removido": true } ], "proximo": "STE3NjY…", "fim": true,
+  "versaoCatalogo": "W/\"77a0…\"" }
+```
+
+- **ETag / 304**: a resposta traz `ETag`. Mande o mesmo valor em `If-None-Match` na próxima chamada com o mesmo
+  `desde` e `limite`; se nada mudou no catálogo, a resposta é **304** sem corpo.
+- **Repetição na fronteira é esperada**: o cursor do incremental volta 1 segundo para cobrir relógios de réplicas
+  diferentes. Grave por `id` (upsert), nunca por "acrescentar".
+- O `proximo` é opaco: não monte nem interprete.
+
+### Para o Dylan (n8n)
+
+O caminho recomendado é só a busca: quando o cliente perguntar por produto, preço ou disponibilidade, chame
+`GET /internal/v1/produtos/busca?q=<texto do cliente>&limite=10` e entregue `colunas` + `itens` ao modelo como
+contexto ("estes são os produtos do catálogo que podem responder; use os rótulos de `colunas` para explicar os
+valores; se `itens` vier vazio, diga que não encontrou e ofereça um atendente"). Se a resposta for **404**, a loja
+não tem catálogo: siga o fluxo atual sem produtos. Mande a foto pelo `fotoUrl` só na hora (ele expira em 1 hora).
+A sincronização (`/ativos`) só vale a pena se vocês quiserem cache próprio; nesse caso, faça upsert por `id`,
+apague quando vier `removido: true` e, **se `colunas` mudar de uma chamada para outra, refaça o retrato**
+(começando sem `desde`), porque valores de colunas novas ou que voltaram a ser visíveis não chegam no incremental.

@@ -24,6 +24,8 @@ type Props = {
    * depois. A transferência não passa este valor e continua agindo no clique.
    */
   selecionadoId?: string | null;
+  /** Aviso curto ao lado do nome (ex.: férias). Não impede a escolha. */
+  selos?: ReadonlyMap<string, string>;
 };
 
 /**
@@ -41,6 +43,7 @@ export function SeletorDestinoAtendimento({
   textos,
   onSelecionar,
   selecionadoId,
+  selos,
 }: Props) {
   const [secao, setSecao] = useState<"principal" | "outros">("principal");
 
@@ -64,6 +67,7 @@ export function SeletorDestinoAtendimento({
       selecionavel={selecionadoId !== undefined}
       selecionado={selecionadoId === destino.id}
       onSelecionar={onSelecionar}
+      selo={selos?.get(destino.id)}
     />
   );
 
@@ -111,12 +115,14 @@ function BotaoDestino({
   selecionavel,
   selecionado,
   onSelecionar,
+  selo,
 }: {
   destino: DestinoDeTransferencia;
   desabilitado: boolean;
   selecionavel: boolean;
   selecionado: boolean;
   onSelecionar: (destino: DestinoDeTransferencia) => void;
+  selo?: string;
 }) {
   return (
     <Button
@@ -130,6 +136,7 @@ function BotaoDestino({
       onClick={() => onSelecionar(destino)}
     >
       <span className="min-w-0 flex-1 truncate text-left">{destino.nome}</span>
+      {selo && <span className="shrink-0 text-xs text-muted-foreground">{selo}</span>}
       {selecionado && <Check aria-hidden className="shrink-0" />}
     </Button>
   );

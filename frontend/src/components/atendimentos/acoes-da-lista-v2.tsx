@@ -25,6 +25,8 @@ type Props = {
     /** Mesma condição do menu antigo: some quando Finalizados já é uma aba da faixa (sem acesso duplicado). */
     mostrarFinalizados: boolean;
     podeFinalizarEmLote: boolean;
+    /** Gestão › Configurações gerais: só para quem consegue abrir aquela aba (E243). */
+    mostrarConfiguracoes: boolean;
     finalizarDesabilitado: boolean;
     onVerFinalizados: () => void;
     onFinalizarEmMassa: () => void;
@@ -54,16 +56,18 @@ const CLASSE_BOTAO = "min-h-10 min-w-10";
 export function AcoesDaListaV2({ menu, filtros, grupos, onPainel, onNovaLigacao, onNovoAtendimento }: Props) {
   const catalogo = useTextos();
   const textos = catalogo.atendimentos;
+  const temAcoesDaLista = menu.mostrarFinalizados || menu.podeFinalizarEmLote;
 
   return (
     <div data-slot="lista-conversas-acoes" data-layout="v2" className="flex w-full min-w-0 items-center">
-      <DropdownMenu>
-        <DropdownMenuTrigger data-slot="lista-conversas-menu" aria-label={textos.finalizar.todosMenu} title={textos.lista.maisOpcoes}>
-          <IconeFrontendV2 nome="more-fill" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-64">
-          {(menu.mostrarFinalizados || menu.podeFinalizarEmLote) && (
-            <>
+      {/* Sem item nenhum para o perfil, o ⋯ não aparece: abriria um menu vazio. */}
+      {(temAcoesDaLista || menu.mostrarConfiguracoes) && (
+        <DropdownMenu>
+          <DropdownMenuTrigger data-slot="lista-conversas-menu" aria-label={textos.finalizar.todosMenu} title={textos.lista.maisOpcoes}>
+            <IconeFrontendV2 nome="more-fill" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-64">
+            {temAcoesDaLista && (
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{textos.lista.menuTitulo}</DropdownMenuLabel>
                 {menu.mostrarFinalizados && (
@@ -79,16 +83,18 @@ export function AcoesDaListaV2({ menu, filtros, grupos, onPainel, onNovaLigacao,
                   </DropdownMenuItem>
                 )}
               </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          <DropdownMenuItem render={<Link href="/configuracoes" />}>
-            <IconeFrontendV2 nome="settings-3-line" />
-            {textos.lista.configuracoes}
-            <span className="ml-auto text-muted-foreground"><IconeFrontendV2 nome="arrow-right-up-line" /></span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            )}
+            {temAcoesDaLista && menu.mostrarConfiguracoes && <DropdownMenuSeparator />}
+            {menu.mostrarConfiguracoes && (
+              <DropdownMenuItem render={<Link href="/gestao?aba=geral" />}>
+                <IconeFrontendV2 nome="settings-3-line" />
+                {textos.lista.configuracoes}
+                <span className="ml-auto text-muted-foreground"><IconeFrontendV2 nome="arrow-right-up-line" /></span>
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <CentralDeAvisos mostrarContagem />
       <span data-slot="lista-conversas-espaco" aria-hidden className="min-w-0 flex-1" />
       {filtros && (

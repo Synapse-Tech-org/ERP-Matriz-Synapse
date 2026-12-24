@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -22,9 +23,13 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import com.synapse.crm.atendimento.application.participacao.ParticipacaoAtendimentoRepositorio;
 import com.synapse.crm.atendimento.application.referencia.MensagemReferenciaRepositorio;
+import com.synapse.crm.atendimento.application.respostaavaliacao.DetectorDeRespostaDeAvaliacao;
 import com.synapse.crm.atendimento.domain.atendimento.Atendimento;
 import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
 import com.synapse.crm.atendimento.domain.evento.MensagemParaTempoReal;
+import com.synapse.crm.atendimento.domain.mensagem.ReferenciaDeMensagem;
+import com.synapse.crm.atendimento.domain.mensagem.TipoMensagem;
+import com.synapse.crm.atendimento.domain.mensagem.TipoReferencia;
 import com.synapse.crm.core.application.lead.LeadNoCaminhoDeMensagem;
 import com.synapse.crm.core.domain.lead.StatusBasicoLead;
 
@@ -39,6 +44,7 @@ class RegistrarMensagemRecebidaUseCaseTest {
     private ApplicationEventPublisher eventos;
     private MensagemReferenciaRepositorio referencias;
     private ParticipacaoAtendimentoRepositorio participacoes;
+    private DetectorDeRespostaDeAvaliacao avaliacoes;
     private RegistrarMensagemRecebidaUseCase useCase;
 
     @BeforeEach
@@ -49,13 +55,14 @@ class RegistrarMensagemRecebidaUseCaseTest {
         eventos = mock(ApplicationEventPublisher.class);
         referencias = mock(MensagemReferenciaRepositorio.class);
         participacoes = mock(ParticipacaoAtendimentoRepositorio.class);
+        avaliacoes = mock(DetectorDeRespostaDeAvaliacao.class);
         when(leads.alcancavel(any())).thenReturn(true);
         when(atendimentos.salvar(any())).thenAnswer(inv -> inv.getArgument(0));
         when(atendimentos.avancarVersaoDoEvento(any())).thenReturn(1L);
         when(mensagens.registrar(any())).thenAnswer(inv -> inv.getArgument(0));
         when(participacoes.ativos(any())).thenReturn(List.of());
         useCase = new RegistrarMensagemRecebidaUseCase(
-                atendimentos, mensagens, leads, eventos, RELOGIO, referencias, participacoes);
+                atendimentos, mensagens, leads, eventos, RELOGIO, referencias, participacoes, avaliacoes);
     }
 
     @Test
@@ -123,6 +130,47 @@ class RegistrarMensagemRecebidaUseCaseTest {
         assertThat(evento.leadId()).isEqualTo(leadId);
         assertThat(evento.leadNome()).isEqualTo("");
         assertThat(evento.destinatarios()).containsExactly(donoId, participanteId);
+    }
+
+    @Test
+    void respostaDeAvaliacao_ficaNoFinalizado_semAbrirSemMexerNoLeadESemNotificar() {
+        UUID leadId = UUID.randomUUID();
+        Atendimento finalizado = Atendimento.abrirComIa(
+                        UUID.randomUUID(), leadId, null, null, AGORA.minusSeconds(600))
+                .transferirPara(UUID.randomUUID())
+                .finalizar(AGORA.minusSeconds(60));
+        var referencia = new ReferenciaDeMensagem(
+                TipoReferencia.RESPOSTA, UUID.randomUUID(), AGORA.minusSeconds(30), finalizado.id(),
+                "IA", null, "TEXTO", "Como foi seu atendimento?");
+        when(atendimentos.abertoDoLead(leadId)).thenReturn(Optional.empty());
+        when(avaliacoes.atendimentoAvaliado(leadId, "Otimo", referencia, AGORA))
+                .thenReturn(Optional.of(finalizado));
+
+        RegistrarMensagemRecebidaUseCase.Resultado resultado = useCase.executar(
+                new RegistrarMensagemRecebidaUseCase.MensagemRecebida(
+                        leadId, null, null, "Otimo", TipoMensagem.TEXTO, null, null, referencia));
+
+        assertThat(resultado.abriuAtendimento()).isFalse();
+        assertThat(resultado.atendimento().id()).isEqualTo(finalizado.id());
+        assertThat(resultado.atendimento().status()).isEqualTo(StatusAtendimento.FINALIZADO);
+        verify(atendimentos, never()).salvar(any());
+        verify(leads, never()).marcarStatus(any(), any());
+        verify(leads).registrarInteracao(leadId, AGORA, 0, 1);
+        verify(leads).registrarMensagemDoLead(leadId, AGORA);
+        assertThat(mensagemPublicada().destinatarios()).isEmpty();
+        verify(participacoes, never()).ativos(any());
+    }
+
+    @Test
+    void comAberto_naoPerguntaSeEhRespostaDeAvaliacao() {
+        UUID leadId = UUID.randomUUID();
+        Atendimento aberto = Atendimento.abrirComIa(
+                UUID.randomUUID(), leadId, null, null, AGORA.minusSeconds(60));
+        when(atendimentos.abertoDoLead(leadId)).thenReturn(Optional.of(aberto));
+
+        useCase.executar(entrada(leadId));
+
+        verifyNoInteractions(avaliacoes);
     }
 
     private MensagemParaTempoReal mensagemPublicada() {

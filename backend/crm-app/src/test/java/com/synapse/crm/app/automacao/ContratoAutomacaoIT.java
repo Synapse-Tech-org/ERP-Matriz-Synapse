@@ -152,6 +152,28 @@ class ContratoAutomacaoIT extends PostgresIT {
         }
 
         @Test
+        void mensagensDaFilaDeEspera_saoAceitasEEntreguesAAutomacao() throws Exception {
+            var mapper = new ObjectMapper();
+            try {
+                atualizarComoGestor("automacao.mensagens_sistema", """
+                        [{"chave":"TRANSFERENCIA_INDISPONIVEL","texto":"Ainda não consegui.","ativo":true},
+                         {"chave":"TRANSFERENCIA_AGUARDANDO_ATENDENTE","texto":"{{nome}}, você está na fila.","ativo":true},
+                         {"chave":"TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE","texto":"Voltamos amanhã.","ativo":true}]
+                        """);
+
+                var resposta = comToken(TOKEN_VALIDO, "/internal/v1/mensagens-sistema");
+
+                assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
+                assertThat(mapper.readTree(resposta.getBody()).findValuesAsText("chave")).containsExactly(
+                        "TRANSFERENCIA_INDISPONIVEL",
+                        "TRANSFERENCIA_AGUARDANDO_ATENDENTE",
+                        "TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE");
+            } finally {
+                atualizarComoGestor("automacao.mensagens_sistema", "[]");
+            }
+        }
+
+        @Test
         void conteudoDoAgente_requerTokenEFiltraItensInativos() throws Exception {
             String faq = "/internal/v1/faq/ativas";
             String mensagens = "/internal/v1/mensagens-sistema";
@@ -239,6 +261,104 @@ class ContratoAutomacaoIT extends PostgresIT {
             assertThat(encontrados).containsExactlyInAnyOrderEntriesOf(Map.of(
                     "ia.distribuicao.por_setor", "BOOLEAN:false",
                     "ia.distribuicao.fora_expediente", "TEXT:{\"ativa\":false}"));
+        }
+
+        @Test
+        @DisplayName("E250: lista e perfil da IA nascem com os padroes, e as ferias ficam sempre ligadas")
+        void listaEPerfilDaIaNascemComOsPadroes() throws Exception {
+            var parametros = new ObjectMapper()
+                    .readTree(comToken(TOKEN_VALIDO, "/internal/v1/automation-config").getBody())
+                    .path("parametros");
+            var encontrados = new HashMap<String, String>();
+            for (var parametro : parametros) {
+                String chave = parametro.path("chave").asText();
+                if (chave.startsWith("ia.perfil.")
+                        || chave.startsWith("ia.distribuicao.lista.")
+                        || chave.equals("ia.distribuicao.ferias_substituicao")) {
+                    encontrados.put(chave, parametro.path("tipo").asText() + ":" + parametro.path("valor").textValue());
+                }
+            }
+            assertThat(encontrados).containsExactlyInAnyOrderEntriesOf(Map.of(
+                    "ia.distribuicao.lista.so_disponiveis", "BOOLEAN:true",
+                    "ia.distribuicao.lista.atendente_indisponivel", "TEXT:ESCOLHA",
+                    "ia.distribuicao.ferias_substituicao", "BOOLEAN:true",
+                    "ia.perfil.nome", "TEXT:",
+                    "ia.perfil.instrucoes", "TEXT:",
+                    "ia.perfil.tom", "TEXT:",
+                    "ia.perfil.tamanho", "TEXT:"));
+        }
+
+        @Test
+        @DisplayName("E250: a gestao grava as opcoes da lista e o perfil; valor invalido volta 422 e nada muda")
+        void gravaOpcoesDaListaEPerfilERecusaInvalidos() throws Exception {
+            var mapper = new ObjectMapper();
+            String rota = "/internal/v1/automation-config/";
+            try {
+                atualizarComoGestor("ia.distribuicao.lista.so_disponiveis", "false");
+                atualizarComoGestor("ia.distribuicao.lista.atendente_indisponivel", "OBRIGATORIO");
+                atualizarComoGestor("ia.perfil.nome", "Bia");
+                atualizarComoGestor("ia.perfil.tom", "Próximo");
+                atualizarComoGestor("ia.perfil.tamanho", "Médias");
+                atualizarComoGestor("ia.perfil.instrucoes", "x".repeat(4000));
+
+                assertThat(mapper.readTree(comToken(TOKEN_VALIDO, rota + "ia.perfil.tom").getBody())
+                                .path("valor").textValue())
+                        .isEqualTo("Próximo");
+                assertThat(mapper.readTree(comToken(TOKEN_VALIDO, rota + "ia.distribuicao.lista.atendente_indisponivel")
+                                        .getBody())
+                                .path("valor").textValue())
+                        .isEqualTo("OBRIGATORIO");
+
+                for (String[] invalido : new String[][] {
+                    {"ia.distribuicao.lista.atendente_indisponivel", "TALVEZ"},
+                    {"ia.distribuicao.lista.atendente_indisponivel", ""},
+                    {"ia.perfil.nome", "n".repeat(101)},
+                    {"ia.perfil.instrucoes", "x".repeat(4001)},
+                    {"ia.perfil.tom", "Animado"},
+                    {"ia.perfil.tamanho", "Gigantes"},
+                }) {
+                    assertThat(putComoGestor(invalido[0], invalido[1]).getStatusCode())
+                            .as(invalido[0] + "=" + invalido[1].length())
+                            .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                }
+                assertThat(mapper.readTree(comToken(TOKEN_VALIDO, rota + "ia.perfil.tom").getBody())
+                                .path("valor").textValue())
+                        .isEqualTo("Próximo");
+
+                // Fora do perfil, valor em branco continua recusado.
+                assertThat(putComoGestor("sistematicas.meta.template_nome", "").getStatusCode())
+                        .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+
+                // Vazio volta a deixar a automacao usar o valor do proprio painel.
+                atualizarComoGestor("ia.perfil.tom", "");
+                atualizarComoGestor("ia.perfil.tamanho", "");
+                atualizarComoGestor("ia.perfil.nome", "");
+            } finally {
+                atualizarComoGestor("ia.distribuicao.lista.so_disponiveis", "true");
+                atualizarComoGestor("ia.distribuicao.lista.atendente_indisponivel", "ESCOLHA");
+                atualizarComoGestor("ia.perfil.nome", "");
+                atualizarComoGestor("ia.perfil.instrucoes", "");
+                atualizarComoGestor("ia.perfil.tom", "");
+                atualizarComoGestor("ia.perfil.tamanho", "");
+            }
+        }
+
+        @Test
+        @DisplayName("E250: a mensagem ATENDENTE_ESCOLHIDO_INDISPONIVEL e aceita e entregue a automacao")
+        void mensagemDoAtendenteEscolhidoIndisponivelEEntregue() throws Exception {
+            var mapper = new ObjectMapper();
+            try {
+                atualizarComoGestor("automacao.mensagens_sistema", """
+                        [{"chave":"ATENDENTE_ESCOLHIDO_INDISPONIVEL","texto":"{{nome}} nao esta online agora.","ativo":true}]
+                        """);
+
+                var resposta = comToken(TOKEN_VALIDO, "/internal/v1/mensagens-sistema");
+
+                assertThat(mapper.readTree(resposta.getBody()).findValuesAsText("chave"))
+                        .containsExactly("ATENDENTE_ESCOLHIDO_INDISPONIVEL");
+            } finally {
+                atualizarComoGestor("automacao.mensagens_sistema", "[]");
+            }
         }
 
         private void atualizarComoGestor(String chave, String novoValor) {

@@ -67,6 +67,12 @@ public interface LeadRepositorio {
     long contar(FiltroLead filtro);
 
     /**
+     * Se algum lead tem valor gravado nesta chave de {@code dados_customizados}. Roda em transacao
+     * propria para que o contexto de quem chama (servico) valha na RLS; devolve so o booleano.
+     */
+    boolean existeComDadoCustomizado(String chave);
+
+    /**
      * Quantos leads o usuario veria sob este filtro.
      *
      * <p>A tela chama isto a cada mudanca de criterio, entao e {@code COUNT} sobre a mesma condicao —

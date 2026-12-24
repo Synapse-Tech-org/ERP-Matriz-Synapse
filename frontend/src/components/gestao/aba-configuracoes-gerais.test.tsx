@@ -12,6 +12,14 @@ vi.mock("@/lib/automacao/use-automacao", () => ({
   useAtualizarParametroAutomacao: () => ({ mutate: estado.mutate, isPending: false, isError: false }),
 }));
 
+// A seção de campos da ficha tem teste próprio; aqui ela fica vazia.
+vi.mock("@/lib/gestao/use-campos-da-ficha", () => ({
+  useCamposParaGestao: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
+  useSalvarCampoDaFicha: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+  useReordenarCampos: () => ({ mutate: vi.fn(), isPending: false, error: null, reset: vi.fn() }),
+  useAlterarSituacaoDoCampo: () => ({ mutate: vi.fn(), isPending: false, error: null, reset: vi.fn() }),
+}));
+
 import { AbaConfiguracoesGerais } from "./aba-configuracoes-gerais";
 
 function parametro(chave: string, valor: string, extra: Partial<ParametroAutomacao> = {}): ParametroAutomacao {
@@ -67,6 +75,29 @@ describe("AbaConfiguracoesGerais", () => {
     fireEvent.change(campo, { target: { value: "12" } });
     fireEvent.click(screen.getByRole("button", { name: TEXTOS.configuracoesGerais.salvar }));
     expect(estado.mutate).toHaveBeenCalledWith({ chave: "atendimento.finalizar_apos_horas", valor: "12" });
+  });
+
+  it("edita os limites da finalização em massa, que saíram da Automação", () => {
+    estado.parametros = [
+      parametro("atendimento.finalizacao_em_massa.limite_por_operacao", "500", { tipo: "INT", valorMin: 1, valorMax: 5000 }),
+      parametro("atendimento.finalizacao_em_massa.periodo_maximo_dias", "90", { tipo: "INT", valorMin: 1, valorMax: 365 }),
+      parametro("atendimento.finalizacao_em_massa.lote", "50", { tipo: "INT", valorMin: 1, valorMax: 200 }),
+    ];
+    render(<AbaConfiguracoesGerais textos={TEXTOS} editavel />);
+    const t = TEXTOS.configuracoesGerais;
+    expect(screen.getByRole("heading", { name: t.secoes.emMassa })).toBeInTheDocument();
+    expect(screen.getByLabelText(t.emMassa.limite)).toHaveValue(500);
+    expect(screen.getByLabelText(t.emMassa.lote)).toHaveValue(50);
+
+    fireEvent.change(screen.getByLabelText(t.emMassa.periodo), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: t.salvar }));
+
+    expect(estado.mutate).toHaveBeenCalledWith({ chave: "atendimento.finalizacao_em_massa.periodo_maximo_dias", valor: "30" });
+  });
+
+  it("não mostra a finalização em massa quando a instância não tem as chaves", () => {
+    render(<AbaConfiguracoesGerais textos={TEXTOS} editavel />);
+    expect(screen.queryByText(TEXTOS.configuracoesGerais.secoes.emMassa)).not.toBeInTheDocument();
   });
 
   it("salva o horário próprio de um dia no formato HH:mm-HH:mm", () => {

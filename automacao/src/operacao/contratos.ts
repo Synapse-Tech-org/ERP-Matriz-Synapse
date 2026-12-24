@@ -1,3 +1,5 @@
+import type { EventoDiagnosticoTurno } from "../conversa/diagnostico-turno.js";
+
 export type EstadoBanco =
   | "PRONTO"
   | "BANCO_NAO_CONFIGURADO"
@@ -21,11 +23,27 @@ export interface EtapaExecucao {
 export interface DetalheExecucao extends ExecucaoResumo {
   etapas: EtapaExecucao[];
   detalhesDisponiveis: boolean;
+  diagnosticoTurno?: EventoDiagnosticoTurno[];
+  atendimentos?: AtendimentoExecucao[];
+  totalAtendimentos?: number;
+}
+
+export interface AtendimentoExecucao {
+  atendimentoId: string;
+  resultado: string;
+  duracaoMs: number;
+  comprovanteId: string | null;
+  statusEnvio: string | null;
+  provedorId: string | null;
+  crmMensagemId: string | null;
+  motivo: string | null;
+  enviadoEm: string | null;
 }
 export interface FiltroExecucoes {
   pagina: number;
   tamanho: number;
   status?: string;
+  fluxoId?: string;
 }
 export interface PaginaExecucoes {
   itens: ExecucaoResumo[];

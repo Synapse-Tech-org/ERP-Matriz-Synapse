@@ -13,6 +13,14 @@ import com.synapse.crm.atendimento.application.TransferirAtendimentoUseCase;
 import com.synapse.crm.atendimento.application.encaminhamentodochat.EnvioDoEncaminhamentoDoChat;
 import com.synapse.crm.atendimento.domain.canal.ConteudoDeEnvio;
 import com.synapse.crm.automacaoconfig.application.AtualizarConfiguracaoAutomacaoUseCase;
+import com.synapse.crm.catalogo.application.coluna.AtualizarColunaUseCase;
+import com.synapse.crm.catalogo.application.coluna.CriarColunaUseCase;
+import com.synapse.crm.catalogo.application.coluna.DesativarColunaUseCase;
+import com.synapse.crm.catalogo.application.coluna.EdicaoDeColuna;
+import com.synapse.crm.catalogo.application.coluna.ReativarColunaUseCase;
+import com.synapse.crm.catalogo.application.coluna.ReordenarColunasUseCase;
+import com.synapse.crm.catalogo.application.massa.ExecutarAcaoEmMassaUseCase;
+import com.synapse.crm.catalogo.application.produto.ExcluirProdutoUseCase;
 import com.synapse.crm.core.application.tag.GerenciarTagsDaAutomacaoUseCase;
 import com.synapse.crm.core.application.tag.GestaoDeTagsUseCases;
 import com.synapse.crm.equipe.application.autenticacao.AlterarSenhaUseCase;
@@ -102,7 +110,19 @@ class AuditoriaDeAcoesSensiveisTest {
             AcaoSensivel.viaAuditable(CriarSetorUseCase.class, "executar", String.class, boolean.class),
             AcaoSensivel.viaAuditable(
                     AtualizarSetorUseCase.class, "executar", UUID.class, String.class, boolean.class, boolean.class),
-            AcaoSensivel.viaAuditable(AtribuirSetorAoUsuarioUseCase.class, "executar", UUID.class, UUID.class));
+            AcaoSensivel.viaAuditable(AtribuirSetorAoUsuarioUseCase.class, "executar", UUID.class, UUID.class),
+            AcaoSensivel.viaAuditable(
+                    AtribuirSetorAoUsuarioUseCase.class, "executarVarios", UUID.class, java.util.List.class),
+            // Catalogo de produtos (E258): estrutura do catalogo, exclusao e acao em massa. A edicao de um
+            // produto vai para o historico proprio (produto_evento), com antes/depois por campo.
+            AcaoSensivel.viaAuditable(CriarColunaUseCase.class, "executar", EdicaoDeColuna.class),
+            AcaoSensivel.viaAuditable(AtualizarColunaUseCase.class, "executar", UUID.class, EdicaoDeColuna.class),
+            AcaoSensivel.viaAuditable(ReordenarColunasUseCase.class, "executar", java.util.List.class),
+            AcaoSensivel.viaAuditable(DesativarColunaUseCase.class, "executar", UUID.class),
+            AcaoSensivel.viaAuditable(ReativarColunaUseCase.class, "executar", UUID.class),
+            AcaoSensivel.viaAuditable(ExcluirProdutoUseCase.class, "executar", UUID.class),
+            AcaoSensivel.viaAuditable(
+                    ExecutarAcaoEmMassaUseCase.class, "executar", ExecutarAcaoEmMassaUseCase.PedidoDeAcaoEmMassa.class));
 
     @Test
     @DisplayName("toda acao sensivel marcada como AUDITABLE tem @Auditable no metodo")

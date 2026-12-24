@@ -197,6 +197,7 @@ h3 {
 }
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 14px;
@@ -497,6 +498,30 @@ tbody tr:hover {
 .drawer-body > .muted {
   font-size: 13px;
 }
+.diagnostico-atendimento {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.diagnostico-atendimento > strong {
+  font-size: 13px;
+}
+.diagnostico-atendimento p {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.diagnostico-atendimento dl {
+  grid-template-columns: 110px minmax(0, 1fr);
+  margin: 16px 0;
+}
+.modelo-pedido {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 10px 0 18px;
+}
 .steps {
   list-style: none;
   padding: 0;
@@ -524,6 +549,371 @@ tbody tr:hover {
 }
 .step-success {
   color: var(--green);
+}
+.painel-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 26px;
+  padding-bottom: 10px;
+}
+.config-button,
+.prompt-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  color: inherit;
+  background: white;
+  text-align: left;
+}
+.config-button svg {
+  flex: none;
+}
+.painel-nav .config-button {
+  background: transparent;
+  border-color: transparent;
+}
+.painel-nav .config-button[aria-pressed="true"],
+.prompt-choice[aria-pressed="true"],
+.prompt-choice[aria-pressed="true"]:hover:not(:disabled) {
+  background: #e5f2f2;
+  color: #0a6570;
+  border-color: #bfdcdd;
+  font-weight: 650;
+}
+.config-button.primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: white;
+}
+.config-button.primary:hover:not(:disabled) {
+  background: #0a6570;
+}
+.config-button.danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: white;
+}
+.config-button.danger:hover:not(:disabled) {
+  background: #9e2934;
+}
+.danger-icon {
+  color: var(--red);
+}
+.config-page > h1,
+.config-heading {
+  margin-bottom: 20px;
+}
+.config-heading,
+.config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.config-heading {
+  justify-content: space-between;
+}
+.config-state {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 32px 16px;
+  text-align: center;
+  border-block: 1px solid var(--line);
+  background: white;
+}
+.config-feedback {
+  overflow-wrap: anywhere;
+}
+.config-feedback:empty {
+  display: none;
+}
+.config-page > .config-feedback:not(:empty) {
+  margin-bottom: 10px;
+}
+.prompt-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.prompt-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  max-width: 100%;
+}
+.prompt-vinculo-editor {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prompt-vinculo-editor .config-field {
+  min-width: 0;
+  max-width: 100%;
+}
+.prompt-setting {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.prompt-setting-label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.prompt-setting-status {
+  min-height: 16px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.prompt-memory-form {
+  flex: 1 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 16px;
+}
+.prompt-memory-options {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.prompt-memory-options legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.prompt-memory-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.prompt-memory-option input {
+  flex-shrink: 0;
+  accent-color: var(--brand);
+}
+.prompt-memory-form .prompt-setting-status {
+  flex-basis: 100%;
+}
+.prompt-switch {
+  appearance: none;
+  position: relative;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid #75848b;
+  border-radius: 11px;
+  background: #e4eaed;
+  cursor: pointer;
+}
+.prompt-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 2px #13263244;
+}
+.prompt-switch:checked {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+.prompt-switch:checked::after {
+  transform: translateX(16px);
+}
+.prompt-switch:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.prompt-layout {
+  display: grid;
+  grid-template-columns: minmax(175px, 226px) minmax(0, 1fr);
+  grid-template-areas: "navigation editor";
+  align-items: start;
+  gap: 28px;
+}
+.prompt-nav {
+  grid-area: navigation;
+  min-width: 0;
+}
+.prompt-layout > .prompt-mobile-choice {
+  grid-area: mobile-picker;
+  display: none;
+}
+.prompt-nav-group {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+.prompt-nav-group h3 {
+  padding: 4px 10px;
+}
+.prompt-choice {
+  justify-content: flex-start;
+  padding-inline: 10px;
+  border-color: transparent;
+  background: transparent;
+}
+.prompt-choice.unsaved::after {
+  content: "";
+  margin-inline-start: auto;
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #896224;
+}
+.prompt-editor {
+  grid-area: editor;
+  min-width: 0;
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 28px;
+}
+.prompt-editor-header {
+  display: grid;
+  gap: 4px;
+}
+.prompt-condition {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 0 10px 12px;
+  border-inline-start: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.prompt-condition dt {
+  font-weight: 600;
+}
+.prompt-condition dd {
+  margin: 0;
+}
+.prompt-editor .config-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.prompt-editor .config-actions {
+  justify-content: flex-end;
+  min-height: 36px;
+}
+.prompt-editor .config-feedback {
+  margin-inline-end: auto;
+}
+.prompt-key {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.config-form {
+  display: grid;
+  gap: 12px;
+}
+.config-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-weight: 600;
+}
+.config-field :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: inherit;
+  background: white;
+  font: inherit;
+  font-weight: normal;
+}
+.config-field textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.config-field textarea:focus-visible,
+.config-field select:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+.config-field .prompt-textarea {
+  padding: 12px;
+}
+.funil-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  background: white;
+}
+.funil-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 115px auto;
+  gap: 14px;
+  align-items: center;
+  justify-items: start;
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.funil-row h2 {
+  font-size: 15px;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+.funil-row p {
+  line-height: 1.45;
+  white-space: pre-line;
+}
+.funil-order {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.config-dialog {
+  width: min(570px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+  box-shadow: 0 14px 54px #15252d33;
+  overflow-wrap: anywhere;
+}
+.config-dialog::backdrop {
+  background: #15252d55;
+}
+.config-dialog fieldset {
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+.config-dialog .config-actions {
+  justify-content: flex-end;
+}
+.funil-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 0.65fr) repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 @media (max-width: 760px) {
   .topbar {
@@ -628,5 +1018,43 @@ tbody tr:hover {
   .steps small {
     grid-column: 2;
     text-align: left;
+  }
+  .prompt-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "mobile-picker" "editor";
+    gap: 14px;
+  }
+  .prompt-nav {
+    display: none;
+  }
+  .prompt-layout > .prompt-mobile-choice {
+    display: grid;
+  }
+  .prompt-setting {
+    width: 100%;
+  }
+  .prompt-editor {
+    padding: 14px 0 0;
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+  .funil-row {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .funil-row > .badge {
+    grid-column: 2;
+  }
+  .funil-row > .config-actions {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  .funil-fields {
+    grid-template-columns: minmax(0, 0.6fr) minmax(0, 1fr);
+  }
+  .funil-fields > :last-child {
+    grid-column: 1 / -1;
   }
 }

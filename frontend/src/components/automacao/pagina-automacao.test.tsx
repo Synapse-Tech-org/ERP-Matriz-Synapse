@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { definirCapacidadesDeTeste } from "@/test/capacidades-de-teste";
 import { useTelemetriaAutomacao } from "@/lib/automacao/use-automacao";
+import { TEXTOS_AUTOMACAO_V2_PADRAO } from "@/lib/config/textos-automacao-v2.padrao";
 
 const atualizarParametro = vi.fn();
 const atualizarDisponibilidade = vi.fn();
@@ -43,6 +44,7 @@ const TEXTOS = {
     disponibilidadeIa: { rotulo: "Disponibilidade IA", disponivel: "Disponível", indisponivel: "Fora", naoAplicavel: "N/A" },
   },
   automacao: {
+    v2: TEXTOS_AUTOMACAO_V2_PADRAO,
     confirmacoesConsultas: { rotulo: "Confirmações e lembretes", titulo: "Confirmações e lembretes de consultas",
       descricao: "Configure os horários.", janela: "Janela de envio", inicio: "Início", fim: "Fim",
       antecedencia: "Horas de antecedência", mensagens: "Mensagens", confirmacao: "Confirmação inicial",
@@ -53,7 +55,7 @@ const TEXTOS = {
     abas: { geral: "Geral", followUp: "Follow-up", fidelizacao: "Fidelização" },
     disponibilidade: { titulo: "Atendentes Disponíveis", descricao: "Defina quais atendentes estão disponíveis agora para a IA direcionar clientes.", rotuloAtual: "DISPONIBILIDADE ATUAL", contagem: "{disponiveis} de {total} disponíveis", vazio: "Nenhum atendente ativo cadastrado.", erro: "Erro equipe" },
     recursosIa: { titulo: "Recursos de IA", resumo: "Resumo automático por IA", resumoDescricao: "Gera um resumo do atendimento ao finalizar.", preenchimento: "Preenchimento automático", preenchimentoDescricao: "Preenche dados do cliente a partir da conversa.", ativado: "Ativado", desativado: "Desativado", gatilho: "Gatilho", quantidade: "Mensagens" },
-    emBreve: { selo: "Em breve", personalidade: "Personalidade da IA", parametro: "Este ajuste ainda não tem efeito nesta versão." },
+    emBreve: { selo: "Em breve", parametro: "Este ajuste ainda não tem efeito nesta versão." },
     avancado: { titulo: "Parâmetros avançados", descricao: "Valores operacionais lidos diretamente pela Automação.", abrir: "Abrir parâmetros avançados", fechar: "Fechar parâmetros avançados" },
     regras: {
       novo: "Nova regra", novoFollowUp: "Novo follow-up", novaMensagem: "Nova mensagem", followUpContagemSingular: "{quantidade} follow-up", followUpsContagem: "{quantidade} follow-ups", mensagemContagemSingular: "{quantidade} mensagem", mensagensContagem: "{quantidade} mensagens", editar: "Editar", ativar: "Ativar regra", desativar: "Desativar regra", excluir: "Excluir", confirmarExclusao: "Excluir esta regra?", cancelar: "Cancelar", ativo: "Ativo", inativo: "Inativo", vazio: "Vazio", vazioFollowUp: "Nenhum follow-up cadastrado.", vazioFidelizacao: "Nenhuma mensagem cadastrada.", erro: "Erro regras", erroSalvar: "Não foi possível salvar. O valor anterior foi restaurado.", unidadeHora: "hora", unidadeHoras: "Horas", unidadeDia: "dia", unidadeDias: "Dias", tempo: "TEMPO SEM RESPOSTA PARA ENVIAR", dias: "DIAS SEM ENTRAR EM CONTATO", diasSemContato: "dias sem contato", mensagem: "MENSAGEM", preview: "Prévia", previewNome: "Marcos", placeholderAjuda: "Use {nome}", mensagemNovaFollowUp: "Olá, {nome}!", mensagemNovaFidelizacao: "Olá novamente, {nome}!", visualizacaoWhatsapp: "VISUALIZAÇÃO NO WHATSAPP", online: "online", hoje: "HOJE", horario: "09:14", composer: "Mensagem", previewVazio: "Sua mensagem aparecerá aqui…", badgeFollowUp: "{tempo} sem resposta", badgeFidelizacao: "{dias} sem contato", gatilhoFollowUp: "Enviado após {tempo} sem resposta", gatilhoFidelizacao: "Enviado após {dias} sem contato",

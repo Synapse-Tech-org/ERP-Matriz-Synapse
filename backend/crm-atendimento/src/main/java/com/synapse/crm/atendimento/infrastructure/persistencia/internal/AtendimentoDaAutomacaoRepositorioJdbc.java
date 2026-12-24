@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 
 import com.synapse.crm.atendimento.application.internal.AtendimentoDaAutomacaoRepositorio;
 import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
+import com.synapse.crm.atendimento.infrastructure.persistencia.SqlDeRespostaDeAvaliacao;
 import com.synapse.crm.core.infrastructure.persistencia.TransacaoObrigatoria;
 import com.synapse.crm.sharedkernel.persistencia.Pools;
 
@@ -23,7 +24,11 @@ class AtendimentoDaAutomacaoRepositorioJdbc implements AtendimentoDaAutomacaoRep
 
     // remetente_tipo = 'LEAD': o wamid de uma SAIDA nao pode ancorar uma resposta.
     private static final String SQL_POR_MENSAGEM_RECEBIDA = """
-            SELECT a.id, a.lead_id, a.status::text AS status
+            SELECT a.id, a.lead_id, a.status::text AS status,
+                   """
+            + SqlDeRespostaDeAvaliacao.condicao("m", "a")
+            + """
+             AS resposta_de_avaliacao
               FROM mensagem_id_externo x
               JOIN mensagem m ON m.id = x.mensagem_id AND m.enviado_em = x.mensagem_enviada_em
               JOIN atendimento a ON a.id = x.atendimento_id
@@ -31,7 +36,7 @@ class AtendimentoDaAutomacaoRepositorioJdbc implements AtendimentoDaAutomacaoRep
             """;
 
     private static final String SQL_ABERTO_DO_LEAD = """
-            SELECT a.id, a.lead_id, a.status::text AS status
+            SELECT a.id, a.lead_id, a.status::text AS status, FALSE AS resposta_de_avaliacao
               FROM atendimento a
              WHERE a.lead_id = ? AND a.status IN ('EM_IA', 'EM_ATENDIMENTO')
              ORDER BY a.iniciado_em DESC, a.id DESC
@@ -72,6 +77,7 @@ class AtendimentoDaAutomacaoRepositorioJdbc implements AtendimentoDaAutomacaoRep
         return new Vinculo(
                 linha.getObject("id", UUID.class),
                 linha.getObject("lead_id", UUID.class),
-                StatusAtendimento.valueOf(linha.getString("status")));
+                StatusAtendimento.valueOf(linha.getString("status")),
+                linha.getBoolean("resposta_de_avaliacao"));
     }
 }

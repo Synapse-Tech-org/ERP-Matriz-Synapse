@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { vi } from "vitest";
+import { EditoresDaFichaSchema } from "@/lib/config/schema-ficha";
 
 // Mocks para PainelLateralLead
 vi.mock("@/lib/config/textos-provider", () => ({
@@ -24,6 +25,7 @@ painelLead: {
       contadores: { atendimentos: "At", mensagens: "Msg" },
       tags: { titulo: "Tags", remover: "Remover", adicionar: "Add", selecionar: "Selecione", erroReversao: "Erro" },
       resumoIa: { titulo: "IA", vazio: "Sem resumo" },
+      editores: EditoresDaFichaSchema.parse({}),
       edicao: {
         notas: "Notas",
         notasPlaceholder: "N",
@@ -52,6 +54,7 @@ const salvarTelefoneState = vi.hoisted(() => ({
   mutate: vi.fn(),
   isPending: false,
 }));
+const salvarCampoState = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 vi.mock("@/lib/lead/use-painel-lead", () => ({
   useEtapas: () => ({ data: [] }),
   useCamposCustomizados: () => camposState,
@@ -61,6 +64,7 @@ vi.mock("@/lib/lead/use-painel-lead", () => ({
   useTimelineDoLead: () => ({ data: null }),
   useSalvarFicha: () => salvarFichaState,
   useSalvarTelefoneLead: () => salvarTelefoneState,
+  useSalvarCampoDoLead: () => salvarCampoState,
   useVincularTag: () => ({ mutate: vi.fn(), isPending: false }),
   useDesvincularTag: () => ({ mutate: vi.fn(), isPending: false }),
   useLead: () => ({ data: mockLeadData, isLoading: false, isError: false }),
@@ -231,17 +235,34 @@ describe("PainelLateralLead data de nascimento por instancia", () => {
     expect(screen.queryByLabelText(/Data de nascimento/)).not.toBeInTheDocument();
   });
 
-  it("com metadado mostra DATA e envia aniversario junto dos demais campos", () => {
+  it("com metadado mostra a data com idade e grava só a chave do nascimento", () => {
+    camposState.data = [nascimento];
+    permissoesState.editar = true;
+    mockLeadData = { id: "1", nome: "Lead 1", dadosCustomizados: { data_nascimento: "1990-05-21T00:00:00Z" } };
+    salvarCampoState.mutate.mockClear();
+
+    renderFicha();
+    expect(screen.getByText(/21\/05\/1990 · \d+ anos/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Editar Data de nascimento" }));
+    fireEvent.change(screen.getByLabelText("Data de nascimento"), { target: { value: "1991-06-02" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Salvar" }));
+
+    expect(salvarCampoState.mutate).toHaveBeenCalledWith(
+      { chave: "data_nascimento", valor: "1991-06-02" },
+      expect.any(Object),
+    );
+  });
+
+  it("salvar o formulário preserva a data de nascimento já gravada", () => {
     camposState.data = [
       { ...campoObrigatorio, obrigatorio: false, ordem: 1 },
       nascimento,
     ];
     permissoesState.editar = true;
-    mockLeadData = { id: "1", nome: "Lead 1", dadosCustomizados: { codigo_obra: "OBRA-12" } };
+    mockLeadData = { id: "1", nome: "Lead 1", dadosCustomizados: { codigo_obra: "OBRA-12", data_nascimento: "1990-05-21T00:00:00Z" } };
     salvarFichaState.mutate.mockClear();
 
     renderFicha();
-    fireEvent.change(screen.getByLabelText(/Data de nascimento/), { target: { value: "1990-05-21" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
 
     expect(salvarFichaState.mutate).toHaveBeenCalledWith(
@@ -261,7 +282,8 @@ describe("PainelLateralLead data de nascimento por instancia", () => {
 
     renderFicha();
 
-    expect(screen.getByLabelText(/Data de nascimento/)).toBeDisabled();
+    expect(screen.getByText(/21\/05\/1990/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Editar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument();
     permissoesState.editar = true;
   });

@@ -5,11 +5,10 @@ import type { ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft, Camera, ChevronDown, Database, Link2, MessageSquareText, Mic,
-  MoreVertical, Paperclip, Phone, Plus, Smile, Sparkles, Trash2, UserRoundCheck, UsersRound,
+  MoreVertical, Paperclip, Phone, Plus, Smile, Sparkles, Trash2, UserRoundCheck,
   Cake, CalendarDays, Gift,
 } from "lucide-react";
 
-import { IconeFrontendV2 } from "@/components/shell/icone-frontend-v2";
 import { AvatarIniciais } from "@/components/ui/avatar-iniciais";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,7 +16,6 @@ import { ErroDeCarregamento } from "@/components/ui/erro-de-carregamento";
 import { Input } from "@/components/ui/input";
 import { SeletorData } from "@/components/ui/seletor-data";
 import { Switch } from "@/components/ui/switch";
-import { SeloEmBreve } from "@/components/ui/selo-em-breve";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuthStore } from "@/lib/auth/auth-store";
@@ -29,9 +27,10 @@ import {
   useDatasFestivas, useMutacaoDataFestiva, useAlternarDataFestiva, useExcluirDataFestiva,
   useRegrasFidelizacao, useRegrasFollowUp, useTelemetriaAutomacao,
 } from "@/lib/automacao/use-automacao";
+import { CHAVE_LIMITE_DIARIO_DO_RESUMO, destinoDaChave } from "@/lib/automacao/mapa-de-chaves";
 import { pertenceAsConfiguracoesGerais } from "@/lib/gestao/configuracoes-gerais";
 import type {
-  FidelizacaoPayload, FollowUpPayload, ParametroAutomacao, RegraFidelizacao,
+  FidelizacaoPayload, FollowUpPayload, RegraFidelizacao,
   RegraFollowUp, StatusAutomacaoTelemetria, ConfiguracaoFidelizacaoParametro,
   MensagemFestiva,
 } from "@/lib/automacao/types";
@@ -40,16 +39,18 @@ import { useTextos } from "@/lib/config/textos-provider";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 import type { Textos } from "@/lib/config/schema";
 import { resolverMensagemRapida } from "@/lib/suporte/resolver-mensagem-rapida";
-import { recebeAtendimento } from "@/lib/equipe/papel";
-import { useAtualizarDisponibilidadeParaIa, useEquipe } from "@/lib/equipe/use-equipe";
-import type { StatusPresenca } from "@/lib/equipe/types";
 import { cn } from "@/lib/utils";
 
+import { AtendentesDisponiveis } from "./atendentes-disponiveis";
 import { CHAVES_CLASSIFICACAO_DO_FUNIL, ClassificacaoDoFunil } from "./classificacao-do-funil";
-import { MolduraAutomacaoV2, type AbaAutomacaoV2 } from "./moldura-automacao-v2";
+import { LimiteDiarioDoResumo } from "./limite-diario-do-resumo";
+import { ErroCampo, LinhaParametro, PARAMETROS_SEM_EFEITO } from "./linha-parametro";
+import { ABA_PADRAO, type AbaAutomacaoV2 } from "./moldura-automacao-v2";
 import { ObservacoesDasConsultas } from "./observacoes-das-consultas";
 import { ConfirmacoesDasConsultas } from "./confirmacoes-das-consultas";
-import estilos from "./automacao-v2.module.css";
+import { AutomacaoV2 } from "./v2/automacao-v2";
+import type { AssuntoDaAutomacao } from "./v2/identidade";
+import { SeloDeAssunto } from "./v2/selo-de-assunto";
 
 type Aba = "geral" | "followUp" | "fidelizacao";
 type UnidadeTempo = "HORAS" | "DIAS";
@@ -61,96 +62,15 @@ export function RotaAutomacao() {
   const flags = useFuncionalidadesHabilitadas().data;
   const clinica = flags?.includes("variante_clinica") ?? false;
   const visualV2 = clinica || (flags?.includes("gestao_layout_v2") ?? false);
-  return <PaginaAutomacao key={String(visualV2)} visualV2={visualV2} varianteClinica={clinica} />;
+  const produtos = flags?.includes("automacao_produtos") ?? false;
+  return <PaginaAutomacao key={String(visualV2)} visualV2={visualV2} varianteClinica={clinica} produtos={produtos} />;
 }
 
-function ResumoAutomacao({ textos }: { textos: Textos }) {
-  const capacidades = useCapacidades();
-  const podeVer = capacidades.pode("clientes.acessar");
-  const parametros = useConfiguracaoAutomacao();
-  const atualizar = useAtualizarParametroAutomacao();
-  const habilitada = parametros.data?.find((p) => p.chave === "automacao.habilitada" && p.tipo === "BOOLEAN");
-  const podeAlterar = capacidades.pode("automacao.editar_parametros");
-  const telemetria = useTelemetriaAutomacao(podeVer);
-  const data = podeVer ? telemetria.data : undefined;
-  const t = textos.automacao.telemetria;
-  return (
-    <section className={estilos.resumo} aria-label="Assistente de IA">
-      <div className={estilos.resumoTopo}>
-        <span className={estilos.robo}><IconeFrontendV2 nome="robot-2-fill" /></span>
-        <div>
-          <h2>Assistente de IA</h2>
-          {habilitada && <p data-conectado={habilitada.valor === "true"}>{habilitada.valor === "true" ? "Assistente ativo" : "Assistente pausado"}</p>}
-        </div>
-        {habilitada && <Switch aria-label="Automação habilitada" checked={habilitada.valor === "true"}
-          disabled={!podeAlterar || atualizar.isPending}
-          onCheckedChange={(valor) => atualizar.mutate({ chave: habilitada.chave, valor: String(valor) })} />}
-      </div>
-      {atualizar.isError && <ErroCampo texto={textos.automacao.erroSalvar} />}
-      {data && (
-        <>
-          <dl>
-            <div><dt>{t.mensagensEnviadas}</dt><dd>{data.mensagensEnviadas.toLocaleString("pt-BR")}</dd></div>
-            <div><dt>{t.clientesTransferidos}</dt><dd>{data.clientesTransferidos.toLocaleString("pt-BR")}</dd></div>
-          </dl>
-          <p className={estilos.conexao} data-conectado={data.crmOnline}>
-            <span aria-hidden />{t.statusDoCrm} · {data.crmOnline ? t.online : t.offline}
-          </p>
-          <p className={estilos.conexao} data-conectado={data.conexaoAutomacaoAtiva}>
-            <span aria-hidden />{t.conexaoAutomacao} · {data.conexaoAutomacaoAtiva ? t.conectado : t.desconectado}
-          </p>
-        </>
-      )}
-      {podeVer && telemetria.isError && <p className={estilos.conexao}>{t.erro}</p>}
-    </section>
-  );
-}
-
-function PainelDistribuicao({ textos }: { textos: Textos }) {
-  const capacidades = useCapacidades();
-  const parametros = useConfiguracaoAutomacao();
-  const atualizar = useAtualizarParametroAutomacao();
-  const modoPorBotoes = parametros.data?.find((p) => p.chave === "ia.distribuicao.por_botoes");
-  const podeEditar = capacidades.pode("automacao.editar_parametros");
-
-  return (
-    <div className={estilos.paineis}>
-      {capacidades.pode("equipe.ver") && <AtendentesDisponiveis textos={textos} visualV2 />}
-      {modoPorBotoes && (
-        <section className={estilos.cartao}>
-          <div className={estilos.cartaoTopo}>
-            <span className={estilos.iconeTriagem}><IconeFrontendV2 nome="arrow-left-right-line" /></span>
-            <div>
-              <h2>Forma de triagem</h2>
-              <p>Como a IA escolhe o atendente na hora de transferir a conversa.</p>
-            </div>
-          </div>
-          <fieldset className={estilos.triagem} disabled={!podeEditar || atualizar.isPending}>
-            <legend className="sr-only">Forma de triagem</legend>
-            {([
-              { valor: "true", titulo: "Lista de atendentes", descricao: "O cliente escolhe com quem prefere falar.", icone: "contacts-book-3-line" },
-              { valor: "false", titulo: "Triagem por rodízio", descricao: "A IA encaminha automaticamente para o próximo atendente elegível.", icone: "arrow-left-right-line" },
-            ] as const).map((opcao) => (
-              <label key={opcao.valor}>
-                <span className={estilos.iconeOpcao}><IconeFrontendV2 nome={opcao.icone} /></span>
-                <strong>{opcao.titulo}</strong>
-                <input type="radio" name="triagem" checked={modoPorBotoes.valor === opcao.valor}
-                  onChange={() => atualizar.mutate({ chave: modoPorBotoes.chave, valor: opcao.valor })} />
-                <span className={estilos.descricaoOpcao}>{opcao.descricao}</span>
-              </label>
-            ))}
-          </fieldset>
-          {atualizar.isError && <ErroCampo texto={textos.automacao.erroSalvar} />}
-        </section>
-      )}
-      {parametros.isError && <ErroDeCarregamento mensagem={textos.automacao.erro} onTentarNovamente={() => parametros.refetch()} />}
-    </div>
-  );
-}
-
-export function PaginaAutomacao({ visualV2 = false, varianteClinica = false }: {
+export function PaginaAutomacao({ visualV2 = false, varianteClinica = false, produtos = false }: {
   visualV2?: boolean;
   varianteClinica?: boolean;
+  /** Flag `automacao_produtos` (E258). */
+  produtos?: boolean;
 } = {}) {
   const textos = useTextos();
   const t = textos.automacao;
@@ -162,28 +82,26 @@ export function PaginaAutomacao({ visualV2 = false, varianteClinica = false }: {
   function selecionarAba(novaAba: AbaAutomacaoV2) {
     setAba(novaAba);
     const parametros = new URLSearchParams(parametrosDaUrl.toString());
-    if (novaAba === "geral") parametros.delete("aba");
+    if (novaAba === (visualV2 ? ABA_PADRAO : "geral")) parametros.delete("aba");
     else parametros.set("aba", novaAba);
     const query = parametros.toString();
     router.replace(query ? `/automacao?${query}` : "/automacao", { scroll: false });
   }
 
   if (visualV2) {
-    const abaClinica = aba === "observacoesConsultas" || aba === "confirmacoesConsultas";
-    const abaAtual = abaClinica && (!clinica || !t[aba]) ? "geral" : aba;
-    const paineis: Record<AbaAutomacaoV2, ReactNode> = {
-      geral: <GeralAutomacao textos={textos} visualV2 />,
-      distribuicao: <PainelDistribuicao textos={textos} />,
-      followUp: <PainelFollowUp textos={textos} />,
-      fidelizacao: <PainelFidelizacao textos={textos} />,
-      conhecimento: <EstadoVazio texto="A base de conhecimento depende da integração com o motor de IA desta instância." />,
-      observacoesConsultas: clinica ? <ObservacoesDasConsultas /> : null,
-      confirmacoesConsultas: clinica ? <ConfirmacoesDasConsultas /> : null,
-    };
     return (
-      <MolduraAutomacaoV2 aba={abaAtual} clinica={clinica} onSelecionar={selecionarAba} resumo={<ResumoAutomacao textos={textos} />}>
-        {paineis[abaAtual]}
-      </MolduraAutomacaoV2>
+      <AutomacaoV2
+        aba={aba}
+        clinica={clinica}
+        produtos={produtos}
+        onSelecionar={selecionarAba}
+        paineis={{
+          followUp: <PainelFollowUp textos={textos} visualV2 />,
+          fidelizacao: <PainelFidelizacao textos={textos} visualV2 />,
+          observacoesConsultas: clinica ? <ObservacoesDasConsultas /> : null,
+          confirmacoesConsultas: clinica ? <ConfirmacoesDasConsultas /> : null,
+        }}
+      />
     );
   }
 
@@ -213,76 +131,38 @@ export function PaginaAutomacao({ visualV2 = false, varianteClinica = false }: {
   );
 }
 
+/** Abas que só existem no layout V2; no V1 o link cai em Geral. */
+const ABAS_SO_V2: readonly AbaAutomacaoV2[] = [
+  "personalidade", "conhecimento", "produtos", "distribuicao", "sistema", "envio", "avancado",
+  "observacoesConsultas", "confirmacoesConsultas",
+];
+
 function normalizarAba(valor: string | null, visualV2: boolean): AbaAutomacaoV2 {
-  if (valor === "followUp" || valor === "fidelizacao") return valor;
-  if (visualV2 && (valor === "distribuicao" || valor === "conhecimento"
-    || valor === "observacoesConsultas" || valor === "confirmacoesConsultas")) return valor;
-  return "geral";
+  if (valor === "followUp" || valor === "fidelizacao" || valor === "geral") return valor;
+  return visualV2 ? ABAS_SO_V2.find((aba) => aba === valor) ?? ABA_PADRAO : "geral";
 }
 
-function RegrasDeComportamento({ parametros, podeEditar }: {
-  parametros: ParametroAutomacao[];
-  podeEditar: boolean;
-}) {
-  const regras = [
-    { chave: "ia.transferir_apos_mensagens", quando: "A conversa atinge o limite de mensagens", acao: "Sugerir transferência para um atendente" },
-    { chave: "ia.distribuicao.perguntar_preferencia", quando: "Antes de transferir", acao: "Perguntar por preferência de atendente" },
-    { chave: "ia.distribuicao.atendente_vinculado", quando: "O contato já tem um atendente vinculado", acao: "Priorizar o atendente vinculado, se estiver disponível" },
-  ];
-  const disponiveis = regras.flatMap((regra) => {
-    const parametro = parametros.find((p) => p.chave === regra.chave);
-    return parametro ? [{ ...regra, parametro }] : [];
-  });
-
-  if (disponiveis.length === 0) return null;
-
-  return (
-    <section className={estilos.cartao} aria-labelledby="automacao-regras-comportamento">
-      <div className={estilos.cartaoTopo}>
-        <span className={estilos.iconeTriagem}><IconeFrontendV2 nome="arrow-left-right-line" /></span>
-        <div>
-          <h2 id="automacao-regras-comportamento">Regras de comportamento</h2>
-          <p>Como o assistente encaminha as conversas para a equipe.</p>
-        </div>
-      </div>
-      <fieldset disabled={!podeEditar} className={estilos.comportamento}>
-        <legend className="sr-only">Regras de comportamento</legend>
-        {disponiveis.map(({ chave, quando, acao, parametro }) => (
-          <div className={estilos.comportamentoLinha} key={chave}>
-            <span>{quando}</span>
-            <span aria-hidden>→</span>
-            <div><strong>{acao}</strong>
-              <LinhaParametro key={parametro.valor} parametro={parametro} editavel={podeEditar} textosOcultos />
-            </div>
-          </div>
-        ))}
-      </fieldset>
-    </section>
-  );
-}
-
-function GeralAutomacao({ textos, visualV2 = false }: { textos: Textos; visualV2?: boolean }) {
+/** Aba Geral do layout V1. */
+function GeralAutomacao({ textos }: { textos: Textos }) {
   const t = textos.automacao;
   const parametros = useConfiguracaoAutomacao();
   const capacidades = useCapacidades();
   const podeVerTelemetria = capacidades.pode("clientes.acessar");
-  const telemetria = useTelemetriaAutomacao(podeVerTelemetria && !visualV2);
+  const telemetria = useTelemetriaAutomacao(podeVerTelemetria);
   const recursos = useRecursosIa();
   const atualizarResumo = useAtualizarResumoIa();
   const atualizarParametro = useAtualizarParametroAutomacao();
   const podeEditarParametros = capacidades.pode("automacao.editar_parametros");
   const preenchimento = parametros.data?.find((p) => p.chave === "ia.preenchimento_automatico");
+  const limiteDiario = parametros.data?.find((p) => p.chave === CHAVE_LIMITE_DIARIO_DO_RESUMO);
   // As chaves de Gestão › Configurações gerais são editadas lá; aqui ficariam em dois lugares.
-  const parametrosAvancados = parametros.data?.filter((p) => !p.chave.startsWith("clinica.") && !pertenceAsConfiguracoesGerais(p.chave) && !CHAVES_CLASSIFICACAO_DO_FUNIL.includes(p.chave) && (!visualV2 || ![
-    "automacao.habilitada", "automacao.saudacao", "ia.distribuicao.por_botoes", "ia.preenchimento_automatico",
-    "ia.transferir_apos_mensagens", "ia.distribuicao.perguntar_preferencia", "ia.distribuicao.atendente_vinculado",
-  ].includes(p.chave)));
+  const parametrosAvancados = parametros.data?.filter((p) => !p.chave.startsWith("clinica.") && !destinoDaChave(p.chave).aposentada && !pertenceAsConfiguracoesGerais(p.chave) && !CHAVES_CLASSIFICACAO_DO_FUNIL.includes(p.chave) && p.chave !== CHAVE_LIMITE_DIARIO_DO_RESUMO);
 
   return (
     <div className="space-y-6">
-      {podeVerTelemetria && !visualV2 && <CardsDeTelemetria dados={telemetria.data} carregando={telemetria.isLoading} comErro={telemetria.isError} onTentarNovamente={() => telemetria.refetch()} />}
-      <div className={visualV2 ? estilos.paineis : "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_26.25rem]"}>
-        {!visualV2 && capacidades.pode("equipe.ver") && <AtendentesDisponiveis textos={textos} />}
+      {podeVerTelemetria && <CardsDeTelemetria dados={telemetria.data} carregando={telemetria.isLoading} comErro={telemetria.isError} onTentarNovamente={() => telemetria.refetch()} />}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_26.25rem]">
+        {capacidades.pode("equipe.ver") && <AtendentesDisponiveis />}
         <section className="rounded-xl border bg-card p-6" data-slot="automacao-cartao">
           <div className="flex items-center gap-2.5">
             <Sparkles className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />
@@ -294,13 +174,13 @@ function GeralAutomacao({ textos, visualV2 = false }: { textos: Textos; visualV2
             <div className="mt-4 divide-y">
               <LinhaRecurso titulo={t.recursosIa.resumo} descricao={t.recursosIa.resumoDescricao} ativo={recursos.data.resumo.ativo} editavel={podeEditarParametros} onChange={(ativo) => atualizarResumo.mutate({ ...recursos.data!.resumo, ativo })} />
               {preenchimento && <LinhaRecurso titulo={t.recursosIa.preenchimento} descricao={t.recursosIa.preenchimentoDescricao} ativo={recursos.data.preenchimentoAutomatico} editavel={podeEditarParametros} onChange={(ativo) => atualizarParametro.mutate({ chave: preenchimento.chave, valor: String(ativo) })} />}
+              {limiteDiario && <LimiteDiarioDoResumo key={limiteDiario.valor} parametro={limiteDiario} podeEditar={podeEditarParametros} />}
             </div>
           )}
         </section>
       </div>
 
       <ClassificacaoDoFunil parametros={parametros.data ?? []} podeEditar={podeEditarParametros} />
-      {visualV2 && <RegrasDeComportamento parametros={parametros.data ?? []} podeEditar={podeEditarParametros} />}
       <details className="group rounded-xl border bg-card" data-slot="automacao-cartao">
         <summary className="flex cursor-pointer list-none items-center gap-3 p-5 [&::-webkit-details-marker]:hidden">
           <div className="min-w-0 flex-1">
@@ -326,56 +206,6 @@ function GeralAutomacao({ textos, visualV2 = false }: { textos: Textos; visualV2
   );
 }
 
-function AtendentesDisponiveis({ textos, visualV2 = false }: { textos: Textos; visualV2?: boolean }) {
-  const equipe = useEquipe();
-  const atualizar = useAtualizarDisponibilidadeParaIa();
-  // O switch também informa o estado; sem a capacidade ele fica visível e inoperante.
-  const podeAlterar = useCapacidades().pode("equipe.disponibilidade_ia");
-  const t = textos.automacao.disponibilidade;
-  const atendentes = (equipe.data ?? []).filter((usuario) => usuario.ativo && recebeAtendimento(usuario.papel));
-  const disponiveis = atendentes.filter((usuario) => usuario.disponivelParaIa).length;
-  const contagem = interpolar(t.contagem, { disponiveis: String(disponiveis), total: String(atendentes.length) });
-
-  return (
-    <section className="rounded-xl border bg-card p-6" data-slot="automacao-cartao">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <UsersRound className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />
-        <h2 className="text-base font-bold">{visualV2 ? "Atendentes disponíveis para a IA" : t.titulo}</h2>
-        <span className="rounded-full bg-cor-sucesso/10 px-2.5 py-1 text-xs font-bold text-cor-sucesso">{contagem}</span>
-      </div>
-      <p className="mt-1.5 text-sm text-muted-foreground">{visualV2 ? "A IA só transfere conversas para os atendentes disponíveis para o rodízio." : t.descricao}</p>
-      {!visualV2 && <p className="mt-5 text-xs font-bold tracking-wider text-muted-foreground">{t.rotuloAtual}</p>}
-      {equipe.isLoading ? null : equipe.isError ? (
-        <div className="mt-3"><ErroDeCarregamento mensagem={t.erro} onTentarNovamente={() => equipe.refetch()} /></div>
-      ) : atendentes.length === 0 ? (
-        <p className="mt-3 rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">{t.vazio}</p>
-      ) : (
-        <div className="mt-3 grid gap-2 sm:grid-cols-2" data-slot="automacao-atendentes">
-          {atendentes.map((usuario) => {
-            const ativo = usuario.disponivelParaIa === true;
-            const chavePresenca = usuario.statusPresenca.toLowerCase() as Lowercase<StatusPresenca>;
-            return (
-              <div key={usuario.id} data-disponivel={ativo} className={cn("flex items-center gap-3 rounded-lg border p-3 transition-colors", ativo ? "border-primary/25 bg-accent/50" : "bg-card")}>
-                <div className="relative shrink-0">
-                  <AvatarIniciais id={usuario.id} nome={usuario.nome} fotoUrl={usuario.fotoUrl} className={cn("flex size-10 shrink-0 items-center justify-center text-xs font-bold text-primary-foreground", visualV2 ? "rounded-full" : "rounded-lg")} />
-                  <span title={textos.equipe.presenca[chavePresenca]} className={cn("absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-card", COR_PRESENCA[usuario.statusPresenca])} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold">{usuario.nome}</p>
-                  <p className="truncate text-xs text-muted-foreground">{usuario.cargo || textos.equipe.papeis.atendente}</p>
-                </div>
-                <Switch checked={ativo} disabled={atualizar.isPending || !podeAlterar} aria-label={`${textos.equipe.disponibilidadeIa.rotulo}: ${usuario.nome}`} onCheckedChange={(disponivelParaIa) => atualizar.mutate({ id: usuario.id, disponivelParaIa })} />
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </section>
-  );
-}
-
-const COR_PRESENCA: Record<StatusPresenca, string> = { ONLINE: "bg-cor-sucesso", AUSENTE: "bg-cor-atencao", OFFLINE: "bg-muted-foreground" };
-
 function LinhaRecurso({ titulo, descricao, ativo, editavel, onChange }: { titulo: string; descricao: string; ativo: boolean; editavel: boolean; onChange: (ativo: boolean) => void }) {
   return (
     <div className="flex items-center gap-4 py-4 first:pt-1 last:pb-1">
@@ -385,7 +215,7 @@ function LinhaRecurso({ titulo, descricao, ativo, editavel, onChange }: { titulo
   );
 }
 
-function PainelFollowUp({ textos }: { textos: Textos }) {
+function PainelFollowUp({ textos, visualV2 = false }: { textos: Textos; visualV2?: boolean }) {
   const t = textos.automacao;
   const query = useRegrasFollowUp();
   const mutacao = useMutacaoRegraFollowUp();
@@ -406,7 +236,7 @@ function PainelFollowUp({ textos }: { textos: Textos }) {
     <>
       <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,45rem)_23.75rem]" data-slot="automacao-sequencia">
         <section className="min-w-0 space-y-4" data-slot="automacao-lista-regras">
-          <CabecalhoLista contagem={interpolar(dados.length === 1 ? t.regras.followUpContagemSingular : t.regras.followUpsContagem, { quantidade: String(dados.length) })} botao={t.regras.novoFollowUp} pendente={mutacao.isPending} onNovo={!podeEditarRegras ? undefined : () => mutacao.mutate(
+          <CabecalhoLista assunto={visualV2 ? "regrasFollowUp" : undefined} contagem={interpolar(dados.length === 1 ? t.regras.followUpContagemSingular : t.regras.followUpsContagem, { quantidade: String(dados.length) })} botao={t.regras.novoFollowUp} pendente={mutacao.isPending} onNovo={!podeEditarRegras ? undefined : () => mutacao.mutate(
             { dados: { tempoMinutos: 60, texto: t.regras.mensagemNovaFollowUp, ativo: false } },
             { onSuccess: (criada) => { setNovoId(criada.id); setAtivoId(criada.id); setPreview(previewFollowUp(criada, t)); } },
           )} />
@@ -426,7 +256,7 @@ function PainelFollowUp({ textos }: { textos: Textos }) {
   );
 }
 
-function PainelFidelizacao({ textos }: { textos: Textos }) {
+function PainelFidelizacao({ textos, visualV2 = false }: { textos: Textos; visualV2?: boolean }) {
   const t = textos.automacao;
   const papel = useAuthStore((estado) => estado.papel);
   const podeEditarConfiguracao = papel === "GESTOR" || papel === "ADMINISTRADOR";
@@ -451,6 +281,7 @@ function PainelFidelizacao({ textos }: { textos: Textos }) {
     <>
       <ConfiguracaoFidelizacao
         textos={textos}
+        visualV2={visualV2}
         permitido={podeEditarConfiguracao}
         dados={configuracao.data ?? []}
         carregando={configuracao.isLoading}
@@ -460,7 +291,7 @@ function PainelFidelizacao({ textos }: { textos: Textos }) {
       />
       <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,45rem)_23.75rem]">
         <section className="min-w-0 space-y-4" data-slot="automacao-lista-regras">
-          <CabecalhoLista contagem={interpolar(dados.length === 1 ? t.regras.mensagemContagemSingular : t.regras.mensagensContagem, { quantidade: String(dados.length) })} botao={t.regras.novaMensagem} pendente={mutacao.isPending} onNovo={!podeEditarRegras ? undefined : () => mutacao.mutate(
+          <CabecalhoLista assunto={visualV2 ? "regrasFidelizacao" : undefined} contagem={interpolar(dados.length === 1 ? t.regras.mensagemContagemSingular : t.regras.mensagensContagem, { quantidade: String(dados.length) })} botao={t.regras.novaMensagem} pendente={mutacao.isPending} onNovo={!podeEditarRegras ? undefined : () => mutacao.mutate(
             { dados: { diasSemContato: 30, mensagem: t.regras.mensagemNovaFidelizacao, ativo: false } },
             { onSuccess: (criada) => { setNovoId(criada.id); setAtivoId(criada.id); setPreview(previewFidelizacao(criada, t)); } },
           )} />
@@ -484,6 +315,7 @@ type MutacaoConfiguracao = ReturnType<typeof useAtualizarConfiguracaoFidelizacao
 
 function ConfiguracaoFidelizacao({
   textos,
+  visualV2,
   permitido,
   dados,
   carregando,
@@ -492,6 +324,7 @@ function ConfiguracaoFidelizacao({
   onTentarNovamente,
 }: {
   textos: Textos;
+  visualV2: boolean;
   permitido: boolean;
   dados: ConfiguracaoFidelizacaoParametro[];
   carregando: boolean;
@@ -520,9 +353,9 @@ function ConfiguracaoFidelizacao({
     <section className="mb-7 space-y-5" aria-labelledby="configuracao-fidelizacao">
       <h2 className="text-xs font-bold tracking-widest text-muted-foreground" id="configuracao-fidelizacao">{t.titulo}</h2>
       {aniversario && aniversarioMensagem && (
-        <article className="rounded-xl border bg-card p-6">
+        <article className="rounded-xl border bg-card p-6" data-slot="automacao-cartao">
           <div className="flex items-center gap-2.5">
-            <Cake className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />
+            {visualV2 ? <SeloDeAssunto assunto="aniversario" /> : <Cake className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />}
             <h2 className="text-base font-bold">{t.aniversario.titulo}</h2>
             <div className="ml-auto"><Switch checked={aniversario.valor === "true"} aria-label={t.aniversario.alternar} onCheckedChange={(valor) => mutacao.mutate({ chave: aniversario.chave, valor: String(valor) })} /></div>
           </div>
@@ -531,9 +364,9 @@ function ConfiguracaoFidelizacao({
           <FeedbackConfiguracao t={t} mutacao={mutacao} />
         </article>
       )}
-      <article className="rounded-xl border bg-card p-6">
+      <article className="rounded-xl border bg-card p-6" data-slot="automacao-cartao">
         <div className="flex items-center gap-2.5">
-          <Gift className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />
+          {visualV2 ? <SeloDeAssunto assunto="festivas" /> : <Gift className="size-[calc(var(--tamanho-icone-interface)*1.25)] text-primary" />}
           <h2 className="text-base font-bold">{t.festivas.titulo}</h2>
         </div>
         <div className="mt-4 space-y-2">
@@ -631,8 +464,8 @@ function FeedbackConfiguracao({ t, mutacao }: { t: Textos["automacao"]["fideliza
   return null;
 }
 
-function CabecalhoLista({ contagem, botao, pendente, onNovo }: { contagem: string; botao: string; pendente: boolean; onNovo?: () => void }) {
-  return <div className="flex items-center justify-between gap-4"><span className="text-sm font-bold text-muted-foreground">{contagem}</span>{onNovo && <Button variant="outline" size="sm" disabled={pendente} onClick={onNovo}><Plus className="size-(--tamanho-icone-interface)" />{botao}</Button>}</div>;
+function CabecalhoLista({ assunto, contagem, botao, pendente, onNovo }: { assunto?: AssuntoDaAutomacao; contagem: string; botao: string; pendente: boolean; onNovo?: () => void }) {
+  return <div className="flex items-center justify-between gap-4"><span className="flex items-center gap-3 text-sm font-bold text-muted-foreground">{assunto && <SeloDeAssunto assunto={assunto} />}{contagem}</span>{onNovo && <Button variant="outline" size="sm" disabled={pendente} onClick={onNovo}><Plus className="size-(--tamanho-icone-interface)" />{botao}</Button>}</div>;
 }
 
 function CardFollowUp({ regra, ativo, autoFocus, t, onAtivar, onSalvar, onAlternar, onExcluir }: {
@@ -725,7 +558,7 @@ function TopoCard({ gatilho, ativo, t, onAlternar, onExcluir }: { gatilho: strin
     <div className="flex flex-wrap items-center gap-3">
       <span className="rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-accent-foreground">{gatilho}</span>
       <div className="ml-auto flex items-center gap-2.5">
-        <span className={cn("text-xs font-bold", ativo ? "text-cor-sucesso" : "text-muted-foreground")}>{ativo ? t.regras.ativo : t.regras.inativo}</span>
+        <span data-slot={ativo ? "automacao-regra-ativa" : undefined} className={cn("text-xs font-bold", ativo ? "text-cor-sucesso" : "text-muted-foreground")}>{ativo ? t.regras.ativo : t.regras.inativo}</span>
         <Switch checked={ativo} disabled={!onAlternar} aria-label={ativo ? t.regras.desativar : t.regras.ativar} onCheckedChange={() => onAlternar?.()} />
         {onExcluir && <Button variant="ghost" size="icon-sm" aria-label={t.regras.excluir} onClick={onExcluir}><Trash2 className="size-(--tamanho-icone-interface)" /></Button>}
       </div>
@@ -744,8 +577,6 @@ function CampoMensagem({ id, valor, erro, t, onChange, onBlur }: { id: string; v
   );
 }
 
-function ErroCampo({ texto }: { texto: string }) { return <p role="alert" className="mt-1.5 text-xs text-destructive">{texto}</p>; }
-
 function PreviewWhatsApp({ textos, preview }: { textos: Textos; preview: Preview }) {
   const t = textos.automacao.regras;
   const nomeInstancia = textos.app.marca;
@@ -761,7 +592,7 @@ function PreviewWhatsApp({ textos, preview }: { textos: Textos; preview: Preview
           <Phone className="size-4" /><MoreVertical className="size-5" />
         </div>
         <div className="flex flex-1 flex-col justify-end gap-3 overflow-hidden bg-muted/70 p-3" data-slot="automacao-previa-corpo">
-          <div className="text-center"><span className="rounded-lg bg-cor-sucesso/10 px-3 py-1 text-[0.65rem] font-bold text-cor-sucesso">{t.hoje}</span></div>
+          <div className="text-center"><span data-slot="automacao-previa-data" className="rounded-lg bg-cor-sucesso/10 px-3 py-1 text-[0.65rem] font-bold text-cor-sucesso">{t.hoje}</span></div>
           <div className="flex justify-start"><div className="max-w-[84%] rounded-lg rounded-tl-sm bg-card px-3 py-2 text-sm shadow-sm"><span className="whitespace-pre-wrap break-words leading-relaxed">{mensagem}</span><span className="ml-2 float-right mt-1 text-[0.625rem] text-muted-foreground">{t.horario}</span></div></div>
         </div>
         <div className="flex items-center gap-2 bg-muted/70 p-3" data-slot="automacao-previa-rodape">
@@ -823,54 +654,4 @@ function CardDeTelemetria({ icone, tom, rotulo, valor, status, rotuloAtivo, rotu
   return (
     <div className="flex items-center gap-3.5 rounded-xl border bg-card px-4 py-4"><div className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", tom)}>{icone}</div><div className="min-w-0"><p className="text-xs font-semibold tracking-wide text-muted-foreground">{rotulo}</p>{status != null ? <p className={cn("mt-1 flex items-center gap-1.5 text-sm font-bold", status ? "text-cor-sucesso" : "text-cor-erro")}><span className={cn("size-2 rounded-full", status ? "bg-cor-sucesso" : "bg-cor-erro")} />{status ? rotuloAtivo : rotuloInativo}</p> : <p className="mt-0.5 text-2xl font-bold tracking-tight">{valor}</p>}</div></div>
   );
-}
-
-/**
- * Parâmetros gravados mas sem leitor: nem o CRM nem a Automação usam o valor (o follow-up usa as
- * próprias regras e chaves followup.limite_*, a fidelização usa os dias de cada regra). Ficam só
- * leitura com o selo "Em breve" até existir quem os aplique.
- */
-const PARAMETROS_SEM_EFEITO = new Set([
-  "followup.primeiro.minutos", "followup.segundo.minutos", "followup.tentativas.maximo",
-  "fidelizacao.dias_sem_contato", "campanha.intervalo_padrao_dias", "ia.resumo.a_cada_mensagens",
-]);
-
-function LinhaParametro({ parametro, editavel, textosOcultos = false, emBreve = false }: { parametro: ParametroAutomacao; editavel: boolean; textosOcultos?: boolean; emBreve?: boolean }) {
-  const t = useTextos().automacao;
-  const atualizar = useAtualizarParametroAutomacao();
-  const [valor, setValor] = useState(parametro.valor);
-  const alterado = valor !== parametro.valor;
-  const foraDaFaixa = valorForaDaFaixa(parametro, valor);
-  const podeSalvar = alterado && !foraDaFaixa && !atualizar.isPending;
-  const temFaixa = parametro.valorMin != null || parametro.valorMax != null;
-  return (
-    <div className={textosOcultos ? undefined : "rounded-lg border p-4"}><div className={textosOcultos ? "sr-only" : "flex flex-wrap items-start justify-between gap-3"}><div className="min-w-0"><p className="flex flex-wrap items-center gap-2 text-sm font-medium">{parametro.descricao ?? parametro.chave}{emBreve && t.emBreve && <SeloEmBreve texto={t.emBreve.selo} />}</p>{emBreve && t.emBreve && <p className="text-xs text-muted-foreground">{t.emBreve.parametro}</p>}<p className="font-mono text-xs text-muted-foreground">{parametro.chave}</p></div>{parametro.tipo !== "BOOLEAN" && temFaixa && <p className="shrink-0 text-xs text-muted-foreground">{t.faixaLabel}: {parametro.valorMin ?? "—"}–{parametro.valorMax ?? "—"}{parametro.unidade ? ` ${parametro.unidade}` : ""}</p>}</div><fieldset disabled={emBreve} className="mt-3 flex flex-wrap items-center gap-3"><CampoValor parametro={parametro} valor={valor} onChange={setValor} />{foraDaFaixa && <ErroCampo texto={t.erroFaixa} />}{atualizar.isError && <ErroCampo texto={t.erroSalvar} />}{editavel && <Button size="sm" disabled={!podeSalvar} onClick={() => atualizar.mutate({ chave: parametro.chave, valor })} className="ml-auto">{atualizar.isPending ? t.salvando : t.salvar}</Button>}</fieldset></div>
-  );
-}
-
-function CampoValor({ parametro, valor, onChange }: { parametro: ParametroAutomacao; valor: string; onChange: (valor: string) => void }) {
-  const t = useTextos().automacao;
-  if (parametro.tipo === "BOOLEAN") {
-    const ligado = valor === "true";
-    return (
-      <div className="flex items-center gap-2 text-sm">
-        <Switch
-          checked={ligado}
-          aria-label={parametro.descricao ?? parametro.chave}
-          onCheckedChange={(proximo) => onChange(proximo ? "true" : "false")}
-        />
-        <span>{ligado ? t.ativado : t.desativado}</span>
-      </div>
-    );
-  }
-  if (parametro.tipo === "TEXT") return <Textarea value={valor} onChange={(evento) => onChange(evento.target.value)} rows={2} className="min-w-64 flex-1" />;
-  return <Input type="number" inputMode="decimal" step={parametro.tipo === "DECIMAL" ? "any" : "1"} min={parametro.valorMin ?? undefined} max={parametro.valorMax ?? undefined} value={valor} onChange={(evento) => onChange(evento.target.value)} className="w-32" />;
-}
-
-function valorForaDaFaixa(parametro: ParametroAutomacao, valor: string): boolean {
-  if (parametro.tipo !== "INT" && parametro.tipo !== "DECIMAL") return false;
-  const numero = Number(valor);
-  if (Number.isNaN(numero)) return true;
-  if (parametro.valorMin != null && numero < parametro.valorMin) return true;
-  return parametro.valorMax != null && numero > parametro.valorMax;
 }

@@ -17,6 +17,7 @@ import type { StatusAtendimento } from "@/lib/atendimento/types";
 import { useTransferirAtendimento } from "@/lib/atendimento/use-transferir-finalizar";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { useTextos } from "@/lib/config/textos-provider";
+import { useFeriasVigentes } from "@/lib/equipe/ferias";
 import { recebeAtendimento } from "@/lib/equipe/papel";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 
@@ -38,6 +39,7 @@ export function DialogoTransferir({ atendimentoId, status, responsavelId, aberto
   const usuarioId = useAuthStore((estado) => estado.usuarioId);
   const transferir = useTransferirAtendimento();
   const capacidades = useCapacidades();
+  const deFerias = useFeriasVigentes();
   const podeDevolver = capacidades.pode("atendimentos.devolver_ia");
   const podeTransferir = capacidades.pode("atendimentos.transferir");
   const potencial = status === "EM_IA";
@@ -59,6 +61,8 @@ export function DialogoTransferir({ atendimentoId, status, responsavelId, aberto
       : undefined;
   const destinosExcluidos = new Set([usuarioId, responsavelId].filter((id): id is string => Boolean(id)));
   const destinosDisponiveis = (destinos.data ?? []).filter((destino) => !destinosExcluidos.has(destino.id));
+
+  const selos = new Map([...deFerias].map(([id, ate]) => [id, textos.seloFerias.replace("{data}", ate)]));
 
   function transferirPara(paraAtendenteId: string | null, destinoNome: string | null) {
     transferir.mutate({ atendimentoId, paraAtendenteId, destinoNome }, { onSuccess: onFechar });
@@ -113,6 +117,7 @@ export function DialogoTransferir({ atendimentoId, status, responsavelId, aberto
           )}
           {podeEscolherDestino && destinosDisponiveis.length > 0 && (
             <SeletorDestinoAtendimento
+              selos={selos}
               key={aberto ? "aberto" : "fechado"}
               destinos={destinosDisponiveis}
               desabilitado={transferir.isPending}

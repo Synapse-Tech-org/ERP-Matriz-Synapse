@@ -82,10 +82,10 @@
 
 .armazenamento { padding: 0 14px; color: var(--muted-foreground); font-size: 12.5px; white-space: nowrap; }
 .armazenamento strong { color: var(--foreground); font-weight: 600; }
-.armazenamento progress { width: 64px; height: 6px; overflow: hidden; appearance: none; border: none; border-radius: 999px; background: var(--muted); color: var(--v2-azul); }
+.armazenamento progress { width: 64px; height: 6px; overflow: hidden; appearance: none; border: none; border-radius: 999px; background: var(--muted); color: var(--cor-enfase, var(--v2-azul)); }
 .armazenamento progress::-webkit-progress-bar { border-radius: 999px; background: var(--muted); }
-.armazenamento progress::-webkit-progress-value { border-radius: 999px; background: var(--v2-azul); }
-.armazenamento progress::-moz-progress-bar { border-radius: 999px; background: var(--v2-azul); }
+.armazenamento progress::-webkit-progress-value { border-radius: 999px; background: var(--cor-enfase, var(--v2-azul)); }
+.armazenamento progress::-moz-progress-bar { border-radius: 999px; background: var(--cor-enfase, var(--v2-azul)); }
 .ordenacao { min-width: 144px; height: 40px; padding: 0 10px 0 12px; color: var(--foreground); font-size: 13.5px; font-weight: 500; }
 .ordenacao svg { color: var(--muted-foreground); }
 
@@ -110,7 +110,7 @@
   box-shadow: var(--sombra-sm);
 }
 .cartao { display: flex; flex-direction: column; }
-.cartao:hover { border-color: color-mix(in srgb, var(--v2-azul) 20%, var(--border)); }
+.cartao:hover { border-color: color-mix(in srgb, var(--cor-enfase, var(--v2-azul)) 20%, var(--border)); }
 .miniatura {
   position: relative;
   display: grid;
@@ -203,10 +203,10 @@
 }
 .botaoDestaque { background: var(--primary); color: var(--primary-foreground); box-shadow: var(--sombra-primaria); }
 .botaoDestaque:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--v2-contraste-escuro)); }
-.botaoPerigo { background: var(--destructive); color: var(--v2-contraste-claro); }
+.botaoPerigo { background: var(--cor-perigo-fundo, var(--destructive)); color: var(--v2-contraste-claro); }
 .acaoIcone { width: 34px; min-height: 34px; padding: 0; border-radius: 10px; color: var(--muted-foreground); }
 .botaoSecundario:hover:not(:disabled), .acaoIcone:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
-.enviarArquivo { min-width: 0; min-height: 34px; padding: 0 8px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 9%, var(--card)); color: var(--primary); font-size: 13px; }
+.enviarArquivo { min-width: 0; min-height: 34px; padding: 0 8px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 9%, var(--card)); color: var(--primary-texto, var(--primary)); font-size: 13px; }
 .enviarArquivo:hover { background: color-mix(in srgb, var(--primary) 16%, var(--card)); }
 :is(.botaoDestaque, .botaoPerigo, .botaoSecundario, .acaoIcone):disabled { opacity: 0.55; cursor: not-allowed; }
 .menuDeAcoes { min-width: 200px; max-width: min(320px, calc(100vw - 16px)); padding: 5px; border-radius: 14px; font-size: 13.5px; }
@@ -243,7 +243,7 @@
 .vazio span { display: grid; width: 56px; height: 56px; place-items: center; border-radius: 50%; background: var(--muted); color: var(--muted-foreground); }
 .vazio strong { margin-top: 14px; font-size: 15px; font-weight: 600; }
 .vazio p { margin-top: 4px; color: var(--muted-foreground); font-size: 13px; }
-.arrastando { position: absolute; inset: 0; z-index: 10; display: grid; align-content: center; justify-items: center; gap: 10px; border: 2px dashed var(--v2-azul); border-radius: 18px; background: color-mix(in srgb, var(--v2-azul) 10%, var(--card)); color: var(--v2-azul); pointer-events: none; }
+.arrastando { position: absolute; inset: 0; z-index: 10; display: grid; align-content: center; justify-items: center; gap: 10px; border: 2px dashed var(--cor-enfase, var(--v2-azul)); border-radius: 18px; background: color-mix(in srgb, var(--cor-enfase, var(--v2-azul)) 10%, var(--card)); color: var(--cor-enfase-texto, var(--v2-azul)); pointer-events: none; }
 .arrastando svg { width: 40px; height: 40px; }
 
 .fundoDialogo { background: color-mix(in srgb, var(--v2-contraste-escuro) 34%, transparent); backdrop-filter: blur(4px); }
@@ -254,7 +254,7 @@
 .corpoDialogo { display: grid; gap: 14px; padding: 0 24px 22px; }
 .rodapeDialogo { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 35%, var(--card)); }
 .zonaDeUpload { padding: clamp(16px, 4vh, 36px) 20px; border: 1.5px dashed var(--borda-forte, var(--border)); border-radius: 18px; background: color-mix(in srgb, var(--muted) 35%, var(--card)); text-align: center; }
-.iconeUpload { display: block; width: 52px; height: 52px; margin: 0 auto 14px; padding: 14px; border: 1px solid var(--border); border-radius: 50%; background: var(--card); color: var(--v2-azul); }
+.iconeUpload { display: block; width: 52px; height: 52px; margin: 0 auto 14px; padding: 14px; border: 1px solid var(--border); border-radius: 50%; background: var(--card); color: var(--cor-enfase-texto, var(--v2-azul)); }
 .zonaDeUpload > strong { font-size: 14.5px; font-weight: 600; }
 .zonaDeUpload > p { margin: 4px 0 16px; color: var(--muted-foreground); font-size: 13px; }
 .fila { display: grid; max-height: 180px; gap: 7px; margin-top: 14px; overflow: auto; text-align: start; }
@@ -296,7 +296,7 @@
   font-size: 13.5px;
   font-weight: 500;
 }
-.aviso[data-erro] { background: var(--destructive); }
+.aviso[data-erro] { background: var(--cor-perigo-fundo, var(--destructive)); }
 .aviso > svg { width: 18px; height: 18px; flex: none; color: color-mix(in srgb, var(--v2-verde) 75%, var(--v2-contraste-claro)); }
 .aviso button { padding: 6px 8px; border-radius: 10px; background: color-mix(in srgb, var(--v2-contraste-claro) 13%, transparent); }
 .aviso button svg { width: 16px; height: 16px; }

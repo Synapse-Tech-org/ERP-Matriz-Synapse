@@ -14,10 +14,13 @@ Chaves de sistema aceitas:
 - `BOAS_VINDAS`, `FORA_DO_EXPEDIENTE`, `FERIADO`
 - `TRANSFERENCIA_PARA_ATENDENTE`, `SEM_ATENDENTES_DISPONIVEIS`, `AVISO_DE_DEMORA`, `APRESENTACAO_DO_ATENDENTE`
 - `FINALIZACAO_DO_ATENDIMENTO`, `ENCERRAMENTO_POR_INATIVIDADE`, `PEDIDO_DE_AVALIACAO`, `AGRADECIMENTO_PELA_AVALIACAO`
+- `TRANSFERENCIA_INDISPONIVEL`, `TRANSFERENCIA_AGUARDANDO_ATENDENTE`, `TRANSFERENCIA_AGUARDANDO_FORA_EXPEDIENTE`
+
+As três últimas são da automação com fila de espera, que tem texto padrão para quando não há mensagem ativa. Depois que uma delas for gravada, um backend anterior a elas responde 503 em `/internal/v1/mensagens-sistema`: antes de voltar a versão, remova esses itens.
 
 ## Configuração
 
-A migration cadastra dois parâmetros vazios. Uma conta com permissão para editar parâmetros da automação pode preenchê-los em Automação → Geral → Parâmetros avançados ou via `PUT /api/v1/automacao/config/{chave}` autenticado com JWT. Envie `valor` como string contendo um array JSON.
+A migration cadastra dois parâmetros vazios. Uma conta com permissão para editar parâmetros da automação pode preenchê-los em Automação → Base de conhecimento e Mensagens do sistema (no layout V1, em Parâmetros avançados) ou via `PUT /api/v1/automacao/config/{chave}` autenticado com JWT. Envie `valor` como string contendo um array JSON.
 
 - `ia.faq` recebe `[{"pergunta":"Qual o horário?","resposta":"Segunda a sexta.","ativo":true}]`.
 - `automacao.mensagens_sistema` recebe `[{"chave":"BOAS_VINDAS","texto":"Olá, {{nome}}!","ativo":true}]`.
@@ -34,6 +37,7 @@ por vez em `GET /internal/v1/automation-config/{chave}`, com `X-Synapse-Token`.
 | --- | --- | --- | --- |
 | `ia.saudacao.habilitada` | `BOOLEAN` | `false` | Liga a saudação por horário na primeira resposta da IA. O executor define as faixas horárias. |
 | `ia.distribuicao.por_setor` | `BOOLEAN` | `false` | Liga a triagem por setor. O executor oferece setores ativos que recebem da triagem e passa o `setorId` selecionado ao rodízio do CRM. |
+| `ia.distribuicao.fila_aguardando_humano` | `BOOLEAN` | `false` | Com `true`, `POST /internal/v1/atendimentos/{id}/aguardar-atendente` guarda na fila quem não pôde ser transferido por ninguém estar online (`202`) e o CRM tenta de novo; com `false` o endpoint responde `409 FUNCIONALIDADE_DESABILITADA`. A automação avisa o cliente só com `primeiraVez=true` (docs/21, seção 11). |
 | `ia.distribuicao.fora_expediente` | `TEXT` | `{"ativa":false}` | Guarda a configuração de encaminhamento fora do expediente, com setores, termos de identificação e aviso de indisponibilidade definidos pelo executor. Se o encaminhamento falhar, o executor pode oferecer a lista de atendentes disponíveis. |
 
 O campo `valor` da API é sempre uma string. Compare os booleanos com `"true"` e interprete

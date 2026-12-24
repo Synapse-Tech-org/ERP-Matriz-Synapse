@@ -13,5 +13,5 @@ public interface PainelOperacionalRepositorio {
             Instant agora, Instant inicioDia, Instant fimDia, int limiteMinutos, FiltroOperacional filtro);
     List<PainelOperacional.Conversa> listar(VisibilidadeLead visibilidade, UUID usuarioId,
             Instant agora, Instant inicioDia, Instant fimDia, int limiteMinutos,
-            FiltroOperacional filtro, Instant depoisDe, UUID depoisId, int tamanho);
+            FiltroOperacional filtro, Instant depoisDe, UUID depoisId, int tamanho, boolean fixadosPrimeiro);
 }

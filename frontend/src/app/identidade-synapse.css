@@ -261,9 +261,9 @@
 }
 
 .synapse-login__opcoes {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
 }
 
 .synapse-login__lembrar {
@@ -273,6 +273,13 @@
   color: var(--synapse-login-texto-suave);
   font-size: 0.8125rem;
   font-weight: 560;
+}
+
+.synapse-login__lembrar-ajuda {
+  margin: 0;
+  padding-inline-start: 1.625rem;
+  color: var(--synapse-login-texto-suave);
+  font-size: 0.75rem;
 }
 
 .synapse-login__checkbox {

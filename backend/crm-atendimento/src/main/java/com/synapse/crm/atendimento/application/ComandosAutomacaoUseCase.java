@@ -7,12 +7,15 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.synapse.crm.atendimento.application.filahumano.AguardarAtendenteDaAutomacaoUseCase;
+import com.synapse.crm.atendimento.application.filahumano.AguardarAtendenteResposta;
 import com.synapse.crm.atendimento.application.informacoeschatbot.RegistrarInformacoesDoChatbotUseCase;
 import com.synapse.crm.atendimento.application.internal.CriarLembreteDaAutomacaoUseCase;
 import com.synapse.crm.atendimento.application.origem.OrigemDaMensagem;
@@ -34,6 +37,7 @@ public class ComandosAutomacaoUseCase {
     private final ClassificarNegociacaoDoAtendimentoUseCase classificarNegociacao;
     private final RegistrarResultadoVendaUseCase resultadosVenda;
     private final RegistrarInformacoesDoChatbotUseCase informacoesDoChatbot;
+    private final AguardarAtendenteDaAutomacaoUseCase aguardarAtendente;
     private final IdempotenciaDeComandoAutomacao idempotencia;
     private final ObjectMapper json;
 
@@ -46,6 +50,7 @@ public class ComandosAutomacaoUseCase {
             ClassificarNegociacaoDoAtendimentoUseCase classificarNegociacao,
             RegistrarResultadoVendaUseCase resultadosVenda,
             RegistrarInformacoesDoChatbotUseCase informacoesDoChatbot,
+            AguardarAtendenteDaAutomacaoUseCase aguardarAtendente,
             IdempotenciaDeComandoAutomacao idempotencia,
             ObjectMapper json) {
         this.responder = responder;
@@ -56,6 +61,7 @@ public class ComandosAutomacaoUseCase {
         this.classificarNegociacao = classificarNegociacao;
         this.resultadosVenda = resultadosVenda;
         this.informacoesDoChatbot = informacoesDoChatbot;
+        this.aguardarAtendente = aguardarAtendente;
         this.idempotencia = idempotencia;
         this.json = json;
     }
@@ -92,7 +98,14 @@ public class ComandosAutomacaoUseCase {
                 atendimentoId,
                 atendenteId.toString(),
                 TransferenciaResposta.class,
-                () -> TransferenciaResposta.de(transferir.executar(atendimentoId, atendenteId)));
+                () -> {
+                    TransferenciaDireta direta = transferir.executar(atendimentoId, atendenteId);
+                    return TransferenciaResposta.daDistribuicao(
+                            direta.atendimento(),
+                            transferir.dentroDoExpediente(),
+                            direta.destinoOriginalId(),
+                            direta.destinoEmFerias());
+                });
     }
 
     @PreAuthorize("hasRole('SERVICO')")
@@ -126,7 +139,33 @@ public class ComandosAutomacaoUseCase {
                 atendimentoId,
                 setorId == null ? "" : "setor=" + setorId,
                 TransferenciaResposta.class,
-                () -> TransferenciaResposta.de(transferir.executarNoSetor(atendimentoId, setorId)));
+                () -> {
+                    var atendimento = transferir.executarNoSetor(atendimentoId, setorId);
+                    return TransferenciaResposta.daDistribuicao(
+                            atendimento, transferir.dentroDoExpediente(), null, false);
+                });
+    }
+
+    /**
+     * Fila de nova tentativa (E241). Ordem: chave (400) → replay de operacao ja concluida (resposta original, mesmo com
+     * a chave desligada) → so para operacao nova: chave de funcionalidade (409) e atendimento inexistente (404) antes
+     * da reserva, e o estado do atendimento (409) sob o lock de distribuicao. O setor entra na impressao digital: a
+     * mesma chave com outro setor e conflito, nao replay.
+     */
+    @PreAuthorize("hasRole('SERVICO')")
+    @Transactional(transactionManager = Pools.CHAT_TRANSACTION_MANAGER)
+    public AguardarAtendenteResposta aguardarAtendente(UUID atendimentoId, String chave, UUID setorId) {
+        return executar(
+                chave,
+                "AGUARDAR_ATENDENTE",
+                atendimentoId,
+                setorId == null ? "" : "setor=" + setorId,
+                AguardarAtendenteResposta.class,
+                () -> {
+                    aguardarAtendente.exigirHabilitada();
+                    aguardarAtendente.exigirExistente(atendimentoId);
+                },
+                () -> aguardarAtendente.executar(atendimentoId, setorId));
     }
 
     @PreAuthorize("hasRole('SERVICO')")
@@ -333,10 +372,34 @@ public class ComandosAutomacaoUseCase {
         }
     }
 
-    public record TransferenciaResposta(UUID atendimentoId, UUID atendenteId, String status) {
+    /**
+     * Os quatro últimos campos são aditivos (E242) e só vêm nas respostas de distribuição; o {@code modo-ia}, que usa
+     * o mesmo formato, continua com os três de sempre.
+     */
+    public record TransferenciaResposta(
+            UUID atendimentoId,
+            UUID atendenteId,
+            String status,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean dentroDoExpediente,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean redirecionadoPorFerias,
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID destinoOriginalId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean destinoEmFerias) {
+
         static TransferenciaResposta de(Atendimento atendimento) {
             return new TransferenciaResposta(
-                    atendimento.id(), atendimento.atendenteId(), atendimento.status().name());
+                    atendimento.id(), atendimento.atendenteId(), atendimento.status().name(), null, null, null, null);
+        }
+
+        static TransferenciaResposta daDistribuicao(
+                Atendimento atendimento, boolean dentroDoExpediente, UUID destinoOriginalId, boolean destinoEmFerias) {
+            return new TransferenciaResposta(
+                    atendimento.id(),
+                    atendimento.atendenteId(),
+                    atendimento.status().name(),
+                    dentroDoExpediente,
+                    destinoOriginalId != null,
+                    destinoOriginalId,
+                    destinoEmFerias);
         }
     }
 

@@ -18,6 +18,9 @@ interface OpcoesFrontendV2 {
   telefoneDoLead?: string;
   /** Concede `atendimentos.iniciar_conversa` (botão + Novo atendimento). Ausente = como antes. */
   iniciaConversa?: boolean;
+  /** Abre a Gestão sem ligar `equipe.ver`. Ausente = segue `acessaEquipe`, como antes. */
+  acessaGestao?: boolean;
+  capacidadesExtras?: string[];
 }
 
 export const temaFixture = JSON.parse(readFileSync(resolve("../backend/crm-app/src/main/resources/tema.json"), "utf8"));
@@ -38,9 +41,9 @@ export const cartoesFixture = Array.from({ length: 15 }, (_, indice) => ({
 }));
 
 export async function prepararFrontendV2(page: Page, opcoes: OpcoesFrontendV2 = {}) {
-  const { features = [], quantidade = 15, tema: temaDaFixture = temaFixture, dashboard, painelOperacional, contatosChat, acessaEquipe = false, acessaClientes = true, telefoneDoLead, iniciaConversa = false } = opcoes;
+  const { features = [], quantidade = 15, tema: temaDaFixture = temaFixture, dashboard, painelOperacional, contatosChat, acessaEquipe = false, acessaClientes = true, telefoneDoLead, iniciaConversa = false, acessaGestao = acessaEquipe, capacidadesExtras = [] } = opcoes;
   const cartoes = cartoesFixture;
-  await page.request.post("http://127.0.0.1:38981/__fixture/tema", { data: temaDaFixture });
+  await page.request.post(`http://127.0.0.1:${process.env.FIXTURE_CONFIG_PORT ?? 38981}/__fixture/tema`, { data: temaDaFixture });
   const chamadas: string[] = [];
   const requisicoes: string[] = [];
   const desconhecidas: string[] = [];
@@ -86,8 +89,8 @@ export async function prepararFrontendV2(page: Page, opcoes: OpcoesFrontendV2 = 
     else if (caminho === "/leads/integracoes/darwin") corpo = { habilitado: false };
     else if (caminho === "/gestao/permissoes/minhas") corpo = {
       usuarioId, papel: "ATENDENTE", revisao: "fixture",
-      acessaGestao: acessaEquipe,
-      capacidades: Object.fromEntries(["atendimentos.ver", "atendimentos.responder", "contatos.ver", "contatos.editar", ...(features.includes("chat_interno") ? ["chat_interno.usar"] : []), ...(acessaClientes ? ["clientes.acessar"] : []), ...(dashboard ? ["dashboard.ver"] : []), ...(painelOperacional ? ["atendimentos.painel_operacional"] : []), ...(acessaEquipe ? ["equipe.ver"] : []), ...(iniciaConversa ? ["atendimentos.iniciar_conversa"] : [])].map((chave) => [chave, { permitido: true, alcance: "MEUS" }])),
+      acessaGestao,
+      capacidades: Object.fromEntries(["atendimentos.ver", "atendimentos.responder", "contatos.ver", "contatos.editar", ...(features.includes("chat_interno") ? ["chat_interno.usar"] : []), ...(acessaClientes ? ["clientes.acessar"] : []), ...(dashboard ? ["dashboard.ver"] : []), ...(painelOperacional ? ["atendimentos.painel_operacional"] : []), ...(acessaEquipe ? ["equipe.ver"] : []), ...(iniciaConversa ? ["atendimentos.iniciar_conversa"] : []), ...capacidadesExtras].map((chave) => [chave, { permitido: true, alcance: "MEUS" }])),
     };
     else if (caminho === "/me") corpo = { id: usuarioId, nome: "Pessoa de teste", papel: "ATENDENTE", presenca: "ONLINE", usuarioTeste: false };
     else if (caminho === "/config/canal") corpo = { exigeTemplateForaDaJanela: false, gerenciaTemplates: false };
@@ -110,6 +113,9 @@ export async function prepararFrontendV2(page: Page, opcoes: OpcoesFrontendV2 = 
     else if (caminho === "/atendimentos/contagem") corpo = { TODOS: quantidade, ATIVOS: quantidade, PENDENTES: 0, POTENCIAIS: 0, FINALIZADOS: 0 };
     else if (caminho.endsWith("/estado")) corpo = { cartao, versao: 1, participantes: [], usuarioAtualEhResponsavel: true, usuarioAtualParticipa: false, podeEnviar: true };
     else if (caminho.endsWith("/leitura")) { await rota.fulfill({ status: 204 }); return; }
+    // E244: marcas pessoais do card. O ouvinte de notificações lê os silenciados em toda página.
+    else if (caminho === "/atendimentos/silenciados") corpo = [];
+    else if (/^\/atendimentos\/[^/]+\/(nao-lida|fixado|silenciado)$/.test(caminho)) { await rota.fulfill({ status: 204 }); return; }
     else if (caminho.endsWith("/mensagens")) corpo = { mensagens: [{
       id: "d0000000-0000-4000-8000-000000000001", atendimentoId: cartao.atendimentoId,
       remetenteTipo: "LEAD", remetenteId: null, remetenteNome: null, tipo: "TEXTO",

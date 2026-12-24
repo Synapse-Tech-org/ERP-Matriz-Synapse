@@ -407,7 +407,7 @@
   padding: 10px;
   border-radius: 50%;
   background: var(--accent);
-  color: var(--primary);
+  color: var(--primary-texto, var(--primary));
 }
 
 .gestao :global(tr[data-status="RASCUNHO"]) :global([data-slot="campanha-nome"]) > svg,

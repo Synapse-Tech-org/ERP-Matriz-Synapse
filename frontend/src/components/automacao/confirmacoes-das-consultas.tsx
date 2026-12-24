@@ -10,6 +10,8 @@ import { useAtualizarParametroAutomacao, useConfiguracaoAutomacao } from "@/lib/
 import { useTextos } from "@/lib/config/textos-provider";
 import { useCapacidades } from "@/lib/gestao/use-capacidades";
 
+import { SeloDeAssunto } from "./v2/selo-de-assunto";
+
 const chave = "clinica.regua_consultas";
 const mensagens = ["confirmacao", "lembrete", "reengajamento"] as const;
 const horario = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
@@ -58,8 +60,8 @@ function Editor({ inicial }: { inicial: Regua }) {
       salvar.mutate({ chave, valor: JSON.stringify(resultado.data) });
     }}>
       <fieldset disabled={!editar || salvar.isPending} className="space-y-3 rounded-2xl border bg-card p-5">
-        <legend className="px-2 text-sm font-semibold">{t.janela}</legend>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <legend className="float-left mb-4 flex w-full items-center gap-3 text-[15.5px] font-semibold"><SeloDeAssunto assunto="janelaClinica" />{t.janela}</legend>
+        <div className="clear-both grid gap-4 sm:grid-cols-3">
           {(["inicio", "fim"] as const).map((campo) => (
             <label key={campo} className="grid gap-2 text-sm font-medium">
               {t[campo]}
@@ -79,16 +81,18 @@ function Editor({ inicial }: { inicial: Regua }) {
           <p role="alert" className="text-sm text-destructive">{t.erroJanela}</p>
         )}
       </fieldset>
-      <fieldset disabled={!editar || salvar.isPending} className="grid gap-4 rounded-2xl border bg-card p-5">
-        <legend className="px-2 text-sm font-semibold">{t.mensagens}</legend>
-        {mensagens.map((campo) => (
-          <label key={campo} className="grid gap-2 text-sm font-medium">
-            {t[campo]}
-            <Textarea maxLength={2000} value={rascunho[campo]} onChange={(evento) => {
-              definir({ ...rascunho, [campo]: evento.target.value });
-            }} />
-          </label>
-        ))}
+      <fieldset disabled={!editar || salvar.isPending} className="rounded-2xl border bg-card p-5">
+        <legend className="float-left mb-4 flex w-full items-center gap-3 text-[15.5px] font-semibold"><SeloDeAssunto assunto="mensagensClinicas" />{t.mensagens}</legend>
+        <div className="clear-both grid gap-4">
+          {mensagens.map((campo) => (
+            <label key={campo} className="grid gap-2 text-sm font-medium">
+              {t[campo]}
+              <Textarea maxLength={2000} value={rascunho[campo]} onChange={(evento) => {
+                definir({ ...rascunho, [campo]: evento.target.value });
+              }} />
+            </label>
+          ))}
+        </div>
       </fieldset>
       {salvar.isError && <p role="alert" className="text-sm text-destructive">{automacao.erro}</p>}
       {salvar.isSuccess && !alterado && <p role="status" className="text-sm text-cor-sucesso">{t.salvo}</p>}

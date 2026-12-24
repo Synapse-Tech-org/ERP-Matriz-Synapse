@@ -93,19 +93,36 @@ class SetorRepositorioJdbc implements SetorRepositorio {
     }
 
     @Override
-    public void atribuir(UUID usuarioId, UUID setorId, UUID atribuidoPorId) {
-        // Apagar e inserir na mesma transação, e não ON CONFLICT (usuario_id): trocar de setor continua certo
-        // no dia em que o índice de "um setor por usuário" for removido.
-        jdbc.update("DELETE FROM usuario_setor WHERE usuario_id = ?", usuarioId);
-        jdbc.update(
-                "INSERT INTO usuario_setor (usuario_id, setor_id, atribuido_por_id) VALUES (?, ?, ?)",
-                usuarioId,
-                setorId,
-                atribuidoPorId);
+    public List<UUID> setoresDoUsuario(UUID usuarioId) {
+        return jdbc.query(
+                """
+                SELECT us.setor_id
+                  FROM usuario_setor us
+                  JOIN setor s ON s.id = us.setor_id
+                 WHERE us.usuario_id = ?
+                 ORDER BY lower(s.nome), s.id
+                """,
+                (linha, indice) -> linha.getObject("setor_id", UUID.class),
+                usuarioId);
     }
 
     @Override
-    public boolean remover(UUID usuarioId) {
-        return jdbc.update("DELETE FROM usuario_setor WHERE usuario_id = ?", usuarioId) > 0;
+    public void substituir(UUID usuarioId, List<UUID> setorIds, UUID atribuidoPorId) {
+        // Só apaga o que saiu e só insere o que entrou: quem continua no setor mantém a data e o autor originais.
+        List<UUID> atuais = setoresDoUsuario(usuarioId);
+        for (UUID atual : atuais) {
+            if (!setorIds.contains(atual)) {
+                jdbc.update("DELETE FROM usuario_setor WHERE usuario_id = ? AND setor_id = ?", usuarioId, atual);
+            }
+        }
+        for (UUID novo : setorIds) {
+            if (!atuais.contains(novo)) {
+                jdbc.update(
+                        "INSERT INTO usuario_setor (usuario_id, setor_id, atribuido_por_id) VALUES (?, ?, ?)",
+                        usuarioId,
+                        novo,
+                        atribuidoPorId);
+            }
+        }
     }
 }

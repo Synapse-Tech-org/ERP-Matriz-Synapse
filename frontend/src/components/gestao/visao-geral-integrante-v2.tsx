@@ -90,11 +90,11 @@ export function VisaoGeralIntegranteV2({
       </Button>
     </div>}
     {onPermissoes ? <button type="button" onClick={onPermissoes} className={visual.permissoesPessoa}>
-      <ShieldCheck aria-hidden className="size-5 text-[#1f5fd6]" />
+      <ShieldCheck aria-hidden className="size-5 text-[var(--cor-enfase-texto,#1f5fd6)]" />
       <span><strong>{permissao}</strong><small>{textos.abas.permissoes}</small></span>
       <ChevronRight aria-hidden className="size-5 text-[#8b91a0]" />
     </button> : <p className={visual.permissoesPessoa}>
-      <ShieldCheck aria-hidden className="size-5 text-[#1f5fd6]" />{permissao}
+      <ShieldCheck aria-hidden className="size-5 text-[var(--cor-enfase-texto,#1f5fd6)]" />{permissao}
     </p>}
   </div>;
 }

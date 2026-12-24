@@ -78,6 +78,8 @@ export type ContagemPorVisao = Partial<Record<VisaoAtendimento, number>>;
 export interface CartaoAtendimento {
   /** Convite vigente destinado exclusivamente ao usuário autenticado. */
   convitePendente?: boolean;
+  /** Desde quando espera na fila "aguardando humano"; ausente fora dela ou com a chave desligada. */
+  aguardandoHumanoDesde?: string | null;
   tipo?: "CLIENTE";
   atendimentoId: string;
   leadId: string;
@@ -109,7 +111,15 @@ export interface CartaoAtendimento {
   vendaRegistradaPorNome?: string | null;
   vendaRegistradaEm?: string | null;
   origemResultadoVenda?: OrigemResultadoVenda | null;
+  /** E244: marcas pessoais do usuário autenticado; ausentes em respostas antigas equivalem a desligadas. */
+  marcadaNaoLida?: boolean;
+  fixado?: boolean;
+  fixadoEm?: string | null;
+  silenciado?: boolean;
 }
+
+/** E244: as três marcas pessoais do card, comuns à inbox e à fila operacional. */
+export type MarcasDoCartao = Pick<CartaoAtendimento, "marcadaNaoLida" | "fixado" | "fixadoEm" | "silenciado">;
 
 export interface ResultadoVendaResposta {
   atendimentoId: string;

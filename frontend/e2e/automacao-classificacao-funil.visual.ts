@@ -55,7 +55,7 @@ for (const ligada of [false, true]) {
   test(`Classificação do funil ${ligada ? "ligada" : "desligada"} na aba Geral`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1400 });
     await prepararAutomacao(page, ligada);
-    await page.goto("/automacao");
+    await page.goto("/automacao?aba=geral");
 
     const secao = card(page);
     await expect(secao).toBeVisible();
@@ -72,7 +72,7 @@ for (const ligada of [false, true]) {
 test("Descrição da etapa salva pelo PUT de etapa existente", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1400 });
   const { escritas } = await prepararAutomacao(page, true);
-  await page.goto("/automacao");
+  await page.goto("/automacao?aba=geral");
 
   const campo = card(page).getByLabel(`${t.quandoUsar} — Novo contato`);
   await campo.fill("Primeira mensagem do cliente, ainda sem pedido.");
@@ -87,7 +87,7 @@ test("Descrição da etapa salva pelo PUT de etapa existente", async ({ page }) 
 test("Página inteira da aba Geral mostra onde o card ficou", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1400 });
   await prepararAutomacao(page, true);
-  await page.goto("/automacao");
+  await page.goto("/automacao?aba=geral");
   await expect(card(page)).toBeVisible();
   await page.screenshot({ path: `${pasta}/aba-geral-com-classificacao.png`, fullPage: true, animations: "disabled" });
 });

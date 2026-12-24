@@ -56,6 +56,21 @@ def compose_base():
                     ("migracao-v8", "migrations/V8__criar_controle_de_segmentacoes.sql"),
                     ("migracao-v9", "migrations/V9__criar_cursores_de_segmentacao.sql"),
                     ("migracao-v10", "migrations/V10__executor_followup.sql"),
+                    ("migracao-v11", "migrations/V11__mensagens_sistematicas.sql"),
+                    ("migracao-v12", "migrations/V12__prompts_conversa.sql"),
+                    ("migracao-v13", "migrations/V13__campos_iniciais_agente.sql"),
+                    ("migracao-v14", "migrations/V14__pendencia_escolha_atendente.sql"),
+                    ("migracao-v15", "migrations/V15__pendencia_avaliacao.sql"),
+                    ("migracao-v16", "migrations/V16__buffer_conversa.sql"),
+                    ("migracao-v17", "migrations/V17__classificacao_funil.sql"),
+                    ("migracao-v18", "migrations/V18__informacoes_chatbot_pendentes.sql"),
+                    ("migracao-v19", "migrations/V19__prompt_editavel_de_imagem.sql"),
+                    ("migracao-v20", "migrations/V20__regras_editaveis_de_prompt.sql"),
+                    ("migracao-v21", "migrations/V21__ajustar_regra_do_router_a_duas_categorias.sql"),
+                    ("migracao-v22", "migrations/V22__resumo_manual.sql"),
+                    ("migracao-v23", "migrations/V23__alertas_operacionais.sql"),
+                    ("migracao-v24", "migrations/V24__indice_memoria_por_sessao.sql"),
+                    ("migracao-v25", "migrations/V25__jornada_chatbot_agenda.sql"),
                 )],
                 "deploy": {"replicas": 0, "restart_policy": {"condition": "none"}, "labels": {"traefik.enable": "false"}},
             },
@@ -69,8 +84,29 @@ def compose_base():
 
 
 class SegurancaDaAutomacaoTest(unittest.TestCase):
+    def test_rejeita_stack_sem_migracao_de_sistematicas(self):
+        compose = compose_base()
+        configs = compose["services"]["automacao-banco"]["configs"]
+        configs[:] = [item for item in configs if item["source"] != "migracao-v11"]
+        with self.assertRaisesRegex(AssertionError, "V11__mensagens_sistematicas"):
+            validar(compose)
+
     def test_aceita_base_desligada_e_privada(self):
         validar(compose_base())
+
+    def test_rejeita_stack_sem_migracao_de_informacoes_do_chatbot(self):
+        compose = compose_base()
+        configs = compose["services"]["automacao-banco"]["configs"]
+        configs[:] = [item for item in configs if item["source"] != "migracao-v18"]
+        with self.assertRaisesRegex(AssertionError, "V18__informacoes_chatbot_pendentes"):
+            validar(compose)
+
+    def test_rejeita_stack_sem_migracao_da_jornada_do_chatbot(self):
+        compose = compose_base()
+        configs = compose["services"]["automacao-banco"]["configs"]
+        configs[:] = [item for item in configs if item["source"] != "migracao-v25"]
+        with self.assertRaisesRegex(AssertionError, "V25__jornada_chatbot_agenda"):
+            validar(compose)
 
     def test_rejeita_regressoes_de_seguranca(self):
         casos = [

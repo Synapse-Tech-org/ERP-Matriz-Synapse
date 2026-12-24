@@ -2,6 +2,8 @@ import type { Pool } from "pg";
 import type { ConsultaAtendimentos, CrmFollowup } from "./contratos.js";
 import type { ProcessarAtendimento } from "./processar-atendimento.js";
 import { FalhaIntegracao } from "./http.js";
+import { codigoFalha, motivoInterrupcao, type FaseRodada } from "./falhas.js";
+import type { LimpezaExpedienteFollowup } from "./limpeza-expediente.js";
 
 export interface OpcoesRodada {
   intervaloMinutos: number;
@@ -17,6 +19,7 @@ export class ExecutarRodada {
     private readonly processador: ProcessarAtendimento,
     private readonly config: OpcoesRodada,
     private readonly parando: () => boolean,
+    private readonly limpeza?: LimpezaExpedienteFollowup,
   ) {}
 
   async executar(id: string): Promise<void> {
@@ -42,7 +45,7 @@ export class ExecutarRodada {
         [id],
       );
       const anterior = await this.pool.query(
-        "SELECT id,iniciado_em FROM automacao_infra.followup_rodada ORDER BY iniciado_em DESC LIMIT 1",
+        "SELECT id,iniciado_em FROM automacao_infra.followup_rodada WHERE fluxo='followup-typescript' ORDER BY iniciado_em DESC LIMIT 1",
       );
       const ultima = anterior.rows[0];
       // Uma tentativa antiga nao abre novo orcamento depois de uma rodada mais recente.
@@ -68,18 +71,26 @@ export class ExecutarRodada {
       );
       // Temos a trava exclusiva: outra rodada ainda marcada running perdeu seu processo.
       await this.pool.query(
-        "UPDATE automacao_infra.followup_rodada SET status='crashed',finalizado_em=now(),motivo='PROCESSO_INTERROMPIDO' WHERE status='running' AND id<>$1",
+        "UPDATE automacao_infra.followup_rodada SET status='crashed',finalizado_em=now(),motivo='PROCESSO_INTERROMPIDO' WHERE fluxo='followup-typescript' AND status='running' AND id<>$1",
         [id],
       );
+      let fase: FaseRodada = "BUSCAR_CONFIGURACAO_CRM";
       try {
         const config = await this.crm.configuracao();
+        fase = "PERSISTIR_PROGRESSO";
         await this.pool.query(
           "UPDATE automacao_infra.followup_rodada SET padroes_utilizados=$2::jsonb WHERE id=$1",
           [id, JSON.stringify(config.padroesUtilizados)],
         );
+        fase = "RECUPERAR_REGISTROS_CRM";
         await this.processador.recuperarRegistros();
+        fase = "LIMPAR_FIM_EXPEDIENTE";
+        verificarCoordenacao();
+        const corte = await this.limpeza?.executar(trava, id, config.expedienteLimpeza, config.leadTeste);
+        if (corte !== undefined) config.corteLimpeza = corte;
         while (ate) {
           verificarCoordenacao();
+          fase = "BUSCAR_ATENDIMENTOS_CRM";
           const pagina = await this.consulta.listar(
             cursor,
             this.config.pagina,
@@ -91,6 +102,7 @@ export class ExecutarRodada {
           for (let i = 0; i < pagina.length; i += 2) {
             verificarCoordenacao();
             const dupla = pagina.slice(i, i + 2);
+            fase = "PROCESSAR_ATENDIMENTOS";
             const resultados = await Promise.allSettled(
               dupla.map(async (a) => {
                 const inicio = Date.now();
@@ -103,10 +115,7 @@ export class ExecutarRodada {
                     verificarCoordenacao,
                   );
                 } catch (error) {
-                  resultado =
-                    error instanceof FalhaIntegracao
-                      ? "FALHA_" + error.codigo
-                      : "FALHA_NO_PROCESSAMENTO";
+                  resultado = "FALHA_" + codigoFalha(error);
                 }
                 await this.pool.query(
                   `INSERT INTO automacao_infra.followup_etapa(rodada_id,atendimento_id,resultado,duracao_ms)
@@ -120,6 +129,7 @@ export class ExecutarRodada {
             if (resultados.some((r) => r.status === "rejected"))
               throw new Error("PERSISTENCIA_DA_ETAPA_FALHOU");
             cursor = dupla[dupla.length - 1]!.id;
+            fase = "PERSISTIR_PROGRESSO";
             await this.pool.query(
               "UPDATE automacao_infra.followup_rodada SET cursor_id=$2 WHERE id=$1",
               [id, cursor],
@@ -127,6 +137,7 @@ export class ExecutarRodada {
           }
         }
         verificarCoordenacao();
+        fase = "CONCLUIR_RODADA";
         await this.pool.query(
           `UPDATE automacao_infra.followup_rodada SET finalizado_em=now(),
           status=CASE WHEN EXISTS(SELECT 1 FROM automacao_infra.followup_etapa WHERE rodada_id=$1
@@ -135,19 +146,21 @@ export class ExecutarRodada {
           [id],
         );
         // Limpa apenas o historico detalhado. Recusas, comprovantes e chaves nunca sao apagados aqui.
+        fase = "LIMPAR_HISTORICO";
         await this.pool.query(
           `DELETE FROM automacao_infra.followup_rodada r
-          WHERE r.status IN ('success','error') AND r.finalizado_em < now()-($1*interval '1 day')
+          WHERE r.fluxo='followup-typescript' AND r.status IN ('success','error') AND r.finalizado_em < now()-($1*interval '1 day')
           AND NOT EXISTS(SELECT 1 FROM public.follow_ups_temporary f WHERE f.execucao_id=r.id::text
             AND (f.status IN ('RESERVADO','EM_ENVIO','INCERTO') OR (f.status='ENVIADO' AND f.crm_mensagem_id IS NULL)))`,
           [this.config.retencaoDias],
         );
       } catch (error) {
+        const motivo = motivoInterrupcao(fase, error);
         await this.pool.query(
-          "UPDATE automacao_infra.followup_rodada SET status='error',finalizado_em=now(),motivo='RODADA_INTERROMPIDA' WHERE id=$1",
-          [id],
+          "UPDATE automacao_infra.followup_rodada SET status='error',finalizado_em=now(),motivo=$2 WHERE id=$1",
+          [id, motivo],
         );
-        throw error;
+        throw new FalhaIntegracao(motivo);
       }
     } finally {
       try {

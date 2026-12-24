@@ -1,10 +1,12 @@
 package com.synapse.crm.equipe.interfaces;
 
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,12 +32,13 @@ import com.synapse.crm.equipe.application.setor.CriarSetorUseCase;
 import com.synapse.crm.equipe.application.setor.ListarSetoresUseCase;
 import com.synapse.crm.equipe.application.setor.SetoresDesligadosException;
 import com.synapse.crm.equipe.application.setor.VisaoDeSetores;
-import com.synapse.crm.equipe.domain.setor.AtribuicaoDeSetor;
 import com.synapse.crm.equipe.domain.setor.NomeDeSetorEmUsoException;
 import com.synapse.crm.equipe.domain.setor.NomeDeSetorInvalidoException;
+import com.synapse.crm.equipe.domain.setor.PedidoDeSetoresInvalidoException;
 import com.synapse.crm.equipe.domain.setor.Setor;
 import com.synapse.crm.equipe.domain.setor.SetorInativoException;
 import com.synapse.crm.equipe.domain.setor.SetorNaoEncontradoException;
+import com.synapse.crm.equipe.domain.setor.SetoresDoUsuario;
 
 /**
  * Setores da instância e a atribuição de integrantes (D2 da Disbrel). Tudo atrás da feature flag {@code setores}:
@@ -109,8 +112,11 @@ class SetorController {
     }
 
     @Operation(
-            summary = "Atribuir setor a um integrante",
-            description = "setorId nulo tira o integrante de qualquer setor. Não muda papel, permissão nem acesso a lead.",
+            summary = "Atribuir setor a um integrante (OBSOLETO: use PUT /usuarios/{id}/setores)",
+            deprecated = true,
+            description = "Rota de um setor só, mantida para quem já a usa: setorId vira o conjunto de um setor e setorId "
+                    + "nulo tira o integrante de todos. Atenção: troca o conjunto inteiro, não acrescenta. A resposta traz "
+                    + "setorIds (lista) e o setorId obsoleto (o primeiro por nome). Não muda papel, permissão nem acesso a lead.",
             responses = {
                 @ApiResponse(responseCode = "200", description = "Atribuição gravada."),
                 @ApiResponse(responseCode = "403", description = "Fora da alçada sobre este integrante."),
@@ -118,8 +124,24 @@ class SetorController {
                 @ApiResponse(responseCode = "422", description = "Setor inativo.")
             })
     @PutMapping("/usuarios/{id}/setor")
-    AtribuicaoDeSetor atribuir(@PathVariable UUID id, @RequestBody AtribuicaoRequisicao corpo) {
-        return atribuir.executar(id, corpo.setorId());
+    SetoresDoUsuarioResposta atribuir(@PathVariable UUID id, @RequestBody AtribuicaoRequisicao corpo) {
+        return SetoresDoUsuarioResposta.de(atribuir.executar(id, corpo.setorId()));
+    }
+
+    @Operation(
+            summary = "Definir os setores de um integrante",
+            description = "Troca o conjunto de setores do integrante: zero, um ou vários. Lista vazia tira de todos. "
+                    + "Setor inativo só permanece se o integrante já estava nele; setor novo precisa existir e estar ativo. "
+                    + "Data e autor da atribuição só mudam nos setores novos. Não muda papel, permissão nem acesso a lead.",
+            responses = {
+                @ApiResponse(responseCode = "200", description = "Conjunto gravado."),
+                @ApiResponse(responseCode = "403", description = "Fora da alçada sobre este integrante."),
+                @ApiResponse(responseCode = "404", description = "Integrante ou setor inexistente, ou setores desligados."),
+                @ApiResponse(responseCode = "422", description = "Setor inativo, lista ausente ou com setor repetido.")
+            })
+    @PutMapping("/usuarios/{id}/setores")
+    SetoresDoUsuarioResposta definirSetores(@PathVariable UUID id, @Valid @RequestBody SetoresRequisicao corpo) {
+        return SetoresDoUsuarioResposta.de(atribuir.executarVarios(id, corpo.setorIds()));
     }
 
     record CriacaoDeSetor(
@@ -133,6 +155,23 @@ class SetorController {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean ativo) {}
 
     record AtribuicaoRequisicao(@Schema(description = "Setor de destino; nulo remove o integrante do setor.") UUID setorId) {}
+
+    record SetoresRequisicao(
+            @Schema(description = "Todos os setores do integrante; vazia = nenhum.", requiredMode = Schema.RequiredMode.REQUIRED)
+                    @NotNull List<UUID> setorIds) {}
+
+    record SetoresDoUsuarioResposta(
+            UUID usuarioId,
+            @Schema(description = "Setores do integrante, ordenados pelo nome do setor.") List<UUID> setorIds,
+            @Schema(
+                            description = "OBSOLETO: o primeiro de setorIds, ou nulo sem setor. Use setorIds.",
+                            deprecated = true)
+                    UUID setorId) {
+
+        static SetoresDoUsuarioResposta de(SetoresDoUsuario setores) {
+            return new SetoresDoUsuarioResposta(setores.usuarioId(), setores.setorIds(), setores.setorId());
+        }
+    }
 
     @ExceptionHandler(SetoresDesligadosException.class)
     ProblemDetail desligados(SetoresDesligadosException erro) {
@@ -157,6 +196,11 @@ class SetorController {
     @ExceptionHandler(SetorInativoException.class)
     ProblemDetail inativo(SetorInativoException erro) {
         return problema(HttpStatus.UNPROCESSABLE_ENTITY, "setor-inativo", "Setor inativo", erro.getMessage());
+    }
+
+    @ExceptionHandler(PedidoDeSetoresInvalidoException.class)
+    ProblemDetail pedidoInvalido(PedidoDeSetoresInvalidoException erro) {
+        return problema(HttpStatus.UNPROCESSABLE_ENTITY, "setores-pedido-invalido", "Lista de setores inválida", erro.getMessage());
     }
 
     private static ProblemDetail problema(HttpStatus status, String tipo, String titulo, String detalhe) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useId, useState } from "react";
+import { FormEvent, useId, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Mail, LockKeyhole } from "lucide-react";
 
@@ -8,9 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
-import { avisarAlteracaoDeConta, comSessaoExclusiva } from "@/lib/auth/sessao-navegador";
+import { avisarAlteracaoDeConta, comSessaoExclusiva, lembrarManterSessao, lerManterSessao } from "@/lib/auth/sessao-navegador";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { useTextos } from "@/lib/config/textos-provider";
+
+const semAssinatura = () => () => {};
+const marcadaNoServidor = () => true;
 
 export function LoginForm({ children }: { children?: React.ReactNode }) {
   const textos = useTextos().login;
@@ -20,10 +23,13 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
 
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
-  const [manterSessaoAtiva, setManterSessaoAtiva] = useState(false);
+  const escolhaLembrada = useSyncExternalStore(semAssinatura, lerManterSessao, marcadaNoServidor);
+  const [escolha, setEscolha] = useState<boolean | null>(null);
+  const manterSessaoAtiva = escolha ?? escolhaLembrada;
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const erroId = useId();
+  const ajudaManterId = useId();
 
   async function handleSubmit(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -75,7 +81,8 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
         <h2 className="synapse-login__titulo-formulario">{textos.titulo}</h2>
         <p className="synapse-login__descricao-formulario">{textos.subtitulo}</p>
       </div>
-      <form onSubmit={handleSubmit} className="synapse-login__campos">
+      {/* `post`: se o envio acontecer antes de o React assumir o formulário, a senha não vai para a URL. */}
+      <form method="post" onSubmit={handleSubmit} className="synapse-login__campos">
         <div className="synapse-login__campo">
           <Label className="synapse-login__rotulo" htmlFor="email">
             {textos.campoEmail}
@@ -86,7 +93,8 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
               id="email"
               className="synapse-login__input"
               type="email"
-              autoComplete="email"
+              name="username"
+              autoComplete="username"
               placeholder={textos.placeholderEmail}
               required
               aria-invalid={Boolean(erro)}
@@ -105,6 +113,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
             <PasswordInput
               id="senha"
               className="synapse-login__input"
+              name="password"
               autoComplete="current-password"
               placeholder={textos.placeholderSenha}
               required
@@ -121,10 +130,15 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
               className="synapse-login__checkbox"
               type="checkbox"
               checked={manterSessaoAtiva}
-              onChange={(evento) => setManterSessaoAtiva(evento.target.checked)}
+              aria-describedby={ajudaManterId}
+              onChange={(evento) => {
+                setEscolha(evento.target.checked);
+                lembrarManterSessao(evento.target.checked);
+              }}
             />
             {textos.manterSessaoAtiva}
           </label>
+          <p id={ajudaManterId} className="synapse-login__lembrar-ajuda">{textos.manterSessaoAtivaAjuda}</p>
         </div>
         {erro && (
           <p id={erroId} role="alert" aria-live="assertive" className="synapse-login__erro">

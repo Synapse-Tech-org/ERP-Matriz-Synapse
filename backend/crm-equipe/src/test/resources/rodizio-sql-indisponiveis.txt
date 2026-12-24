@@ -1,0 +1,29 @@
+=== listarIndisponiveis EscopoDoRodizio[setorId=null, excluirSetoresQueNaoRecebem=false]
+SELECT u.id, u.nome, u.email
+  FROM disponibilidade_atendente_ia d
+  JOIN usuario u ON u.id = d.atendente_id
+ WHERE d.disponivel_para_ia = TRUE AND u.ativo = TRUE AND NOT u.usuario_teste
+   AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+   AND (u.status_presenca <> 'ONLINE'
+        OR COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA')
+                    AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE))
+    AND NOT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = u.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim)
+ ORDER BY u.nome, u.id
+
+---
+=== listarIndisponiveis EscopoDoRodizio[setorId=null, excluirSetoresQueNaoRecebem=true]
+SELECT u.id, u.nome, u.email
+  FROM disponibilidade_atendente_ia d
+  JOIN usuario u ON u.id = d.atendente_id
+ WHERE d.disponivel_para_ia = TRUE AND u.ativo = TRUE AND NOT u.usuario_teste
+   AND u.papel IN ('ATENDENTE', 'SUBGESTOR')
+   AND (u.status_presenca <> 'ONLINE'
+        OR COALESCE(u.presenca_gestao IN ('OFFLINE', 'PAUSA')
+                    AND u.presenca_gestao_ate > CURRENT_TIMESTAMP, FALSE))
+    AND NOT EXISTS (SELECT 1 FROM ferias_usuario f WHERE f.usuario_id = u.id AND f.cancelado_em IS NULL AND f.inicio <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < f.fim)
+ AND (NOT EXISTS (SELECT 1 FROM usuario_setor us WHERE us.usuario_id = u.id)
+     OR EXISTS (SELECT 1 FROM usuario_setor us JOIN setor s ON s.id = us.setor_id
+                 WHERE us.usuario_id = u.id AND s.recebe_da_triagem = TRUE AND s.ativo = TRUE))
+ORDER BY u.nome, u.id
+
+---

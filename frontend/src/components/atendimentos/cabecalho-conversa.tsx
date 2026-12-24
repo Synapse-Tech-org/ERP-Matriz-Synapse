@@ -21,6 +21,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { ErroDeApi } from "@/lib/api/errors";
+import { acoesOperacionaisPermitidas } from "@/lib/atendimento/acoes-do-atendimento";
 import { useFinalizarAtendimento } from "@/lib/atendimento/use-transferir-finalizar";
 import type {
   AtendimentoResumo,
@@ -113,6 +114,10 @@ type Props = {
   onAtendimentoFinalizado?: (resumo: AtendimentoResumo) => void;
   /** Layout V2: busca, tags e telefone antes das ações do atendimento, como no protótipo. */
   utilitariasPrimeiro?: boolean;
+  /** E244: o "Transferir" do menu do card abriu esta conversa pedindo o painel de transferência. */
+  abrirTransferencia?: boolean;
+  /** Fechar o painel aberto a pedido do card encerra o pedido. */
+  onTransferenciaConcluida?: () => void;
 };
 
 const ACOES_UTILITARIAS = new Set(["buscar", "tags", "telefone", "reabrir-painel"]);
@@ -132,6 +137,8 @@ export function CabecalhoConversa({
   abrindoNovoAtendimento = false,
   onAtendimentoFinalizado,
   utilitariasPrimeiro = false,
+  abrirTransferencia = false,
+  onTransferenciaConcluida,
 }: Props) {
   const catalogo = useTextos();
   const textos = catalogo.atendimentos.cabecalho;
@@ -145,8 +152,6 @@ export function CabecalhoConversa({
   const finalizar = useFinalizarAtendimento(onAtendimentoFinalizado);
   const capacidades = useCapacidades();
   const podeColaborar = capacidades.pode("atendimentos.colaborar");
-  const podeTransferirOuDevolver = capacidades.pode("atendimentos.transferir") || capacidades.pode("atendimentos.devolver_ia");
-  const podeFinalizar = capacidades.pode("atendimentos.finalizar");
   const podeReabrir = capacidades.pode("atendimentos.abrir_para_contato");
   const podeAplicarTags = capacidades.pode("tags.aplicar");
   const lead = useLead(conversa.leadId);
@@ -176,6 +181,11 @@ export function CabecalhoConversa({
     && (minhaOrigem === "CONVITE" || minhaOrigem === "PEDIDO_APROVADO");
   const aguardandoAceite = !estaDentro && Boolean(convite?.pendente || conversa.convitePendente
     || (meuPedido?.tipo === "CONVITE" && meuPedido.status === "PENDENTE"));
+  // E244: a mesma regra decide o Transferir/Finalizar do menu "⋮" do card.
+  const permitidas = acoesOperacionaisPermitidas(capacidades.pode, { status: conversa.status, aguardandoAceite });
+  // O pedido vem do menu do card: abre o mesmo painel do botão Transferir, só se o botão existiria. Fechar o painel
+  // encerra o pedido na página.
+  const transferenciaAberta = transferirAberto || (abrirTransferencia && permitidas.transferir);
   const estadoPersistido = estaDentro
     ? "DENTRO"
     : meuPedido?.status === "PENDENTE"
@@ -318,7 +328,7 @@ export function CabecalhoConversa({
         aoSelecionar: acao.abrir,
       }));
     }
-    if (podeTransferirOuDevolver && !aguardandoAceite) {
+    if (permitidas.transferir) {
       acoes.push(acaoDeBotao({
         id: "transferir",
         prioridade: PRIORIDADE_TRANSFERIR,
@@ -328,13 +338,13 @@ export function CabecalhoConversa({
       }));
     }
   }
-  if (!finalizado && podeFinalizar && !aguardandoAceite) {
+  if (permitidas.finalizar) {
     acoes.push({
       id: "finalizar",
       fixo: true,
       inline: (
         <DialogoResultadoVenda
-          aberto={dialogoResultado === "finalizacao" && podeFinalizar}
+          aberto={dialogoResultado === "finalizacao" && permitidas.finalizar}
           modo="finalizacao"
           processando={finalizar.isPending}
           erro={erroResultadoVenda}
@@ -594,8 +604,11 @@ export function CabecalhoConversa({
         atendimentoId={conversa.atendimentoId}
         status={conversa.status}
         responsavelId={conversa.atendenteId}
-        aberto={transferirAberto}
-        onFechar={() => setTransferirAberto(false)}
+        aberto={transferenciaAberta}
+        onFechar={() => {
+          setTransferirAberto(false);
+          onTransferenciaConcluida?.();
+        }}
       />
       <DialogoConvidar
         atendimentoId={conversa.atendimentoId}

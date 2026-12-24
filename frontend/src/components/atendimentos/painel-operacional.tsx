@@ -7,7 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Seletor } from "@/components/ui/seletor";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CartaoConversa } from "./cartao-conversa";
-import type { ItemInbox } from "@/lib/atendimento/types";
+import { IndicadoresDoCartao, MenuDoCartao, PontoDeNaoLida, useAcoesDoCartao } from "./menu-do-cartao";
+import type { ItemInbox, StatusAtendimento } from "@/lib/atendimento/types";
+import { SeloAguardandoHumano, useRelogioDaEspera } from "./selo-aguardando-humano";
 import { AvatarIniciais } from "@/components/ui/avatar-iniciais";
 import { useTextos } from "@/lib/config/textos-provider";
 import { baixarBlobComoArquivo } from "@/lib/midia/baixar-arquivo";
@@ -103,7 +105,7 @@ export function PainelOperacional({ onFiltrar, onAbrir, conectado = false, usuar
         {snapshot && !consulta.isError && <>
           <div data-slot="painel-operacional-indicadores" className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
             {cards.map(({ chave, label, valor, detalhe, Icone, classe, acao }) => <button key={label} type="button" data-indicador={chave} onClick={acao} className={cn("flex min-h-34 min-w-0 flex-col justify-between gap-2 rounded-[var(--raio-md)] border border-border bg-card p-4 text-left outline-none transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring", label === atraso && "border-destructive/20 bg-operacional-alerta")}>
-              <span className="flex min-h-8 items-center justify-between gap-2"><span className={cn("max-w-28 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground", label === atraso && "text-destructive")}>{label}</span><span className={cn("flex size-8 shrink-0 items-center justify-center rounded-[var(--raio-sm)]", classe, label === atraso ? "bg-destructive text-primary-foreground" : label === t.pendentesCard ? "bg-cor-atencao/15" : classe === "text-primary" ? "bg-primary/10" : "bg-cor-sucesso/10")}><Icone className="size-4" aria-hidden /></span></span>
+              <span className="flex min-h-8 items-center justify-between gap-2"><span className={cn("max-w-28 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground", label === atraso && "text-destructive")}>{label}</span><span className={cn("flex size-8 shrink-0 items-center justify-center rounded-[var(--raio-sm)]", classe, label === atraso ? "bg-[var(--cor-perigo-fundo,var(--destructive))] text-primary-foreground" : label === t.pendentesCard ? "bg-cor-atencao/15" : classe === "text-primary" ? "bg-primary/10" : "bg-cor-sucesso/10")}><Icone className="size-4" aria-hidden /></span></span>
               <span className={cn("text-3xl font-bold tabular-nums text-secondary-foreground", label === atraso && "text-destructive")}>{valor.toLocaleString("pt-BR")}</span>
               <span className={cn("flex items-center justify-between gap-1 text-[11px] text-muted-foreground", label === atraso && "text-destructive")}><span>{detalhe}</span><ArrowRight className="size-3 shrink-0 opacity-60" aria-hidden /></span>
             </button>)}
@@ -181,13 +183,20 @@ function FilaExpandida({ linha, rotulos, referencia, onFiltrar, onAbrir }: Props
 export function ListaFilaOperacional({ consulta, onAbrir, tabela = false, compacta = false, referencia, selecionadoId, internos = [], onAbrirInterno }: { consulta: ConsultaFilaOperacional; onAbrir: (id: string) => void; tabela?: boolean; compacta?: boolean; referencia?: SnapshotOperacional; selecionadoId?: string | null; internos?: ItemInbox[]; onAbrirInterno?: (cartao: ItemInbox) => void }) {
   const catalogo = useTextos();
   const t = catalogo.painelOperacional;
+  const acoes = useAcoesDoCartao();
   const itens = consulta.data?.pages.flatMap(p => p.itens) ?? [];
-  const mesclados = [
+  const agora = useRelogioDaEspera(itens.some(item => item.aguardandoHumanoDesde));
+  const porHorario = [
     ...itens.map(item => ({ tipo: "CLIENTE" as const, id: item.atendimentoId, horario: Date.parse(item.atividadeEm) || 0, item })),
     ...internos.filter(item => item.tipo === "EQUIPE_INTERNA").map(item => ({
       tipo: "INTERNO" as const, id: item.conversaId, horario: Date.parse(item.ultimaMensagemEm ?? "") || 0, item,
     })),
   ].sort((a, b) => b.horario - a.horario || b.id.localeCompare(a.id));
+  // E244: os fixados vêm do servidor antes de tudo; a mescla com o chat interno não pode tirá-los do topo.
+  const ehFixado = (entrada: (typeof porHorario)[number]) => acoes != null && entrada.tipo === "CLIENTE" && entrada.item.fixado === true;
+  const fixados = porHorario.filter(ehFixado).sort((a, b) =>
+    (b.tipo === "CLIENTE" ? b.item.fixadoEm ?? "" : "").localeCompare(a.tipo === "CLIENTE" ? a.item.fixadoEm ?? "" : ""));
+  const mesclados = [...fixados, ...porHorario.filter((entrada) => !ehFixado(entrada))];
   return <div aria-live="polite">
     {consulta.isLoading && <Skeleton className="h-20 w-full" aria-label={t.carregando} />}
     {consulta.isError && <div role="alert" className="p-3 text-sm"><p>{t.erro}</p><Button variant="outline" onClick={() => void consulta.refetch()}>{t.tentar}</Button></div>}
@@ -203,11 +212,16 @@ export function ListaFilaOperacional({ consulta, onAbrir, tabela = false, compac
         <td className="px-3 py-2.5"><EsperaDaFila item={item} referencia={referencia} /></td>
         <td className="px-2 py-2.5"><span className="flex items-center justify-end gap-2 text-[10px] text-muted-foreground"><time dateTime={item.ultimaMensagemEm ?? item.atividadeEm}>{horaDaFila(item,referencia?.fuso)}</time><button type="button" aria-label={`${t.abrirTodos}: ${item.leadNome}`} className="shrink-0 rounded p-0.5 text-muted-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onAbrir(item.atendimentoId)}><ArrowUpRight className="size-3" aria-hidden /></button></span></td>
       </tr>)}</tbody>
-    </table></div> : <ul>{mesclados.map(entrada => { if (entrada.tipo === "INTERNO") return <li key={`interno-${entrada.id}`}><CartaoConversa cartao={entrada.item} selecionado={entrada.item.conversaId === selecionadoId} onAbrirAtendimento={() => onAbrirInterno?.(entrada.item)} /></li>; const item = entrada.item; return <li key={item.atendimentoId}>
+    </table></div> : <ul>{mesclados.map(entrada => { if (entrada.tipo === "INTERNO") return <li key={`interno-${entrada.id}`}><CartaoConversa cartao={entrada.item} selecionado={entrada.item.conversaId === selecionadoId} onAbrirAtendimento={() => onAbrirInterno?.(entrada.item)} /></li>; const item = entrada.item; const pontoDeNaoLida = acoes != null && item.marcadaNaoLida === true && item.naoLidas === 0 && item.leadId !== selecionadoId; return <li key={item.atendimentoId} data-slot={acoes ? "cartao-com-menu" : undefined} className={acoes ? "relative" : undefined}>
       <button data-slot="cartao-fila-operacional" type="button" className={cn("m-1.5 flex min-h-28 w-[calc(100%-0.75rem)] min-w-0 items-start gap-3 rounded-[var(--raio-sm)] border border-transparent px-4 py-3 text-left outline-none hover:bg-muted/20 focus-visible:ring-2 focus-visible:ring-ring", item.leadId === selecionadoId && "border-primary/25 bg-primary/5")} aria-current={item.leadId === selecionadoId ? "true" : undefined} aria-label={t.abrir.replace("{nome}", item.leadNome)} onClick={() => onAbrir(item.atendimentoId)}>
         <AvatarIniciais id={item.leadId} nome={item.leadNome} fotoUrl={item.leadFotoUrl} className="flex size-11 shrink-0 items-center justify-center rounded-[var(--raio-sm)] text-sm font-bold text-primary-foreground" />
-        <span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><span data-slot="fila-nome" className="truncate text-[13px] font-semibold text-secondary-foreground">{item.leadNome}</span><time data-slot="fila-hora" className="shrink-0 text-[10px] text-muted-foreground" dateTime={item.ultimaMensagemEm ?? item.atividadeEm}>{horaDaFila(item,referencia?.fuso)}</time></span>{item.leadEmpresa && <span data-slot="fila-empresa" className="block truncate text-[11px] text-muted-foreground">{item.leadEmpresa}</span>}<span data-slot="fila-previa" className="mt-1 block truncate text-xs text-muted-foreground">{previaDaFila(item,catalogo)}</span><span data-slot="fila-rodape" className="mt-2 flex min-w-0 items-center gap-1.5">{item.canalTipo === "WHATSAPP" && <span data-slot="fila-canal" className="inline-flex shrink-0"><MessageCircleMore aria-label={catalogo.atendimentos.canais.whatsapp} className="size-3 shrink-0 text-cor-sucesso" /></span>}<EtapaDaFila item={item} /><span className="ml-auto inline-flex min-w-0 items-center gap-1.5">{item.esperaDesde && referencia && new Date(referencia.atualizadoEm).getTime()-new Date(item.esperaDesde).getTime() >= referencia.limiteMinutos*60_000 && <EsperaDaFila item={item} referencia={referencia} compacta={compacta} />}{item.atendenteNome && <span data-slot="fila-atendente" title={item.atendenteNome} className="shrink-0 rounded-md bg-muted px-1.5 py-1 text-[9px] text-foreground">{iniciaisDoNome(item.atendenteNome)}</span>}{item.naoLidas > 0 && <span data-slot="fila-nao-lidas" className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground">{item.naoLidas}</span>}</span></span></span>
+        <span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><span data-slot="fila-nome" className="truncate text-[13px] font-semibold text-secondary-foreground">{item.leadNome}</span>{acoes && <span className="ml-auto inline-flex shrink-0 items-center"><IndicadoresDoCartao fixado={item.fixado === true} silenciado={item.silenciado === true} /></span>}<time data-slot="fila-hora" className="shrink-0 text-[10px] text-muted-foreground" dateTime={item.ultimaMensagemEm ?? item.atividadeEm}>{horaDaFila(item,referencia?.fuso)}</time></span>{item.leadEmpresa && <span data-slot="fila-empresa" className="block truncate text-[11px] text-muted-foreground">{item.leadEmpresa}</span>}<span data-slot="fila-previa" className="mt-1 block truncate text-xs text-muted-foreground">{previaDaFila(item,catalogo)}</span>{item.status === "EM_IA" && item.aguardandoHumanoDesde && <span className="mt-1 block"><SeloAguardandoHumano desde={item.aguardandoHumanoDesde} agora={agora} /></span>}<span data-slot="fila-rodape" className={cn("mt-2 flex min-w-0 items-center gap-1.5", acoes && "pr-7")}>{item.canalTipo === "WHATSAPP" && <span data-slot="fila-canal" className="inline-flex shrink-0"><MessageCircleMore aria-label={catalogo.atendimentos.canais.whatsapp} className="size-3 shrink-0 text-cor-sucesso" /></span>}<EtapaDaFila item={item} /><span className="ml-auto inline-flex min-w-0 items-center gap-1.5">{item.esperaDesde && referencia && new Date(referencia.atualizadoEm).getTime()-new Date(item.esperaDesde).getTime() >= referencia.limiteMinutos*60_000 && <EsperaDaFila item={item} referencia={referencia} compacta={compacta} />}{item.atendenteNome && <span data-slot="fila-atendente" title={item.atendenteNome} className="shrink-0 rounded-md bg-muted px-1.5 py-1 text-[9px] text-foreground">{iniciaisDoNome(item.atendenteNome)}</span>}{item.naoLidas > 0 && <span data-slot="fila-nao-lidas" className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground">{item.naoLidas}</span>}{pontoDeNaoLida && <PontoDeNaoLida />}</span></span></span>
       </button>
+      {acoes && <MenuDoCartao className="absolute right-3 bottom-3" onAbrir={() => onAbrir(item.atendimentoId)} alvo={{
+        atendimentoId: item.atendimentoId, leadNome: item.leadNome, status: item.status as StatusAtendimento,
+        naoLidas: item.naoLidas, marcadaNaoLida: item.marcadaNaoLida === true, fixado: item.fixado === true,
+        silenciado: item.silenciado === true, convitePendente: item.convitePendente === true,
+      }} />}
     </li>; })}</ul>}
     {consulta.hasNextPage && <Button className="mt-3 w-full" variant="outline" disabled={consulta.isFetchingNextPage} onClick={() => void consulta.fetchNextPage()}>{t.mais}</Button>}
   </div>;

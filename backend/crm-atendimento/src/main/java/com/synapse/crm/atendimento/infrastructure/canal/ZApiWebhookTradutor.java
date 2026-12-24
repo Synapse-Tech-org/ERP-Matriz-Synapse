@@ -5,10 +5,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import com.synapse.crm.atendimento.domain.canal.IdentidadeDeMensagemDoCanal;
 import com.synapse.crm.atendimento.domain.canal.TradutorDeCanal;
@@ -20,6 +23,13 @@ import com.synapse.crm.atendimento.domain.mensagem.StatusEntrega;
  * no filtro dedicado, nunca nos verificadores HMAC do endpoint Meta/Uzapi.
  */
 public final class ZApiWebhookTradutor implements TradutorDeCanal {
+    private static final List<String> CHAVES_DO_ID_DO_BOTAO = List.of("id", "buttonId", "selectedButtonId");
+    private static final List<String> CHAVES_DO_ROTULO_DO_BOTAO = List.of("text", "message", "title", "selectedDisplayText");
+    private static final List<String> CHAVES_INTERATIVAS =
+            List.of("buttonsResponseMessage", "buttonReply", "listResponseMessage", "pollVote");
+    /** Objetos de topo que nao sao escolha do cliente: descarta-los nao e clique perdido. */
+    private static final List<String> OBJETOS_NAO_INTERATIVOS = List.of(
+            "text", "image", "audio", "video", "document", "sticker", "reaction", "location", "contact", "adContext");
     private final ObjectMapper json;
     private final String instancia;
     private final String namespaceStatus;
@@ -112,6 +122,21 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
         return List.copyOf(saida);
     }
 
+    @Override public List<String> diagnosticos(String payload) {
+        JsonNode no = raiz(payload);
+        if (!daInstancia(no) || !"ReceivedCallback".equals(texto(no, "type")) || !temObjetoInterativo(no)) return List.of();
+        Traducao traducao = traduzirComDescartes(payload);
+        if (traducao.mensagens().isEmpty()) {
+            return traducao.descartes().stream().findFirst()
+                    .map(item -> List.of("[ZAPI_INTERATIVA_DESCARTADA] motivo=" + item.motivo() + " chaves=" + nomesDasChaves(no)))
+                    .orElse(List.of());
+        }
+        String noTopo = texto(no, "referenceMessageId");
+        String noBotao = texto(no.path("buttonReply"), "referenceMessageId");
+        return noTopo != null && noBotao != null && !noTopo.equals(noBotao)
+                ? List.of("[ZAPI_INTERATIVA_REFERENCIA_DIVERGENTE] chaves=" + nomesDasChaves(no)) : List.of();
+    }
+
     @Override public Traducao traduzirComDescartes(String payload) {
         JsonNode no = raiz(payload);
         if (!daInstancia(no)) return descarte("outro", MotivoDeDescarte.OUTRO_CANAL);
@@ -141,8 +166,7 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
         String nome = texto(no, "senderName");
         // Resposta interativa tem prioridade sobre text.message, ausente em callbacks oficiais.
         // messageId identifica o voto/clique; pollMessageId/referenceMessageId mantem os papeis distintos.
-        List<String> interacoes = List.of("buttonsResponseMessage", "listResponseMessage", "pollVote").stream()
-                .filter(no::has).toList();
+        List<String> interacoes = CHAVES_INTERATIVAS.stream().filter(no::has).toList();
         if (interacoes.size() > 1) return descarte("resposta_interativa", MotivoDeDescarte.ITEM_MALFORMADO);
         if (!interacoes.isEmpty()) {
             String campo = interacoes.getFirst();
@@ -160,34 +184,45 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
                         return descarte(campo, MotivoDeDescarte.ITEM_MALFORMADO);
                     rotulos.add(rotulo);
                 }
-                var interativa = json.createObjectNode();
+                var metadados = json.createObjectNode();
+                var interativa = metadados.putObject("respostaInterativa");
                 interativa.put("tipo", "ENQUETE").put("pollMessageId", pollMessageId);
                 var opcoesPersistidas = interativa.putArray("opcoes");
                 rotulos.forEach(opcoesPersistidas::add);
                 return comDadosDoEvento(MensagemRecebidaDoCanal.texto(
                         identidade("WHATSAPP", id).chaveInterna(), instancia, telefone, nome,
-                        String.join(", ", rotulos), horario), no, interativa);
+                        String.join(", ", rotulos), horario), no, metadados);
             }
-            String escolha = texto(resposta, "buttonsResponseMessage".equals(campo) ? "buttonId" : "selectedRowId");
+            boolean respostaDeBotao = !"listResponseMessage".equals(campo);
+            String escolha = "buttonReply".equals(campo) ? campoDoBotao(resposta, CHAVES_DO_ID_DO_BOTAO, ZApiWebhookTradutor::texto)
+                    : texto(resposta, "buttonsResponseMessage".equals(campo) ? "buttonId" : "selectedRowId");
             String titulo = texto(resposta, "title");
-            String rotulo = conteudo(resposta, "message");
+            String rotulo = "buttonReply".equals(campo)
+                    ? campoDoBotao(resposta, CHAVES_DO_ROTULO_DO_BOTAO, ZApiWebhookTradutor::conteudo)
+                    : conteudo(resposta, "message");
+            // No buttonReply a escolha vale mesmo sem rotulo: o identificador vira o texto, marcado nos metadados.
+            boolean rotuloAusente = "buttonReply".equals(campo) && escolha != null
+                    && CHAVES_DO_ROTULO_DO_BOTAO.stream().allMatch(chave -> vazio(resposta.path(chave)));
+            if (rotuloAusente) rotulo = escolha;
             // Em callbacks de lista, o provedor pode deixar message vazio e ainda enviar
-            // title com o rótulo selecionado. Não aplicar esse fallback a respostas de botão.
+            // title com o rótulo selecionado. Não aplicar esse fallback a buttonsResponseMessage.
             if (rotulo == null && "listResponseMessage".equals(campo)) rotulo = titulo;
             if (!resposta.isObject() || escolha == null || rotulo == null
                     || (resposta.hasNonNull("title") && !resposta.path("title").isTextual()))
                 return descarte(campo, MotivoDeDescarte.ITEM_MALFORMADO);
-            var interativa = json.createObjectNode();
-            interativa.put("tipo", "buttonsResponseMessage".equals(campo) ? "BOTAO" : "LISTA");
+            var metadados = json.createObjectNode();
+            var interativa = metadados.putObject("respostaInterativa");
+            interativa.put("tipo", respostaDeBotao ? "BOTAO" : "LISTA");
             interativa.put("identificador", escolha);
             if (titulo != null) interativa.put("titulo", titulo);
+            if (rotuloAusente) metadados.put("rotuloAusente", true);
             return comDadosDoEvento(MensagemRecebidaDoCanal.texto(
-                    identidade("WHATSAPP", id).chaveInterna(), instancia, telefone, nome, rotulo, horario), no, interativa);
+                    identidade("WHATSAPP", id).chaveInterna(), instancia, telefone, nome, rotulo, horario), no, metadados);
         }
         String mensagem = conteudo(no.path("text"), "message");
         if (mensagem != null) {
             return comDadosDoEvento(MensagemRecebidaDoCanal.texto(
-                    identidade("WHATSAPP", id).chaveInterna(), instancia, telefone, nome, mensagem, horario), no, null);
+                    identidade("WHATSAPP", id).chaveInterna(), instancia, telefone, nome, mensagem, horario), no, json.createObjectNode());
         }
         for (String tipo : List.of("document", "image", "audio", "video")) {
             JsonNode midia = no.path(tipo);
@@ -199,7 +234,8 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
             String tipoCrm = switch (tipo) { case "document" -> "DOCUMENTO"; case "image" -> "IMAGEM"; case "audio" -> "AUDIO"; default -> "VIDEO"; };
             return comDadosDoEvento(new MensagemRecebidaDoCanal(
                     identidade("WHATSAPP", id).chaveInterna(), telefone, nome, null, tipoCrm, url,
-                    texto(midia, "mimeType"), texto(midia, "fileName"), conteudo(midia, "caption"), horario, instancia), no, null);
+                    texto(midia, "mimeType"), texto(midia, "fileName"), conteudo(midia, "caption"), horario, instancia),
+                    no, json.createObjectNode());
         }
         return descarte("outro", MotivoDeDescarte.TIPO_NAO_SUPORTADO);
     }
@@ -208,10 +244,11 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
         return new IdentidadeDeMensagemDoCanal(provedor(), instancia, namespace, id);
     }
 
-    private Traducao comDadosDoEvento(MensagemRecebidaDoCanal item, JsonNode evento, JsonNode respostaInterativa) {
-        String referencia = texto(evento, "referenceMessageId");
-        var metadados = json.createObjectNode();
-        if (respostaInterativa != null) metadados.set("respostaInterativa", respostaInterativa);
+    private Traducao comDadosDoEvento(MensagemRecebidaDoCanal item, JsonNode evento, ObjectNode metadados) {
+        // O buttonReply repete a citacao dentro do objeto; o topo prevalece.
+        JsonNode citada = evento.hasNonNull("referenceMessageId") ? evento.path("referenceMessageId")
+                : evento.path("buttonReply").path("referenceMessageId");
+        String referencia = citada.isTextual() && valido(citada.asText()) ? citada.asText() : null;
         if (referencia != null) {
             metadados.putObject("referenciaExterna").put("provedor", provedor()).put("instancia", instancia)
                     .put("namespace", "WHATSAPP").put("valor", referencia);
@@ -220,7 +257,7 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
                 item.texto(), item.tipo(), item.midiaIdExterno(), item.mimetype(), item.nomeArquivo(), item.legenda(),
                 item.enviadoEm(), item.identificadorDestino(), referencia, metadados.isEmpty() ? null : metadados.toString());
         // Uma referencia malformada nao apaga uma resposta valida; o descarte e somente do campo.
-        var descartes = evento.hasNonNull("referenceMessageId") && referencia == null
+        var descartes = !citada.isMissingNode() && !citada.isNull() && referencia == null
                 ? List.of(new ItemDescartado("reference", MotivoDeDescarte.CONTEUDO_INVALIDO)) : List.<ItemDescartado>of();
         return new Traducao(List.of(completa), descartes);
     }
@@ -253,6 +290,38 @@ public final class ZApiWebhookTradutor implements TradutorDeCanal {
                 .allMatch(campo -> !no.has(campo) || no.path(campo).isBoolean());
     }
     private static boolean flag(JsonNode no, String campo) { return no.path(campo).isBoolean() && no.path(campo).booleanValue(); }
+    /**
+     * Valor unico de um {@code buttonReply}, aceitando os nomes alternativos que a Automacao aceita. As chaves
+     * preenchidas precisam ser validas e concordar; sem chave preenchida, ou com conflito, devolve nulo.
+     */
+    private static String campoDoBotao(JsonNode botao, List<String> chaves, BiFunction<JsonNode, String, String> leitura) {
+        String valor = null;
+        for (String chave : chaves) {
+            if (vazio(botao.path(chave))) continue;
+            String atual = leitura.apply(botao, chave);
+            if (atual == null || (valor != null && !valor.equals(atual))) return null;
+            valor = atual;
+        }
+        return valor;
+    }
+    private static boolean vazio(JsonNode valor) {
+        return valor.isMissingNode() || valor.isNull() || (valor.isTextual() && valor.asText().isBlank());
+    }
+    private static boolean temObjetoInterativo(JsonNode no) {
+        return no.properties().stream().anyMatch(campo -> CHAVES_INTERATIVAS.contains(campo.getKey())
+                || (campo.getValue().isObject() && !OBJETOS_NAO_INTERATIVOS.contains(campo.getKey())));
+    }
+    /** So nomes de campos, um nivel dentro dos objetos. */
+    private static String nomesDasChaves(JsonNode no) {
+        return no.properties().stream()
+                .map(campo -> nomeSeguro(campo.getKey()) + (campo.getValue().isObject()
+                        ? campo.getValue().properties().stream().map(interno -> nomeSeguro(interno.getKey()))
+                                .sorted().collect(Collectors.joining(",", "{", "}"))
+                        : ""))
+                .sorted().collect(Collectors.joining(","));
+    }
+    /** Nome fora do padrao e mascarado: um fornecedor pode usar telefone ou id como chave. */
+    private static String nomeSeguro(String nome) { return nome.matches("[A-Za-z_]{1,40}") ? nome : "CAMPO_NAO_PADRONIZADO"; }
     private static boolean valido(String texto) { return texto != null && !texto.isBlank() && texto.chars().noneMatch(Character::isISOControl); }
     private static String texto(JsonNode no, String campo) { JsonNode valor = no.path(campo); return valor.isTextual() && valido(valor.asText()) ? valor.asText() : null; }
     private static String conteudo(JsonNode no, String campo) { JsonNode valor = no.path(campo); return valor.isTextual() && !valor.asText().isBlank() ? valor.asText() : null; }

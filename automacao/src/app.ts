@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { registrarWebhookConversa, type EntradaConversa } from "./conversa/webhook.js";
 import type { ConfiguracaoAutomacao } from "./config.js";
 import {
   registrarOperacao,
@@ -10,6 +11,7 @@ export function criarAplicacao(
   configuracao: ConfiguracaoAutomacao,
   operacao: DependenciasOperacao = {},
   painel?: ConfiguracaoPainel,
+  conversa?: () => EntradaConversa | undefined,
 ) {
   const app = Fastify({ logger: true });
 
@@ -18,6 +20,7 @@ export function criarAplicacao(
     capacidades: {
       automacaoHabilitada: configuracao.automacaoHabilitada,
       followUpHabilitado: configuracao.followUpHabilitado,
+      ...(conversa ? { conversaDisponivel: Boolean(conversa()) } : {}),
     },
   }));
 
@@ -40,6 +43,7 @@ export function criarAplicacao(
   });
 
   registrarOperacao(app, configuracao, operacao);
+  if (conversa) registrarWebhookConversa(app, conversa);
   if (painel) registrarPainel(app, configuracao, operacao, painel);
 
   return app;

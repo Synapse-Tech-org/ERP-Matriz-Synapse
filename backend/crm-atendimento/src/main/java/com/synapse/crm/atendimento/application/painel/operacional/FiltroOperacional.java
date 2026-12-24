@@ -6,7 +6,7 @@ import java.util.UUID;
 public record FiltroOperacional(Fila fila, UUID atendenteId, boolean entrada, String busca, UUID etapaId, Sinal sinal,
                                 boolean incluirMinhasParticipacoes) {
     public enum Fila { EM_ABERTO, NOVAS, ATIVOS, PENDENTES, SEM_RESPOSTA, FINALIZADOS, POTENCIAIS }
-    public enum Sinal { TODOS, NOVAS, SEM_RESPOSTA }
+    public enum Sinal { TODOS, NOVAS, SEM_RESPOSTA, AGUARDANDO_HUMANO }
 
     public FiltroOperacional(Fila fila, UUID atendenteId, boolean entrada, String busca, UUID etapaId, Sinal sinal) {
         this(fila, atendenteId, entrada, busca, etapaId, sinal, false);

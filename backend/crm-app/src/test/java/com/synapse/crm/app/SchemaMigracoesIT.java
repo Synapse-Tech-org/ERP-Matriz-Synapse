@@ -74,6 +74,8 @@ class SchemaMigracoesIT extends PostgresIT {
                     "canal_transicao",
                     "canal_transicao_programada",
                     "atendimento_leitura",
+                    // V141 (E244): marcas pessoais do card (nao lida, fixado, silenciado), por usuario.
+                    "atendimento_preferencia_usuario",
                     // V101: card interno com o que o chatbot coletou na transferencia (nao e mensagem).
                     "atendimento_informacao_chatbot",
                     "audit_log",
@@ -112,6 +114,8 @@ class SchemaMigracoesIT extends PostgresIT {
                     "evento_timeline",
                     "feature_flag",
                     "feedback_usuario",
+                    // V139 (E238): atendimentos em IA aguardando humano.
+                    "fila_aguardando_humano",
                     "filtro_modular",
                     "horario_trabalho",
                     "lead",
@@ -154,6 +158,17 @@ class SchemaMigracoesIT extends PostgresIT {
                     "permissao_usuario_excecao",
                     "permissao_historico",
                     "mensagem_referencia",
+                    // V150 (E258): catalogo de produtos da automacao.
+                    "catalogo_estado",
+                    "produto",
+                    "produto_acao_em_massa",
+                    "produto_coluna",
+                    "produto_evento",
+                    "produto_exportacao",
+                    "produto_fonte",
+                    "produto_imagem",
+                    "produto_importacao",
+                    "produto_importacao_recusa",
                     // V98 (historico de presenca, E223)
                     "presenca_historico",
                     "presenca_gestao_historico",
@@ -168,6 +183,10 @@ class SchemaMigracoesIT extends PostgresIT {
                     "finalizacao_em_massa_aviso",
                     // V126: uma linha por dia em que a finalizacao do fim do expediente rodou.
                     "finalizacao_fim_expediente_execucao",
+                    // V140 (E242): ferias e substituto na distribuicao.
+                    "ferias_usuario",
+                    "substituto_em_ferias",
+                    "substituto_em_ferias_historico",
                     "outbox_evento",
                     "preferencia_usuario",
                     "regra_fidelizacao",
@@ -255,6 +274,10 @@ class SchemaMigracoesIT extends PostgresIT {
                             "idx_feedback_criacao",
                             "idx_feedback_tipo_criacao",
                             "idx_msg_rapida_atendente_chave",
+                            "ix_produto_busca", // GIN trigram: busca do catalogo (E258)
+                            "ix_produto_valores", // GIN jsonb: filtro por coluna do catalogo
+                            "uq_produto_codigo", // unico parcial: codigo sem diferenciar maiusculas
+                            "uq_produto_importacao_ativa", // unico parcial: uma importacao por vez
                             "idx_mensagem_atendimento",
                             "uq_avaliacao_atendimento",
                             "idx_avaliacao_criado_em");

@@ -37,7 +37,7 @@
 .guia { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .guia > div { display: flex; align-items: center; gap: 10px; padding: 14px; }
 .guia > div + div { border-inline-start: 1px solid var(--border); }
-.guia svg { flex: none; width: 34px; height: 34px; padding: 8px; border-radius: 50%; color: var(--primary); background: var(--accent); }
+.guia svg { flex: none; width: 34px; height: 34px; padding: 8px; border-radius: 50%; color: var(--primary-texto, var(--primary)); background: var(--accent); }
 
 .filtros { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .filtros > * { min-width: 0; max-width: 100%; }

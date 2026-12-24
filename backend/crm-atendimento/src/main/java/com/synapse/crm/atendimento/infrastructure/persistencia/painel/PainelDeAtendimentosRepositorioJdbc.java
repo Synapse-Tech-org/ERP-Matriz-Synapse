@@ -21,6 +21,7 @@ import com.synapse.crm.atendimento.application.painel.ListaDoPainel;
 import com.synapse.crm.atendimento.application.painel.PainelDeAtendimentosRepositorio;
 import com.synapse.crm.atendimento.application.painel.VisaoAtendimento;
 import com.synapse.crm.atendimento.domain.atendimento.StatusAtendimento;
+import com.synapse.crm.atendimento.infrastructure.persistencia.SqlDeRespostaDeAvaliacao;
 import com.synapse.crm.core.infrastructure.persistencia.TransacaoObrigatoria;
 import com.synapse.crm.sharedkernel.persistencia.Pools;
 
@@ -61,6 +62,10 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
                    AND convite.tipo = 'CONVITE' AND convite.status = 'PENDENTE'
                    AND convite.solicitado_em > now() - app_validade_pedido_entrada()
             ) AS convite_pendente,
+            -- E244: marcas pessoais do usuario corrente sobre o atendimento que o cartao abre.
+            COALESCE(preferencia.marcada_nao_lida, FALSE) AS marcada_nao_lida,
+            preferencia.fixado_em AS fixado_em,
+            COALESCE(preferencia.silenciado, FALSE) AS silenciado,
             ultima.conteudo AS ultima_mensagem_preview,
             ultima.remetente_tipo AS ultima_mensagem_remetente_tipo,
             ultima.enviado_em AS ultima_mensagem_em,
@@ -73,6 +78,11 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
                      WHERE nao_lida.atendimento_id = atendimento_do_lead.id
                        AND nao_lida.remetente_tipo = 'LEAD'
                        AND nao_lida.enviado_em > COALESCE(leitura_do_lead.lido_ate, 'epoch'::timestamptz)
+                       -- E245: a resposta da avaliacao fica no atendimento encerrado e nao e pendencia.
+                       AND NOT """
+                    + SqlDeRespostaDeAvaliacao.condicao("nao_lida", "atendimento_do_lead")
+                    + """
+
                 )), 0)
                   FROM atendimento atendimento_do_lead
                   LEFT JOIN atendimento_leitura leitura_do_lead
@@ -117,6 +127,11 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
             ) dono
             LEFT JOIN usuario u ON u.id = dono.atendente_id
             LEFT JOIN usuario venda_usuario ON venda_usuario.id = a.venda_registrada_por_id
+            -- E244: uma linha por (atendimento, usuario) pela PK; nao multiplica cartoes. O alvo e o mesmo que o cartao
+            -- abre (o ativo, ou o proprio ciclo quando nao ha aberto), como o convite pendente.
+            LEFT JOIN atendimento_preferencia_usuario preferencia
+              ON preferencia.atendimento_id = COALESCE(ativo.id, a.id)
+             AND preferencia.usuario_id = app_usuario_id()
             LEFT JOIN LATERAL (
                 SELECT conteudo, remetente_tipo, enviado_em FROM mensagem m
                  WHERE m.atendimento_id = a.id ORDER BY m.enviado_em DESC LIMIT 1
@@ -250,6 +265,11 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
     static final String WHERE_POTENCIAIS = " WHERE EXISTS (SELECT 1 FROM atendimento visivel"
             + " WHERE visivel.lead_id = a.lead_id AND visivel.status = 'EM_IA')";
 
+    /** Filtro "Aguardando humano": leads com um atendimento ativo na fila e ainda na IA, sem atendente. */
+    private static final String WHERE_AGUARDANDO_HUMANO = " WHERE a.lead_id IN (SELECT em_espera.lead_id"
+            + " FROM fila_aguardando_humano fila JOIN atendimento em_espera ON em_espera.id = fila.atendimento_id"
+            + " WHERE fila.saiu_em IS NULL AND em_espera.status = 'EM_IA' AND em_espera.atendente_id IS NULL)";
+
     /**
      * "Todos" mostra e conta so leads com atendimento aberto (EM_ATENDIMENTO/EM_IA) — o inverso exato
      * de {@link #WHERE_SEM_ATENDIMENTO_ABERTO} (E136). Quem quiser ver o historico com finalizados usa
@@ -305,7 +325,8 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
                     + "iniciado_em, atendimento_ativo_id, ultima_mensagem_preview, ultima_mensagem_remetente_tipo, "
                     + "ultima_mensagem_em, ultima_mensagem_do_lead_em, nao_lidas, em_negociacao, "
                     + "resultado_venda, valor_venda, venda_registrada_por_id, venda_registrada_por_nome, "
-                    + "venda_registrada_em, origem_resultado_venda, convite_pendente, linha_do_lead";
+                    + "venda_registrada_em, origem_resultado_venda, convite_pendente, "
+                    + "marcada_nao_lida, fixado_em, silenciado, linha_do_lead";
 
     /**
      * E225 (B5): as contagens das abas de andamento filtram direto as linhas abertas ({@code a.status IN (...)}) em vez
@@ -489,9 +510,58 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
             boolean restritoAoProprioAtendente, boolean depoisSemAtendimentoAberto,
             Instant depoisDe, UUID depoisDoId, int limite, UUID filtroAtendenteId) {
         TransacaoObrigatoria.exigir("listarPaginado");
+        return paginar(visao, usuarioId, restritoAoProprioAtendente, depoisSemAtendimentoAberto, depoisDe, depoisDoId,
+                limite, filtroAtendenteId, Fixados.IGNORAR);
+    }
+
+    @Override
+    public List<CartaoAtendimento> listarPaginadoSemFixados(VisaoAtendimento visao, UUID usuarioId,
+            boolean restritoAoProprioAtendente, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite, UUID filtroAtendenteId) {
+        TransacaoObrigatoria.exigir("listarPaginadoSemFixados");
+        return paginar(visao, usuarioId, restritoAoProprioAtendente, depoisSemAtendimentoAberto, depoisDe, depoisDoId,
+                limite, filtroAtendenteId, Fixados.EXCLUIR);
+    }
+
+    private List<CartaoAtendimento> paginar(VisaoAtendimento visao, UUID usuarioId,
+            boolean restritoAoProprioAtendente, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite, UUID filtroAtendenteId, Fixados fixados) {
         Escolha escolha = escolherPagina(visao, usuarioId, restritoAoProprioAtendente, depoisSemAtendimentoAberto,
-                depoisDe, depoisDoId, limite, filtroAtendenteId);
+                depoisDe, depoisDoId, limite, filtroAtendenteId, fixados);
         return chat.query(cartoesDe(escolha.sql()), MAPEADOR, escolha.parametros().toArray());
+    }
+
+    @Override
+    public List<CartaoAtendimento> listarFixados(VisaoAtendimento visao, UUID usuarioId,
+            boolean restritoAoProprioAtendente, UUID filtroAtendenteId) {
+        TransacaoObrigatoria.exigir("listarFixados");
+        Escolha escolha = escolherPagina(visao, usuarioId, restritoAoProprioAtendente, false, null, null,
+                LIMITE_DA_PAGINA, filtroAtendenteId, Fixados.SOMENTE);
+        // Sem filtrar por CartaoAtendimento::fixado: o lead escolhido aqui ja saiu das paginas normais (EXCLUIR usa o
+        // mesmo LEADS_FIXADOS), entao descarta-lo faria o cartao sumir das duas listas.
+        return chat.query(cartoesDe(escolha.sql()), MAPEADOR, escolha.parametros().toArray()).stream()
+                .sorted(java.util.Comparator.comparing(CartaoAtendimento::fixadoEm,
+                                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                        .thenComparing(CartaoAtendimento::atendimentoId))
+                .toList();
+    }
+
+    @Override
+    public List<CartaoAtendimento> listarAguardandoHumano(UUID usuarioId, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite) {
+        TransacaoObrigatoria.exigir("listarAguardandoHumano");
+        Escolha escolha = escolherAguardandoHumano(usuarioId, depoisSemAtendimentoAberto, depoisDe, depoisDoId, limite);
+        return chat.query(cartoesDe(escolha.sql()), MAPEADOR, escolha.parametros().toArray());
+    }
+
+    /** Primeira fase da pagina do filtro "Aguardando atendente"; a mesma que {@link #escolherPagina} faz para as abas. */
+    static Escolha escolherAguardandoHumano(UUID usuarioId, boolean depoisSemAtendimentoAberto, Instant depoisDe,
+            UUID depoisDoId, int limite) {
+        List<Object> parametros = new java.util.ArrayList<>();
+        parametros.add(usuarioId);
+        String sql = paginar(escolher(WHERE_AGUARDANDO_HUMANO), parametros, depoisSemAtendimentoAberto,
+                depoisDe, depoisDoId, limite);
+        return new Escolha(sql, parametros);
     }
 
     /** Primeira fase de uma pagina: o texto que escolhe as ids e os parametros, na ordem dos {@code ?} do texto final. */
@@ -504,6 +574,33 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
     static Escolha escolherPagina(VisaoAtendimento visao, UUID usuarioId,
             boolean restritoAoProprioAtendente, boolean depoisSemAtendimentoAberto,
             Instant depoisDe, UUID depoisDoId, int limite, UUID filtroAtendenteId) {
+        return escolherPagina(visao, usuarioId, restritoAoProprioAtendente, depoisSemAtendimentoAberto, depoisDe,
+                depoisDoId, limite, filtroAtendenteId, Fixados.IGNORAR);
+    }
+
+    /**
+     * E244: como os fixados entram na escolha. A inbox busca os fixados a parte ({@link #SOMENTE}) e os tira de todas
+     * as paginas normais ({@link #EXCLUIR}); assim eles vem uma vez, antes de tudo, e o keyset do E225 continua o mesmo
+     * (mesma ordem, mesmo cursor) sobre o que sobra.
+     */
+    enum Fixados {
+        /** Comportamento anterior a E244; mantido para o teste de equivalencia da E224 (B1). */
+        IGNORAR,
+        /** Pagina normal: leads fixados pelo usuario nao entram. */
+        EXCLUIR,
+        /** Somente os leads fixados que passam pela visao e pelos filtros, sem cursor. */
+        SOMENTE
+    }
+
+    /** Teto de cartoes por pagina da inbox (e da busca dos fixados, que sao bem menos). */
+    private static final int LIMITE_DA_PAGINA = 101;
+
+    private static final String LEADS_FIXADOS =
+            "SELECT fixado.lead_id FROM (" + PreferenciaDoAtendimentoRepositorioJdbc.FIXADOS_VIGENTES + ") fixado";
+
+    static Escolha escolherPagina(VisaoAtendimento visao, UUID usuarioId,
+            boolean restritoAoProprioAtendente, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite, UUID filtroAtendenteId, Fixados fixados) {
         String filtro = switch (visao) {
             case ATIVOS -> WHERE_ATIVOS;
             case PENDENTES -> restritoAoProprioAtendente ? WHERE_PENDENTES_PROPRIOS : WHERE_PENDENTES_TODOS;
@@ -513,6 +610,10 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
         };
         if (filtroAtendenteId != null && visao == VisaoAtendimento.FINALIZADOS) {
             filtro += " AND a.atendente_id = ?";
+        }
+        if (fixados == Fixados.SOMENTE && visao != VisaoAtendimento.ATIVOS) {
+            // Ancorar nos poucos leads fixados ja dentro da varredura: a janela por lead roda so para eles.
+            filtro += " AND a.lead_id IN (" + LEADS_FIXADOS + ")";
         }
         // E209: cursor, ordem e LIMIT ficam na primeira fase; a segunda so monta os cartoes da
         // pagina. A ordem dos parametros continua a do texto: o `?` de nao_lidas (segunda fase)
@@ -530,6 +631,11 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
         } else {
             sql = escolher(filtro);
         }
+        if (fixados == Fixados.EXCLUIR) {
+            sql += " AND lead_id NOT IN (" + LEADS_FIXADOS + ")";
+        } else if (fixados == Fixados.SOMENTE && visao == VisaoAtendimento.ATIVOS) {
+            sql += " AND lead_id IN (" + LEADS_FIXADOS + ")";
+        }
         List<Object> parametros = new java.util.ArrayList<>();
         parametros.add(usuarioId);
         if (visao == VisaoAtendimento.ATIVOS) {
@@ -546,6 +652,14 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
             // the latest message (and thus representative row) belongs to an older cycle.
             parametros.add(filtroAtendenteId);
         }
+        return new Escolha(
+                paginar(sql, parametros, depoisSemAtendimentoAberto, depoisDe, depoisDoId, limite), parametros);
+    }
+
+    /** Acrescenta cursor, ordem e LIMIT a uma escolha que termina no {@code WHERE}, e os respectivos parametros. */
+    private static String paginar(String escolha, List<Object> parametros, boolean depoisSemAtendimentoAberto,
+            Instant depoisDe, UUID depoisDoId, int limite) {
+        String sql = escolha;
         if (depoisDoId != null) {
             int grupoDoCursor = depoisSemAtendimentoAberto ? 1 : 0;
             sql += " AND (sem_atendimento_aberto > ? OR (sem_atendimento_aberto = ? AND (";
@@ -564,8 +678,8 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
             sql += ")))";
         }
         sql += ORDEM_ESCOLHA + " LIMIT ?";
-        parametros.add(Math.min(101, Math.max(1, limite)));
-        return new Escolha(sql, parametros);
+        parametros.add(Math.min(LIMITE_DA_PAGINA, Math.max(1, limite)));
+        return sql;
     }
 
     @Override
@@ -625,7 +739,10 @@ class PainelDeAtendimentosRepositorioJdbc implements PainelDeAtendimentosReposit
                         ? null
                         : com.synapse.crm.atendimento.domain.atendimento.OrigemResultadoVenda.valueOf(
                                 linha.getString("origem_resultado_venda")),
-                linha.getBoolean("convite_pendente"));
+                linha.getBoolean("convite_pendente"),
+                linha.getBoolean("marcada_nao_lida"),
+                instante(linha, "fixado_em"),
+                linha.getBoolean("silenciado"));
     }
 
     private static Instant instante(ResultSet linha, String coluna) throws SQLException {

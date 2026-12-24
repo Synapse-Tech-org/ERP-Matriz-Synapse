@@ -2,6 +2,8 @@
 
 FROM eclipse-temurin:21-jdk@sha256:85f00967bcc624fc19fa9c2cf124ea426a5363898e267141726f31f358c2e14b AS build
 WORKDIR /workspace/backend
+# Dependencias pelo espelho do Central: o Central responde 429 aos runners do CI.
+ENV MAVEN_ARGS="-s /workspace/backend/.mvn/espelho-settings.xml"
 
 # POMs primeiro: dependencias mudam muito menos que o codigo e ficam em camada reaproveitavel.
 COPY backend/.mvn/ .mvn/
@@ -13,6 +15,7 @@ COPY backend/crm-atendimento/pom.xml crm-atendimento/pom.xml
 COPY backend/crm-automacao-config/pom.xml crm-automacao-config/pom.xml
 COPY backend/crm-campanhas/pom.xml crm-campanhas/pom.xml
 COPY backend/crm-relatorios/pom.xml crm-relatorios/pom.xml
+COPY backend/crm-catalogo/pom.xml crm-catalogo/pom.xml
 COPY backend/crm-app/pom.xml crm-app/pom.xml
 RUN --mount=type=cache,target=/root/.m2 \
     chmod +x mvnw && ./mvnw -B --no-transfer-progress dependency:go-offline
