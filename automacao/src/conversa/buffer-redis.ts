@@ -1,4 +1,5 @@
 import { createClient } from "redis";
+import type { EstadoMenu } from "./agente/menu-numerado.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { MensagemRecebida } from "./entrada.js";
 
@@ -85,6 +86,19 @@ export async function conectarBuffer(url:string, tenant:string, janela:number,on
     if (cliente.isOpen) cliente.destroy();
     throw new Error("BUFFER_REDIS_INDISPONIVEL");
   } finally { if (limiteConexao) clearTimeout(limiteConexao); }
+  const menuNumerado:EstadoMenu = {
+    async ler(at,m) {
+      return await evalSeguro("return redis.call('GET',KEYS[1])",[escopo(at,m)+":menu"],[]) as string|null;
+    },
+    async guardar(at,m,valor) {
+      await evalSeguro("redis.call('SET',KEYS[1],ARGV[1],'EX',1800)",[escopo(at,m)+":menu"],[valor]);
+    },
+    async consumir(at,m,valor) {
+      // So um turno pode consumir a mesma escolha, mesmo com workers concorrentes.
+      return await evalSeguro(`if redis.call('GET',KEYS[1])==ARGV[1] then
+        return redis.call('DEL',KEYS[1]) end return 0`,[escopo(at,m)+":menu"],[valor])===1;
+    },
+  };
   async function inserir(chave:string,m:MensagemRecebida, reserva="", midia=false) {
     let item=JSON.stringify(m);
     if (m.conteudo.tipo==="midia" && m.conteudo.textoPreparado !== undefined) {
@@ -101,6 +115,7 @@ export async function conectarBuffer(url:string, tenant:string, janela:number,on
     if (aceito!==1) throw new Error("BUFFER_LIMITE_ATINGIDO");
   }
   return {
+    menuNumerado,
     async adicionar(atendimento:string,m:MensagemRecebida) {
       await inserir(escopo(atendimento,m),m);
     },
@@ -132,7 +147,7 @@ export async function conectarBuffer(url:string, tenant:string, janela:number,on
     },
     async cancelar(atendimento:string,m:Pick<MensagemRecebida,"provedor"|"instancia">) {
       await evalSeguro(`redis.call('ZREM',KEYS[1],KEYS[2])
-        redis.call('DEL',KEYS[2]..':fila',KEYS[2]..':inicio',KEYS[2]..':lote',KEYS[2]..':preparo',KEYS[2]..':midias')`,[indice,escopo(atendimento,m)],[]);
+        redis.call('DEL',KEYS[2]..':fila',KEYS[2]..':inicio',KEYS[2]..':lote',KEYS[2]..':preparo',KEYS[2]..':midias',KEYS[2]..':menu')`,[indice,escopo(atendimento,m)],[]);
     },
     fechar() { if (cliente.isOpen) cliente.destroy(); }
   };

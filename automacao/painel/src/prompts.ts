@@ -12,6 +12,7 @@ import { aoCarregar, comando, elemento, falhaDeGravacao, mensagem, rotular } fro
 import { t } from "./textos";
 import { gruposRegras } from "./regras-prompt";
 import { editorSetorDoVinculo } from "./setor-do-vinculo";
+import { editorMenu } from "./menu-setores";
 
 type CampoEditor = readonly [chave: string, rotulo: string, condicao?: string];
 const { imagem: _imagem, ...chavesEditor } = chavesPrompt;
@@ -119,12 +120,13 @@ export function editorPrompts(podeEditar: boolean, modo: "prompts" | "regras" = 
         [chaveResumoTransferencia, t.prompts.resumoTransferencia],
         [chaveLimpezaFollowup, t.prompts.limpezaFollowup],
         [chaveAlertasDiscord, t.prompts.alertasDiscord],
-        [chaveMenuSetores, t.prompts.menuSetores],
       ] as const) {
         const valor = salvos.get(chave);
         if (valor !== undefined) toggles.append(toggleConfiguracao(chave,rotulo,valor,podeEditar));
       }
       if (toggles.childElementCount) cabecalho.append(toggles);
+      const menu = salvos.get(chaveMenuSetores);
+      if (menu !== undefined) cabecalho.append(editorMenu(menu,podeEditar));
       const escopo = salvos.get(chaveEscopoMemoria);
       if (escopo !== undefined) cabecalho.append(editorMemoria(escopo,podeEditar));
     }

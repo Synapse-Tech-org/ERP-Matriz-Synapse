@@ -5,7 +5,7 @@ import { camposPerfil, validarPerfil } from "../conversa/agente/perfil.js";
 import { chaveResumoTransferencia, resumoTransferenciaHabilitado } from "../conversa/agente/configuracao-resumo-transferencia.js";
 import { chaveLimpezaFollowup } from "../followup/configuracao-limpeza.js";
 import { chaveAlertasDiscord } from "./configuracao-alertas.js";
-import { chaveMenuSetores } from "../conversa/agente/configuracao-menu-setores.js";
+import { chaveMenuSetores, lerMenu } from "../conversa/agente/configuracao-menu-setores.js";
 import { chaveEscopoMemoria, escopoMemoriaValido, lerEscopoMemoria } from "../conversa/agente/configuracao-memoria.js";
 import rateLimit from "@fastify/rate-limit";
 import arquivos from "@fastify/static";
@@ -168,7 +168,8 @@ export function registrarPainel(
         const parametros = await painel.prompts.listarPrompts();
         const salvos = new Map(parametros.map(p=>[p.chave,p.valor]));
         const campos = Array.from(permitidas,chave=>({chave,valor:salvos.get(chave)??""}));
-        for (const chave of [chaveLimpezaFollowup, chaveAlertasDiscord, chaveMenuSetores])
+        campos.push({chave:chaveMenuSetores,valor:salvos.get(chaveMenuSetores) ?? "false"});
+        for (const chave of [chaveLimpezaFollowup, chaveAlertasDiscord])
           campos.push({chave,valor:String(salvos.get(chave)==="true")});
         campos.push({chave:chaveEscopoMemoria,valor:lerEscopoMemoria(parametros)});
         if (admiteResumoTransferencia) campos.push({
@@ -184,7 +185,9 @@ export function registrarPainel(
         const {valor} = req.body;
         if (chave===chaveEscopoMemoria) {
           if (!escopoMemoriaValido(valor)) return reply.code(400).send();
-        } else if ([chaveResumoTransferencia, chaveLimpezaFollowup, chaveAlertasDiscord, chaveMenuSetores].includes(chave)) {
+        } else if (chave===chaveMenuSetores) {
+          if (!lerMenu(valor)) return reply.code(400).send();
+        } else if ([chaveResumoTransferencia, chaveLimpezaFollowup, chaveAlertasDiscord].includes(chave)) {
           if (chave === chaveResumoTransferencia && !admiteResumoTransferencia) return reply.code(404).send();
           if (valor !== "true" && valor !== "false") return reply.code(400).send();
         } else {

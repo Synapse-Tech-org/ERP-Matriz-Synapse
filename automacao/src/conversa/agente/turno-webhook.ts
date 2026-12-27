@@ -13,7 +13,8 @@ import { LIMITE_TEXTO_LISTA, type CanalLista, type ListaConversa } from "../envi
 import { opcoesTransferencia, prefixoIndisponivelEsse, prefixoIndisponivelOutro, prefixoOpcaoAjuda, prefixoOpcaoSetor, type Atendente } from "./opcoes-transferencia.js";
 import { criarFluxoIndisponivel, type AtendenteListavel } from "./atendente-indisponivel.js";
 import { opcoesTriagemSetor, triagemPorSetorHabilitada } from "./triagem-setor.js";
-import { chaveMenuSetores } from "./configuracao-menu-setores.js";
+import { chaveMenuSetores, lerMenu, type ConfigMenu } from "./configuracao-menu-setores.js";
+import { interpretarEscolha, textoNumerado, type EstadoMenu } from "./menu-numerado.js";
 import type { EquipeCrm } from "../crm/equipe.js";
 import type { PedidoMensagem } from "../../followup/contratos.js";
 import { decidirExpediente } from "./expediente-transferencia.js";
@@ -53,7 +54,7 @@ interface Recursos {
   suprimirAvaliacao?: (atendimento: string) => Promise<void>;
   agora?: () => Date;
   aguardarVinculo?: (ms: number) => Promise<void>;
-  buffer?: { adicionar(atendimento:string,m:MensagemRecebida):Promise<void>;
+  buffer?: { menuNumerado?:EstadoMenu; adicionar(atendimento:string,m:MensagemRecebida):Promise<void>;
     adicionarMidia?(atendimento:string,m:MensagemRecebida,preparar:(limiteAtingido:boolean)=>Promise<string>):Promise<void>;
     cancelar(atendimento:string,m:MensagemRecebida):Promise<void> };
   processarMidia?: (m:MensagemRecebida, diagnostico?:DiagnosticoTurno) => Promise<string>;
@@ -239,6 +240,9 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     const executor = criarAtendimentoCrm(env, http, { ...agente, prompts: { listarPrompts },
       canal:{ enviar:(telefone,texto) => enviar(telefone,texto,undefined,{digitando:true}) } });
     let perguntarSetor = false;
+    let numerado:ConfigMenu | undefined;
+    const estadoMenu = recursos.buffer?.menuNumerado;
+    let escolhaNumerada:string | undefined;
     const variaveisContato = {nome:m.nomeContato ?? ""};
     const leadDaMemoria = () => textoObrigatorio(vinculo.leadId);
     let historico: unknown[] = [];
@@ -325,7 +329,20 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     };
     const escolherSetor = async () => {
       if (!recursos.catalogoEquipe) throw new Error("CRM_SETORES_CREDENCIAL_AUSENTE");
-      const menu = opcoesSetor.montar(await recursos.catalogoEquipe.listarSetores());
+      const setores = await recursos.catalogoEquipe.listarSetores();
+      if (numerado) {
+        if (!estadoMenu) throw new Error("MENU_NUMERADO_INDISPONIVEL");
+        if (!setores.length) return indisponivel();
+        const itens = setores.map(s=>({id:opcoesSetor.emitir(s.id),titulo:s.nome.trim()}));
+        if (itens.length>99 || new Set(itens.map(i=>i.titulo.toLowerCase())).size!==itens.length)
+          throw new Error("MENU_NUMERADO_CATALOGO_INVALIDO");
+        await enviar(m.telefone,textoNumerado(numerado.abertura,itens),undefined,{aposAceite:async()=>{
+          await estadoMenu.guardar(atendimento,m,JSON.stringify(itens));
+          await guardarParaEscolha(itens);
+        }});
+        return "TRIAGEM_SETORES_ENVIADOS";
+      }
+      const menu = opcoesSetor.montar(setores);
       if (!menu) return indisponivel();
       const cabeEmBotoes = (menu.opcoes.length === 2 || menu.opcoes.length === 3) &&
         menu.opcoes.every(opcao => opcao.titulo.length <= 20);
@@ -347,6 +364,10 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
         await confirmarAtendimentoComIa();
         const horario = expediente ?? usarExpediente(parametros ?? await distribuicao.listarParametros(),await executor.listarFaq());
         retorno = horario.retorno;
+        if (numerado && origem!=="clique") {
+          resultadoTransferencia = await escolherSetor();
+          return;
+        }
         if (origem==="incerteza") {
           if (!distribuirPorSetor || perguntarSetor || horario.aberto===false)
             throw new Error("FERRAMENTA_NAO_PERMITIDA");
@@ -502,7 +523,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     const registrarColetaDaTransferencia = async () => {
       if (!cardChatbot || !chaveTransferenciaConfirmada) return;
       const opcao = entrada.tipo === "clique" && !entrada.opcaoId.startsWith(PREFIXO_ESCOLHA_SAIDA)
-        ? entrada.opcaoId : undefined;
+        ? entrada.opcaoId : escolhaNumerada;
       let conteudo: string | undefined;
       try {
         conteudo = dadosChatbot ?? (opcao ? await cardChatbot.pendentes.retirar(atendimento,opcao) : undefined);
@@ -580,13 +601,41 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       if (registroPendente) throw new Error("ENVIADO_REGISTRO_CRM_PENDENTE");
       return "SAIR_AGUARDANDO_ESCOLHA_ATENDENTE";
     }
-    if (entrada.tipo==="clique" && entrada.opcaoId.startsWith(prefixoOpcaoSetor)) {
-      const setor = opcoesSetor.resolver(entrada.opcaoId);
+    if (entrada.tipo==="texto" && distribuirPorSetor) {
+      const ajustes = await listarPrompts().catch(relatarFalha);
+      const menu = lerMenu(ajustes.find(p=>p.chave===chaveMenuSetores)?.valor);
+      if (!menu) throw new Error("MENU_SETORES_CONFIG_INVALIDA");
+      perguntarSetor = menu.modo!=="automatico";
+      if (menu.modo==="numerado") {
+        numerado = menu;
+        if (!estadoMenu) throw new Error("MENU_NUMERADO_INDISPONIVEL");
+        const pendente = await estadoMenu.ler(atendimento,m);
+        if (pendente) {
+          const {opcoes,opcao} = interpretarEscolha(pendente,entrada.texto);
+          if (!opcao) {
+            await enviar(m.telefone,textoNumerado(menu.invalida,opcoes));
+            return "MENU_NUMERADO_ESCOLHA_INVALIDA";
+          }
+          await garantirLote();
+          if (!await estadoMenu.consumir(atendimento,m,pendente)) return "MENU_NUMERADO_SUPERADO";
+          escolhaNumerada = opcao.id;
+        }
+      }
+    }
+    const escolhaSetor = entrada.tipo==="clique" && entrada.opcaoId.startsWith(prefixoOpcaoSetor)
+      ? entrada.opcaoId : escolhaNumerada;
+    if (escolhaSetor) {
+      const setor = opcoesSetor.resolver(escolhaSetor);
+      if (numerado && !setor) return escolherSetor();
       if (!setor) return "TRIAGEM_SETOR_OPCAO_INVALIDA_OU_EXPIRADA";
       const config = await distribuicao.listarParametros();
       if (!triagemPorSetorHabilitada(config)) return "TRIAGEM_SETOR_DESLIGADA";
       if (!recursos.catalogoEquipe) throw new Error("CRM_SETORES_CREDENCIAL_AUSENTE");
-      if (!(await recursos.catalogoEquipe.listarSetores()).some(s => s.id===setor)) return "TRIAGEM_SETOR_INDISPONIVEL";
+      if (!(await recursos.catalogoEquipe.listarSetores()).some(s => s.id===setor)) {
+        if (!numerado) return "TRIAGEM_SETOR_INDISPONIVEL";
+        dadosChatbot = await cardChatbot?.pendentes.retirar(atendimento,escolhaSetor).catch(()=>undefined);
+        return escolherSetor();
+      }
       const horario = usarExpediente(config,await executor.listarFaq());
       if (horario.aberto===false && !lerPoliticaFora(config))
         return avisarForaExpediente(horario.texto);
@@ -647,8 +696,6 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
     if (escopoMemoria==="ATENDIMENTO") registrar?.("MEMORIA_POR_ATENDIMENTO");
     historico = await memoria.historico(leadDaMemoria(), LIMITE_LEITURA_MEMORIA, atendimento, escopoMemoria).catch(relatarFalha);
     diagnostico?.registrar("MEMORIA_LIDA", { mensagens:historico.length });
-    if (distribuirPorSetor)
-      perguntarSetor = (await listarPrompts().catch(relatarFalha)).some(p => p.chave === chaveMenuSetores && p.valor === "true");
     const resposta = await executor.responder(modelos, {
       telefone: m.telefone, mensagem: entrada.texto, historico,
       antesDoModelo: () => { void recursos.indicarDigitando?.(m).catch(() => {}); },
@@ -661,7 +708,7 @@ export function criarTurnoWebhook(env: NodeJS.ProcessEnv, recursos: Recursos) {
       roteamentoSetor: {
         listar: async () => {
           const automatica = distribuirPorSetor && !perguntarSetor && expediente?.aberto!==false;
-          if (!politicaFora && !automatica) return [];
+          if (numerado || (!politicaFora && !automatica)) return [];
           const setores = await recursos.catalogoEquipe?.listarSetores().catch(() => undefined);
           if (setores) return setores;
           registrar?.(automatica ? "TRIAGEM_SETOR_CATALOGO_INDISPONIVEL" :

@@ -680,6 +680,17 @@ tbody tr:hover {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.menu-setores-textos:not([hidden]) {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.menu-setores-textos textarea {
+  width: 100%;
+  resize: vertical;
+}
 .prompt-memory-form {
   flex: 1 0 100%;
   min-width: 0;

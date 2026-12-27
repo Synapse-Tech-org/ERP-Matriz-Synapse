@@ -49,7 +49,8 @@ test("catalogo usa login tecnico e exclui setores inativos ou fora da triagem", 
   assert.equal(criarCatalogoEquipe({},{chamar:async()=>assert.fail("sem credencial tecnica")}),undefined);
 });
 
-function fixture(modo: "menu" | "automatico" | "invalido" | "sem-setor" | "incerteza" = "menu") {
+function fixture(modo: "numerado" | "menu" | "automatico" | "invalido" | "sem-setor" | "incerteza" = "menu") {
+  let pendente:string|null = null;
   let setores = [vendas,suporte], vinculado = false, recusado = false, transferido = false;
   let triagemPorSetor = true;
   const transferencias:unknown[] = [], registros:unknown[] = [], botoes:PedidoMensagem[] = [];
@@ -93,9 +94,23 @@ function fixture(modo: "menu" | "automatico" | "invalido" | "sem-setor" | "incer
       function:{name:nome,arguments:JSON.stringify(argumentos)}}]}}]};
   }},"http://modelo","fixture");
   const processar = criarTurnoWebhook({SYNAPSE_TOKEN_INTERNO:"fixture"},{
+    ...(modo==="numerado" ? {buffer:{
+      adicionar:async()=>{},cancelar:async()=>{pendente=null;},
+      menuNumerado:{
+        ler:async()=>pendente,
+        guardar:async(_at,_m,valor)=>{pendente=valor;},
+        consumir:async(_at,_m,valor)=>{
+          if (valor!==pendente) return false;
+          pendente=null;
+          return true;
+        },
+      },
+    }} : {}),
     agente:{modelo,prompts:{listarPrompts:async()=>[
       ...Object.values(chavesPrompt).map(chave=>({chave,valor:"teste"})),
       ...(modo==="menu" ? [{chave:"conversa.transferencia.perguntar_setor",valor:"true"}] : []),
+      ...(modo==="numerado" ? [{chave:"conversa.transferencia.perguntar_setor",
+        valor:JSON.stringify({modo,abertura:"Escolha",invalida:"Tente novamente"})}] : []),
       {chave:"conversa.ia.regra.setor_automatico",valor:"Instrucao editavel"},
     ]},
       canal:{enviar:async(_telefone,texto)=>{textos.push(texto);return "wamid.texto";}}},
@@ -110,9 +125,34 @@ function fixture(modo: "menu" | "automatico" | "invalido" | "sem-setor" | "incer
   const clique = (id:string):MensagemRecebida => ({...entrada,mensagemId:"clique",
     conteudo:{tipo:"clique",origem:"botao",opcaoId:id,rotulo:"rotulo nao confiavel"}});
   return { processar,clique,botoes,listas,transferencias,registros,textos,pedidosModelo,
+    inverter:()=>setores.reverse(),pendente:()=>pendente,
+    lote:(texto:string)=>processar(texto,entrada,undefined,{vigente:async()=>true,prepararTexto:async()=>texto}),
     desativarSuporte:()=>{setores=[vendas];},ligarVinculado:()=>{vinculado=true;},recusar:()=>{recusado=true;},
     desligarTriagem:()=>{triagemPorSetor=false;} };
 }
+
+test("menu numerado aguarda escolha, preserva ordem e nao chama novamente o modelo",async()=>{
+  const f=fixture("numerado");
+  assert.equal(await f.lote("1"),"TRIAGEM_SETORES_ENVIADOS");
+  assert.deepEqual(f.textos,["Escolha\n\n1. Vendas\n2. Suporte"]);
+  f.inverter();
+  assert.equal(await f.lote("2x"),"MENU_NUMERADO_ESCOLHA_INVALIDA");
+  assert.equal(f.textos[1],"Tente novamente\n\n1. Vendas\n2. Suporte");
+  assert.deepEqual(f.transferencias,[]);
+  assert.equal(await f.lote(" 2 "),"TRANSFERIDO_NO_CRM");
+  assert.deepEqual(f.transferencias,[{setorId:suporte.id}]);
+  assert.equal(f.pendente(),null);
+  assert.equal(f.pedidosModelo.length,1);
+});
+
+test("setor removido exige nova escolha sem rodizio global",async()=>{
+  const f=fixture("numerado");
+  await f.lote("Oi");
+  f.desativarSuporte();
+  assert.equal(await f.lote("2"),"TRIAGEM_SETORES_ENVIADOS");
+  assert.equal(f.textos[1],"Escolha\n\n1. Vendas");
+  assert.deepEqual(f.transferencias,[]);
+});
 
 test("por padrao a IA recebe o catalogo e transfere ao setor sem perguntar ao cliente",async()=>{
   const f = fixture("automatico");

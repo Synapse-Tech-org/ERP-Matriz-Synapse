@@ -9,6 +9,7 @@ export function triagemPorSetorHabilitada(parametros: ParametrosConversa) {
 export function opcoesTriagemSetor(segredo: string, escopo: readonly string[], agora: number) {
   const opcoes = opcoesTransferencia(segredo, escopo, agora, prefixoOpcaoSetor);
   return {
+    emitir: opcoes.emitir,
     montar(setores: readonly SetorTriagem[]) {
       if (!setores.length) return null;
       if (setores.length > 10) throw new Error("TRIAGEM_SETORES_EXCEDEM_LIMITE");
