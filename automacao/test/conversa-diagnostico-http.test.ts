@@ -25,6 +25,22 @@ test("a segunda chamada ao modelo distingue triagem e preserva apenas a causa pe
   });
 });
 
+test("429 da OpenAI distingue saldo, cota, gastos e frequencia sem expor o corpo", async () => {
+  for (const [code,type,causa] of [
+    ["credit_balance_exhausted","insufficient_quota","SALDO_ESGOTADO"],
+    ["rate_limit_exceeded","requests","LIMITE_DE_REQUISICOES"],
+    [null,"insufficient_quota","COTA_INSUFICIENTE"],
+    ["billing_hard_limit_reached",null,"LIMITE_DE_GASTOS"],
+    ["privado","desconhecido",""],
+  ] as const) {
+    const http = new HttpJson(1000,async()=>Response.json({error:{code,type,message:"DADO_PRIVADO"}},{status:429}),causaOpenAI);
+    const esperado = "OPENAI_ROUTER_HTTP_429"+(causa ? "_"+causa : "");
+    await assert.rejects(diagnosticarHttp("OPENAI_ROUTER",()=>http.chamar("https://fixture.invalid",{},{})),
+      {message:esperado});
+    assert.equal(diagnosticoHttpConversa(esperado),true);
+  }
+});
+
 test("causa desconhecida nao vaza e o status do CRM continua disponivel para o retry", async () => {
   assert.equal(causaOpenAI({error:{code:"SEGREDO",message:"DADO_PRIVADO"}}),undefined);
   assert.equal(diagnosticoHttpConversa("OPENAI_ROUTER_HTTP_400_SEGREDO"),false);

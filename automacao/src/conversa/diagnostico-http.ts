@@ -14,13 +14,19 @@ const causasOpenAI: Readonly<Record<string,string>> = {
   model_not_found:"MODELO_INDISPONIVEL", unsupported_parameter:"PARAMETRO_NAO_SUPORTADO",
   unsupported_value:"VALOR_NAO_SUPORTADO", context_length_exceeded:"CONTEXTO_EXCEDIDO",
   invalid_api_key:"CHAVE_INVALIDA", insufficient_quota:"COTA_INSUFICIENTE",
+  credit_balance_exhausted:"SALDO_ESGOTADO", rate_limit_exceeded:"LIMITE_DE_REQUISICOES",
+  billing_hard_limit_reached:"LIMITE_DE_GASTOS",
 };
 
 export function causaOpenAI(dado: unknown): string | undefined {
   if (!dado || typeof dado !== "object" || !("error" in dado)) return;
   const erro = dado.error;
-  if (!erro || typeof erro !== "object" || !("code" in erro) || typeof erro.code !== "string") return;
-  return Object.hasOwn(causasOpenAI,erro.code) ? causasOpenAI[erro.code] : undefined;
+  if (!erro || typeof erro !== "object") return;
+  // O tipo pode trazer a causa quando o codigo vem nulo. Nunca registrar a mensagem externa.
+  for (const campo of ["code","type"] as const) {
+    const valor = (erro as Record<string,unknown>)[campo];
+    if (typeof valor === "string" && Object.hasOwn(causasOpenAI,valor)) return causasOpenAI[valor];
+  }
 }
 
 function codigoSeguro(codigo: string) {
