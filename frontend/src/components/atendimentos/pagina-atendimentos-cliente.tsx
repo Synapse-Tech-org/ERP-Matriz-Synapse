@@ -355,8 +355,9 @@ export function PaginaAtendimentosCliente({
       }
       setAvisoRevogacao(false);
       setAvisoTransferencia(null);
-      // Um pedido de transferência vale só para a abertura que o fez (o menu pede logo depois de abrir).
-      setTransferenciaPedidaPara(null);
+      // Um pedido de transferência vale só para a abertura que o fez. Na lista a seleção é síncrona e o menu pede
+      // depois desta limpeza; com painel operacional a abertura termina pela rota, já com o pedido feito: ele fica.
+      setTransferenciaPedidaPara((pedida) => (origem === "rota" && pedida === idParaAbrir ? pedida : null));
       setConversaInternaId(null);
       setBuscaAberta(false);
       setErroDeAbertura(null);
@@ -382,6 +383,7 @@ export function PaginaAtendimentosCliente({
     const voltar = () => {
       setAtendimentoSelecionadoId(null);
       setAtendimentoParaAbrirId(null);
+      setTransferenciaPedidaPara(null);
       setConversaInternaId(null);
       setSincronizacaoLiberada(null);
       setBuscaAberta(false);
@@ -535,6 +537,7 @@ export function PaginaAtendimentosCliente({
         return;
       }
       setErroDeAbertura(mensagemDaFalhaDeAbertura(cartaoDaAbertura.error, textos.abertura));
+      setTransferenciaPedidaPara(null);
       registrarDiagnosticoDeAbertura({
         origem: "rota",
         etapa: "falhou",

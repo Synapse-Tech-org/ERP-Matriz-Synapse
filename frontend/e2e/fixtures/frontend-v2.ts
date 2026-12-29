@@ -109,6 +109,8 @@ export async function prepararFrontendV2(page: Page, opcoes: OpcoesFrontendV2 = 
         proximoCursor: null,
       };
     }
+    else if (caminho === "/atendimentos/destinos-de-transferencia") corpo = [{ id: "a0000000-0000-4000-8000-000000000002", nome: "Colega de verificação", papel: "ATENDENTE" }];
+    else if (caminho === "/ferias/vigentes") corpo = [];
     else if (caminho === "/atendimentos/inbox") corpo = { itens: cartoes.slice(0, quantidade), proximoCursor: null };
     else if (caminho === "/atendimentos/contagem") corpo = { TODOS: quantidade, ATIVOS: quantidade, PENDENTES: 0, POTENCIAIS: 0, FINALIZADOS: 0 };
     else if (caminho.endsWith("/estado")) corpo = { cartao, versao: 1, participantes: [], usuarioAtualEhResponsavel: true, usuarioAtualParticipa: false, podeEnviar: true };

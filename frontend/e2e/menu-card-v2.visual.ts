@@ -103,6 +103,48 @@ for (const [largura, altura] of [[1440, 900], [390, 844]] as const) {
   }
 }
 
+// E261: com painel operacional a abertura é assíncrona e apagava o pedido de transferência feito pelo menu.
+for (const jaAberta of [false, true]) {
+  test(`E261: Transferir pelo ⋮ mantém a janela com painel operacional, conversa ${jaAberta ? "já aberta" : "fechada"}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const instante = new Date();
+    const amanha = new Date(instante.getTime() + 86_400_000).toISOString();
+    const fixture = await prepararFrontendV2(page, {
+      features: ["atendimentos_layout_v2"],
+      capacidadesExtras: ["atendimentos.transferir"],
+      painelOperacional: {
+        atualizadoEm: instante.toISOString(), finalizadosInicio: instante.toISOString(), finalizadosFim: amanha,
+        proximaTransicaoEm: amanha, fuso: "America/Sao_Paulo", limiteMinutos: 20,
+        equipe: [{
+          atendenteId: usuarioId, nome: "Pessoa de teste", fotoUrl: null, papel: "ATENDENTE", presenca: "ONLINE",
+          entrada: false, elegivel: true,
+          contagens: { novasMensagens: 0, novasConversas: 0, ativos: 4, pendentes: 0, semResposta: 0, finalizados: 0,
+            emAberto: 4, potenciais: 0, esperaDesde: null },
+        }],
+      },
+    });
+    await page.goto("/atendimentos");
+    const primeiroCartao = page.locator('[data-slot="cartao-fila-operacional"]').first();
+    await expect(primeiroCartao).toBeVisible();
+    const cabecalho = page.locator('[data-slot="cabecalho-conversa"]');
+    await expect(cabecalho).toHaveCount(0);
+    if (jaAberta) {
+      await primeiroCartao.click();
+      await expect(cabecalho).toBeVisible();
+      await page.waitForLoadState("networkidle");
+    }
+
+    await menuDoPrimeiro(page).click();
+    await page.getByRole("menuitem", { name: m.transferir }).click();
+    // Aqui a espera é a própria verificação: o defeito era a janela sumir logo depois de aparecer.
+    await page.waitForTimeout(1_000);
+    const dialogo = page.getByRole("dialog", { name: textos.atendimentos.transferir.titulo });
+    await expect(dialogo).toBeVisible();
+    await expect(dialogo.getByText("Colega de verificação")).toBeVisible();
+    expect(fixture.desconhecidas).toEqual([]);
+  });
+}
+
 /** Trecho do mockup (card + menu aberto) com os estilos inline de AtendimentosV2.dc.html, ao lado da captura real. */
 async function ladoALado(page: Page, largura: number, tema: string) {
   const real = readFileSync(`${pasta}/e244-menu-${largura}-${tema}.png`).toString("base64");
