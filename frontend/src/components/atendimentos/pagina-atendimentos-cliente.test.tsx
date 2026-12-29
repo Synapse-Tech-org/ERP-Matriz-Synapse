@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 const painelHabilitado = vi.hoisted(() => ({ permitido: false }));
 vi.mock("@/lib/atendimento/painel-operacional", async (original) => ({
@@ -21,6 +21,7 @@ import type {
 import { useConexaoTempoReal } from "@/lib/atendimento/tempo-real";
 import { useEnviarMensagem } from "@/lib/atendimento/use-enviar-mensagem";
 import { ErroDeApi } from "@/lib/api/errors";
+import { voltarAoPainelOperacional } from "@/lib/atendimento/navegacao-painel";
 import type { FiltroOperacional } from "@/lib/atendimento/painel-operacional";
 
 const callbacks = vi.hoisted(() => ({
@@ -37,6 +38,8 @@ const callbacks = vi.hoisted(() => ({
   novoContato: undefined as (() => void) | undefined,
   filtrar: undefined as ((filtro: FiltroOperacional | null, nome?: string) => void) | undefined,
   confirmarAceite: undefined as ((atendimentoId: string) => void) | undefined,
+  abrirFila: undefined as ((atendimentoId: string) => void) | undefined,
+  pedirTransferencia: undefined as ((atendimentoId: string) => void) | undefined,
 }));
 vi.mock("@/lib/atendimento/use-convite-recebido", async (original) => {
   const real = await original<typeof import("@/lib/atendimento/use-convite-recebido")>();
@@ -163,6 +166,8 @@ vi.mock("./lista-conversas", () => ({
     onNovoContato,
     filtroOperacional,
     onFiltroOperacionalAlterado,
+    onAbrirFilaOperacional,
+    onPedirTransferencia,
     visaoAtual,
   }: {
     leadInicialId?: string | null;
@@ -173,6 +178,8 @@ vi.mock("./lista-conversas", () => ({
     onNovoContato?: () => void;
     filtroOperacional?: FiltroOperacional | null;
     onFiltroOperacionalAlterado?: (filtro: FiltroOperacional | null, nome?: string) => void;
+    onAbrirFilaOperacional?: (atendimentoId: string) => void;
+    onPedirTransferencia?: (atendimentoId: string) => void;
     visaoAtual?: string;
   }) => {
     const cache = useQueryClient();
@@ -200,6 +207,8 @@ vi.mock("./lista-conversas", () => ({
     callbacks.leadInicialId = leadInicialId;
     callbacks.novoContato = onNovoContato;
     callbacks.filtrar = onFiltroOperacionalAlterado;
+    callbacks.abrirFila = onAbrirFilaOperacional;
+    callbacks.pedirTransferencia = onPedirTransferencia;
     useEffect(() => {
       if (leadInicialGatilho === gatilhoAnterior.current) return;
       gatilhoAnterior.current = leadInicialGatilho;
@@ -261,16 +270,22 @@ vi.mock("./cabecalho-conversa", () => ({
     onAlternarPainelDetalhes,
     onAbrirNovoAtendimento,
     onAtendimentoFinalizado,
+    abrirTransferencia = false,
   }: {
     conversa: CartaoAtendimento;
     painelDetalhesAberto: boolean;
     onAlternarPainelDetalhes: () => void;
     onAbrirNovoAtendimento?: () => void;
     onAtendimentoFinalizado?: (resumo: AtendimentoResumo) => void;
+    abrirTransferencia?: boolean;
   }) => {
     callbacks.finalizar = onAtendimentoFinalizado;
     return (
-      <div data-testid="responsavel-cabecalho">
+      <div
+        data-testid="responsavel-cabecalho"
+        data-atendimento-id={conversa.atendimentoId}
+        data-abrir-transferencia={String(abrirTransferencia)}
+      >
       {conversa.atendenteNome}
       {conversa.status !== "FINALIZADO" && onAtendimentoFinalizado && (
         <button
@@ -1931,5 +1946,124 @@ describe("E211 — abrir conversa a partir de contato compartilhado", () => {
 
     act(() => callbacks.novoContato?.());
     expect(screen.getByTestId("novo-contato-inicial")).toHaveTextContent("vazio");
+  });
+});
+
+describe("E261 — Transferir pelo menu do card com painel operacional", () => {
+  const urlInicial = window.location.href;
+  let diagnostico: MockInstance<typeof console.info>;
+
+  beforeEach(() => {
+    painelHabilitado.permitido = true;
+    telaEstreita.atual = false;
+    diagnostico = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    obterCartao.mockReset();
+    obterCartao.mockImplementation((atendimentoId: string) => Promise.resolve({
+      ...cartaoInicial,
+      atendimentoId,
+      atendimentoAtivoId: atendimentoId,
+    }));
+  });
+
+  afterEach(() => {
+    painelHabilitado.permitido = false;
+    diagnostico.mockRestore();
+    window.history.replaceState(null, "", urlInicial);
+  });
+
+  /** A rota inicial é aplicada logo após a montagem; um clique antes disso seria sobrescrito por ela. */
+  async function montarPagina() {
+    renderPagina();
+    await act(async () => undefined);
+  }
+
+  /** A abertura pela fila é assíncrona; `etapa` diz se ela terminou selecionando o atendimento ou falhando. */
+  async function aguardarFimDaAbertura(atendimentoId: string, etapa: "confirmada" | "falhou" = "confirmada") {
+    await waitFor(() => expect(diagnostico).toHaveBeenCalledWith(
+      "[atendimento.abertura]",
+      expect.objectContaining({ atendimentoId, etapa }),
+    ));
+    // Deixa assentar o que a abertura disparou (leitura, snapshot) antes de conferir o cabeçalho.
+    await act(async () => undefined);
+  }
+
+  async function abrirPelaFila(atendimentoId: string) {
+    diagnostico.mockClear();
+    act(() => callbacks.abrirFila?.(atendimentoId));
+    await aguardarFimDaAbertura(atendimentoId);
+  }
+
+  /** Mesma ordem do menu do card: abre e, no mesmo clique, pede a transferência. */
+  function transferirPeloMenu(atendimentoId: string) {
+    diagnostico.mockClear();
+    act(() => {
+      callbacks.abrirFila?.(atendimentoId);
+      callbacks.pedirTransferencia?.(atendimentoId);
+    });
+  }
+
+  function esperarCabecalho(atendimentoId: string, abrirTransferencia: boolean) {
+    const cabecalho = screen.getByTestId("responsavel-cabecalho");
+    expect(cabecalho).toHaveAttribute("data-atendimento-id", atendimentoId);
+    expect(cabecalho).toHaveAttribute("data-abrir-transferencia", String(abrirTransferencia));
+  }
+
+  it("mantém o pedido depois de abrir uma conversa que estava fechada", async () => {
+    await montarPagina();
+    transferirPeloMenu("atendimento-a");
+    await aguardarFimDaAbertura("atendimento-a");
+    esperarCabecalho("atendimento-a", true);
+  });
+
+  it("mantém o pedido quando a conversa já estava aberta", async () => {
+    await montarPagina();
+    await abrirPelaFila("atendimento-a");
+    esperarCabecalho("atendimento-a", false);
+
+    transferirPeloMenu("atendimento-a");
+    await aguardarFimDaAbertura("atendimento-a");
+    esperarCabecalho("atendimento-a", true);
+  });
+
+  it("não leva para B o pedido feito em A", async () => {
+    await montarPagina();
+    transferirPeloMenu("atendimento-a");
+    await aguardarFimDaAbertura("atendimento-a");
+
+    await abrirPelaFila("atendimento-b");
+    esperarCabecalho("atendimento-b", false);
+    await abrirPelaFila("atendimento-a");
+    esperarCabecalho("atendimento-a", false);
+  });
+
+  it("descarta o pedido ao voltar ao painel, inclusive se A for reaberto pelo histórico do navegador", async () => {
+    await montarPagina();
+    transferirPeloMenu("atendimento-a");
+    await aguardarFimDaAbertura("atendimento-a");
+
+    act(() => voltarAoPainelOperacional());
+    expect(screen.queryByTestId("responsavel-cabecalho")).not.toBeInTheDocument();
+
+    // Reabre pela URL, sem passar por abrirFilaOperacional, que já limparia o pedido.
+    diagnostico.mockClear();
+    window.history.replaceState(null, "", "/atendimentos?atendimentoId=atendimento-a");
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    await aguardarFimDaAbertura("atendimento-a");
+    esperarCabecalho("atendimento-a", false);
+  });
+
+  it.each([403, 404])("descarta o pedido quando a abertura falha com %i", async (status) => {
+    await montarPagina();
+    obterCartao.mockRejectedValueOnce(new ErroDeApi(status, null, "recusado"));
+    transferirPeloMenu("atendimento-a");
+    await aguardarFimDaAbertura("atendimento-a", "falhou");
+
+    // "Novo atendimento" abre A pela rota sem passar pela fila, que já limparia o pedido.
+    iniciarNovo.mockResolvedValueOnce({ leadId: "lead-1", atendimentoId: "atendimento-a", mensagemId: null, leadCriado: false });
+    diagnostico.mockClear();
+    act(() => callbacks.novoContato?.());
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar novo contato" }));
+    await aguardarFimDaAbertura("atendimento-a");
+    esperarCabecalho("atendimento-a", false);
   });
 });
