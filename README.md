@@ -529,6 +529,11 @@ backlog e teste real precisam de autorização; 2xx não comprova envio de Whats
 | `WEBHOOK_PRAZO_MIDIA` | `10m` | Quanto o CRM insiste quando o provedor não entrega o arquivo de uma mídia recebida. Vencido, a mensagem entra na conversa como "arquivo não recebido" em vez de sumir. |
 | `SAUDE_INTERVALO_MONITORAMENTO` | `30s` | Intervalo da sonda de saúde. Isolada dos disjuntores de envio e de mídia. |
 | `ALERTA_WEBHOOK` | vazio | Webhook do canal operacional de alertas. |
+| `SYNAPSE_SENTRY_DSN` | vazio | Captura de erros do backend ([docs/80](docs/80-sentry.md)). Vazio = desligada. Nunca use `SENTRY_DSN`. |
+| `SYNAPSE_SENTRY_AMBIENTE` | vazio | Código curto da instância (`a-z`, `0-9`, `-`, `_`), sem nome de pessoa. Fora do formato vira `nao-informado`. |
+| `SYNAPSE_SENTRY_EVENTO_DE_TESTE` | vazio | `true` envia um evento de teste ao subir. Volte para vazio depois de conferir. |
+| `SYNAPSE_SENTRY_INTERVALO_DE_REPETICAO` | `30m` | O mesmo erro sai uma vez por intervalo, com a contagem dos suprimidos. |
+| `SYNAPSE_SENTRY_LIMITE_POR_HORA` / `SYNAPSE_SENTRY_LIMITE_POR_DIA` | `10` / `30` | Teto de eventos da instância. A cota do plano é dividida entre todos os clientes. |
 | `MIDIA_S3_BUCKET` | `synapse-crm-midia` | Nome do bucket exclusivo deste filho. |
 | `MIDIA_S3_EXPIRACAO_LEITURA` | `1h` | Validade das URLs assinadas de anexos (bolha do chat e painel). |
 | `CHAT_FOTO_GRUPO_LADO_MINIMO_PX` | `64` | Menor lado aceito na foto de grupo do chat interno. Opcional. |

@@ -27,6 +27,14 @@
       <groupId>com.twelvemonkeys.imageio</groupId>
       <artifactId>imageio-webp</artifactId>
     </dependency>
+    <dependency>
+      <groupId>io.sentry</groupId>
+      <artifactId>sentry</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.sentry</groupId>
+      <artifactId>sentry-logback</artifactId>
+    </dependency>
     <!-- Composicao: a aplicacao conhece todos os modulos; nenhum modulo a conhece. -->
     <dependency>
       <groupId>com.synapse.crm</groupId>

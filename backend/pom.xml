@@ -64,6 +64,8 @@
     <!-- poi 6 e commons-csv 1.14 usam APIs do commons-io 2.16+; sem isto o tika-core 2.9.2 traz o 2.15.1 e a
          leitura quebra em tempo de execucao (NoSuchMethodError em BoundedInputStream.builder). -->
     <commons-io.version>2.22.0</commons-io.version>
+    <!-- Captura de erros (docs/80). Sem o starter do Spring Boot: ele captura a requisicao por conta propria. -->
+    <sentry.version>8.68.0</sentry.version>
 
     <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
     <maven-surefire-plugin.version>3.5.2</maven-surefire-plugin.version>
@@ -128,6 +130,16 @@
         <groupId>commons-io</groupId>
         <artifactId>commons-io</artifactId>
         <version>${commons-io.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.sentry</groupId>
+        <artifactId>sentry</artifactId>
+        <version>${sentry.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.sentry</groupId>
+        <artifactId>sentry-logback</artifactId>
+        <version>${sentry.version}</version>
       </dependency>
       <dependency>
         <groupId>org.apache.poi</groupId>
