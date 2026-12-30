@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.slf4j.bridge.SLF4JBridgeHandler;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -92,6 +93,17 @@ class SentryCapturaIT extends PostgresIT {
     @AfterAll
     static void fecharServidor() {
         SERVIDOR.close();
+    }
+
+    /**
+     * Na suite completa, subir este contexto expulsa um antigo do cache do Spring, e o fechamento dele remove da JVM a
+     * ponte por onde o log do Tomcat chega ao Logback. Em producao ha um contexto so.
+     */
+    @BeforeEach
+    void religarOLogDoTomcat() {
+        if (!SLF4JBridgeHandler.isInstalled()) {
+            SLF4JBridgeHandler.install();
+        }
     }
 
     @BeforeEach
