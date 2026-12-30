@@ -493,6 +493,16 @@ synapse:
     listagem:
       lenta-acima-de: ${PAINEL_LISTAGEM_LENTA_LIMITE:1s}
 
+  # Captura de erros (docs/80). DSN vazio = nada e inicializado. Nao use os nomes SENTRY_*: o SDK os le sozinho.
+  sentry:
+    dsn: ${SYNAPSE_SENTRY_DSN:}
+    ambiente: ${SYNAPSE_SENTRY_AMBIENTE:}
+    versao: ${SYNAPSE_IMAGE_TAG:}
+    evento-de-teste: ${SYNAPSE_SENTRY_EVENTO_DE_TESTE:}
+    intervalo-de-repeticao: ${SYNAPSE_SENTRY_INTERVALO_DE_REPETICAO:30m}
+    limite-por-hora: ${SYNAPSE_SENTRY_LIMITE_POR_HORA:10}
+    limite-por-dia: ${SYNAPSE_SENTRY_LIMITE_POR_DIA:30}
+
   automacao:
     # E104: teto do cache de configuracao_automacao. Invalidacao por evento
     # continua sendo o caminho normal; o TTL evita entrada eterna se algo falhar.

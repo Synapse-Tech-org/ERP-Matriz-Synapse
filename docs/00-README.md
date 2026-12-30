@@ -40,6 +40,7 @@ Quando um documento e o código divergirem, o código vence.
 | [`10-infraestrutura-deploy.md`](./10-infraestrutura-deploy.md) | Hospedagem e requisitos do ambiente | Vigente |
 | [`15-operacao-watchdog-externo.md`](./15-operacao-watchdog-externo.md) | Monitor externo de `/health/critical` | Vigente |
 | [`18-runbook-pendencias-operacionais.md`](./18-runbook-pendencias-operacionais.md) | Runbook geral de operação | Vigente |
+| [`80-sentry.md`](./80-sentry.md) | Captura de erros no Sentry: o que vai, o que não vai, ligar e testar | Vigente |
 | [`39-runbook-consistencia-envio-atendimento.md`](./39-runbook-consistencia-envio-atendimento.md) | Diagnóstico de um envio sem reenviar mensagem | Vigente |
 | [`41-runbook-upgrade-controlado-v73.md`](./41-runbook-upgrade-controlado-v73.md) | Execução controlada da V73 | Vigente |
 | [`48-habilitar-data-nascimento-estrutural.md`](./48-habilitar-data-nascimento-estrutural.md) | Habilitar `data_nascimento` na ficha | Vigente |
